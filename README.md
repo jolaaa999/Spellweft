@@ -4,6 +4,10 @@
 
 《咒织》是一款为桌面浏览器制作的 3D 单人生存游戏。在林地、矿脉与冰川之间探索，接下机关挑战，调换杖上的施法顺序，挑战会借用本局三域能力的遗迹守卫。
 
+![咒织的遗迹大厅与织火者](docs/public/hall.jpg)
+
+[三名织者与星灵](docs/public/weavers.jpg) · [法杖组合](docs/public/grimoire.jpg) · [六域狩猎与护盾](docs/public/HUNTS.md) · [完整操作手册](docs/PLAY-WEB.md)
+
 ## 开始游戏
 
 - **Windows**　从[发行页](https://github.com/jolaaa999/Spellweft/releases)下载 Windows 压缩包，完整解压后双击 `Spellweft.exe`。启动器只在本机提供游戏文件，退出前记得保存并关闭服务。
@@ -19,6 +23,14 @@
 | 背包、地图、暂停 | Tab，M，Esc |
 
 详细规则见[游玩手册](docs/PLAY-WEB.md)。新手可以先让法杖自动瞄准，留意地面的暴击齿圈和首领蓄力。站进鹿王的根环能切断恢复，星鳐的潮圈却要向外躲。
+
+## 在试法庭先看一场
+
+![二阶枝灯鹿王，护盾和龙焰花庭](docs/public/stag.jpg)
+
+**试法庭**有 160 张法术、七套流派和六位精英。选择「龙焰花庭」可以观察火球、雷弧和荆棘刺如何连锁触发。打开「精英」，选择对手与阶位，练习站位破盾。
+
+**共鸣图鉴**演示 35 组法术、天赋、技能和法杖的联动。按「去掉关键加持」，同一组法术会用原顺序再施放一次，方便对比。两个附册都可下载 HTML 后离线打开，默认静音，也不读取正式档案。
 
 ## 从源码运行
 
@@ -60,6 +72,7 @@ node apps/web/src/vfx/tests/run.mjs
 ```sh
 node scripts/package-web.mjs .tmp-distribution --web-only
 node scripts/package-court.mjs .tmp-court.html
+node tools/resonance/rebuild.mjs .tmp-resonance.html
 ```
 
 静态站点以 `.tmp-distribution/web` 为根。Windows 具备 .NET Framework 编译器时去掉 `--web-only` 即可生成启动器。单文件试法庭可离线打开。
