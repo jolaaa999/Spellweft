@@ -1,0 +1,67 @@
+# 咒织 · Spellweft
+
+三片地域，三枚猎印，一柄由你编排的法杖。
+
+《咒织》是一款为桌面浏览器制作的 3D 单人生存游戏。在林地、矿脉与冰川之间探索，接下机关挑战，调换杖上的施法顺序，挑战会借用本局三域能力的遗迹守卫。
+
+## 开始游戏
+
+- **Windows**　从[发行页](https://github.com/jolaaa999/Spellweft/releases)下载 Windows 压缩包，完整解压后双击 `Spellweft.exe`。启动器只在本机提供游戏文件，退出前记得保存并关闭服务。
+- **浏览器**　使用支持 WebGL 2 的桌面版 Edge 或 Chrome。进度保存在本机浏览器中，续玩请使用相同浏览器、地址与端口。
+- **试法庭**　在大厅先试射一套法杖。可以换靶、慢放、挑战精英，练习不会消耗正式冒险的材料。
+
+| 操作 | 按键 |
+| --- | --- |
+| 移动与冲刺 | W A S D，Shift 或空格 |
+| 瞄准 | 默认自动追敌，按住鼠标左键手动转向 |
+| 技能和绝技 | E，Q |
+| 互动 | G |
+| 背包、地图、暂停 | Tab，M，Esc |
+
+详细规则见[游玩手册](docs/PLAY-WEB.md)。新手可以先让法杖自动瞄准，留意地面的暴击齿圈和首领蓄力。站进鹿王的根环能切断恢复，星鳐的潮圈却要向外躲。
+
+## 从源码运行
+
+需要 Node.js 22.13 或更新的兼容版本和 pnpm。已验证 Node.js 22.17.0 与 pnpm 11.22.0。
+
+```sh
+pnpm install --frozen-lockfile
+node scripts/check-env.mjs --strict
+pnpm -C apps/web build:release
+pnpm -C apps/web exec vite preview --host 127.0.0.1 --port 5360 --strictPort
+```
+
+浏览器访问 [127.0.0.1:5360](http://127.0.0.1:5360/)。发行模式使用本地档案，无需账号服务。需要开发账号功能时请先读[账号服务说明](apps/account-api/README.md)，前后端默认允许 5173 端口。使用 5344 时请在启动账号服务的终端设置 `CORS_ORIGINS=http://localhost:5344,http://127.0.0.1:5344`，另开终端执行 `pnpm -C apps/web dev --port 5344 --strictPort`。
+
+## 工程结构
+
+| 目录 | 职责 |
+| --- | --- |
+| `packages/spell-core`、`game-data` | 法术、法杖编排、触发和修饰规则 |
+| `packages/combat-core` | 固定步战斗、命中、暴击、敌人和首领遭遇 |
+| `packages/worldgen-core`、`world-core`、`world-runtime` | 地域布局、地形、区域查询和流式加载 |
+| `packages/save-core`、`progression-core` | 存档校验与恢复、永久成长、幂等结算 |
+| `apps/web/src/game` | Babylon.js 场景、远征、遭遇、输入与表现 |
+| `apps/web/src/hub`、`ui` | Vue 大厅与工坊、试法庭、战斗界面 |
+| `apps/account-api` | 可选的本地开发账号与档案服务 |
+
+```sh
+pnpm -r --workspace-concurrency=1 --no-bail typecheck
+pnpm -r --workspace-concurrency=1 --no-bail test
+node apps/web/src/vfx/tests/run.mjs
+```
+
+部分性能与外部参考测试按环境跳过。历史对照模块不随战斗构建加载，发行构建会拦截旧法术贴图依赖。实战与试法庭共享由公式、几何和着色器驱动的法术表现。
+
+## 打包
+
+运行 `build:release` 后，在项目根目录执行以下命令。每次选择一个新的输出目录。
+
+```sh
+node scripts/package-web.mjs .tmp-distribution --web-only
+node scripts/package-court.mjs .tmp-court.html
+```
+
+静态站点以 `.tmp-distribution/web` 为根。Windows 具备 .NET Framework 编译器时去掉 `--web-only` 即可生成启动器。单文件试法庭可离线打开。
+
+美术来源见[项目制作说明](docs/ASSETS-WEB.md)，音效的具体来源和许可见[素材清单](docs/audio-0.1/ASSET_LICENSES.md)。

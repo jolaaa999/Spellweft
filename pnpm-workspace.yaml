@@ -1,0 +1,7 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+
+# esbuild installs the native executable for each platform.
+allowBuilds:
+  esbuild: true

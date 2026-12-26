@@ -1,0 +1,35 @@
+node_modules/
+dist/
+dev.log
+dev.err.log
+.playwright-mcp/
+*.local
+.DS_Store
+
+# Keep external reference material outside version control.
+.noita-ref/
+
+# Integration-0.4B 浏览器验收产物（日志 / 持久化 profile）
+apps/web/.verify/
+apps/web/.e2e-profile-residency/
+# Integration-Art-0.3 浏览器验收的持久化 profile（不能入库）
+apps/web/.e2e-profile-art/
+.tmp-hud/
+
+# Local workspaces, browser sessions, databases and build products
+.worktrees/
+.tmp-*
+.env
+.env.*
+!.env.example
+*.sqlite
+*.sqlite3
+*.sqlite-*
+*.db
+*.db-*
+*.log
+__pycache__/
+*.pyc
+*.tsbuildinfo
+apps/web/.e2e-*/
+coverage/

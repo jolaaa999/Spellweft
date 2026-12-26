@@ -1,0 +1,19 @@
+{
+  "name": "spellweft",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "咒织 · Spellweft — 三域远征与法杖构筑的 3D 生存游戏",
+  "scripts": {
+    "dev": "pnpm --filter @spellweft/web dev",
+    "build": "pnpm --filter @spellweft/web build",
+    "preview": "pnpm --filter @spellweft/web preview",
+    "test": "pnpm -r --no-bail test",
+    "typecheck": "pnpm -r --no-bail typecheck",
+    "art:verify": "node tools/art02/verify_art_assets.mjs",
+    "build:release": "pnpm --filter @spellweft/web build:release"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3"
+  }
+}
