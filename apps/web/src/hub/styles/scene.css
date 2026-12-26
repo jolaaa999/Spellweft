@@ -1,0 +1,223 @@
+/* 只有 HubScene 绘制人物，HallBackdrop 提供分层遗迹。 */
+.hub-scene {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+
+.scene-back,
+.scene-front {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.scene-front {
+  z-index: 4;
+}
+.scene-character {
+  position: absolute;
+  z-index: 3;
+  left: var(--hero-x, 50%);
+  bottom: var(--hero-floor);
+  aspect-ratio: 1054 / 1404;
+  height: min(61vh, var(--hero-width-limit, 46vw), 770px,
+              100% - var(--hero-floor) - var(--hub-inset) - var(--hub-header) - 12px);
+  transform: translateX(-50%);
+  transform-origin: 50% 100%;
+  animation: wizard-breathe 7.2s ease-in-out infinite;
+}
+.scene-character img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: bottom center;
+  filter: drop-shadow(0 18px 25px #100a2170);
+}
+.scene-character::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: auto 8% -2%;
+  height: 9%;
+  background: radial-gradient(closest-side, #0b1229db, transparent);
+}
+.scene-character .staff-glow {
+  position: absolute;
+  left: 3%;
+  top: 35%;
+  width: 24%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(168, 236, 255, 0.9) 0%, rgba(120, 150, 255, 0.5) 32%, rgba(120, 90, 255, 0) 70%);
+  filter: blur(6px);
+  animation: staff-pulse 3.4s ease-in-out infinite;
+  mix-blend-mode: screen;
+}
+
+.scene-character .rim-light {
+  position: absolute;
+  inset: 4% 8% 10%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 40%, rgba(190, 160, 255, 0.22), transparent 62%);
+  filter: blur(26px);
+  z-index: -1;
+}
+
+.scene-fog {
+  position: absolute;
+  inset: auto 0 0;
+  height: 46%;
+  background:
+    radial-gradient(ellipse at 50% 100%, rgba(120, 88, 190, 0.28), transparent 62%),
+    linear-gradient(0deg, rgba(7, 17, 25, 0.89), transparent 70%);
+  z-index: 2;
+}
+
+.scene-vignette {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  background:
+    linear-gradient(0deg, #04131be8, #04131b80 13%, transparent 27%),
+    linear-gradient(90deg, #04141bf7, #061621c9 15%, transparent 34% 66%, #06142191 85%, #05131bef);
+  pointer-events: none;
+}
+
+.scene-grain,
+.page-backdrop-grain {
+  position: absolute;
+  inset: 0;
+  z-index: 7;
+  opacity: 0.05;
+  pointer-events: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
+  mix-blend-mode: overlay;
+}
+
+.scene-particles {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  overflow: hidden;
+}
+
+.scene-particles .particle {
+  position: absolute;
+  bottom: -8px;
+  border-radius: 50%;
+  background: #e6d7ff;
+  box-shadow: 0 0 6px 1px rgba(196, 166, 255, 0.7);
+  opacity: 0;
+  animation-name: mote-rise;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+@keyframes mote-rise {
+  0% { transform: translate3d(0, 0, 0) scale(0.7); opacity: 0; }
+  12% { opacity: 0.75; }
+  70% { opacity: 0.35; }
+  100% { transform: translate3d(26px, -62vh, 0) scale(1.1); opacity: 0; }
+}
+
+@keyframes wizard-breathe {
+  0%, 100% { transform: translateX(-50%) translateY(0) scale(1); }
+  50% { transform: translateX(-50%) translateY(-5px) scale(1.004); }
+}
+
+@keyframes staff-pulse {
+  0%, 100% { opacity: 0.72; transform: scale(0.96); }
+  50% { opacity: 1; transform: scale(1.06); }
+}
+
+.scene-arch-runes {
+  transform-origin: 960px 520px;
+  animation: slow-spin 160s linear infinite;
+}
+
+.scene-stars {
+  animation: star-drift 24s ease-in-out infinite alternate;
+}
+
+@keyframes slow-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes star-drift {
+  from { opacity: 0.65; }
+  to { opacity: 1; }
+}
+
+.hub-scene .flame {
+  transform-origin: 427px 742px;
+  animation: flicker 2.6s ease-in-out infinite;
+}
+.flame-core {
+  transform-origin: 427px 738px;
+  animation: flicker 1.8s ease-in-out infinite reverse;
+}
+
+@keyframes flicker {
+  0%, 100% { transform: scale(1, 1); opacity: 0.95; }
+  35% { transform: scale(0.92, 1.08); opacity: 1; }
+  62% { transform: scale(1.05, 0.94); opacity: 0.82; }
+}
+
+.book-runes {
+  animation: rune-glow 4.2s ease-in-out infinite;
+}
+@keyframes rune-glow {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 0.95; }
+}
+
+.hub-scene .mote {
+  animation: float-mote 9s ease-in-out infinite;
+}
+.mote.m2 { animation-duration: 11s; animation-delay: -3s; }
+.mote.m3 { animation-duration: 7.5s; animation-delay: -5s; }
+.mote.m4 { animation-duration: 10s; animation-delay: -1.5s; }
+@keyframes float-mote {
+  0%, 100% { transform: translateY(0); opacity: 0.2; }
+  50% { transform: translateY(-16px); opacity: 0.8; }
+}
+
+/* 二级页借用同一座大厅的星门，压低对比，让正文留在前景。 */
+.page-backdrop {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 22% 4%, #173849, var(--bg) 57%, #06111b);
+}
+.page-backdrop-glow {
+  position: absolute;
+  inset: 0;
+  background: url("/assets/art/library/backgrounds/hall-starlight.png") center 46% / cover;
+  opacity: .18;
+  mask-image: linear-gradient(110deg, #0009, transparent 41%, #000);
+}
+.page-backdrop-rings {
+  position: absolute;
+  width: min(104vw, 1500px);
+  height: auto;
+  right: -24%;
+  top: -34%;
+}
+.page-rings { transform-origin: 800px 420px; animation: slow-spin 220s linear infinite; }
+.page-backdrop-arches {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(0deg, #04101be8, transparent 42%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hub-scene :is(.scene-character, .staff-glow, .particle, .scene-arch-runes, .scene-stars,
+     .flame, .flame-core, .book-runes, .mote),
+  .page-rings { animation: none; }
+}

@@ -1,0 +1,2 @@
+# 浏览器验收用的持久化 profile（含 IndexedDB，不入库）
+.e2e-profile/

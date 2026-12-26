@@ -1,0 +1,226 @@
+/* The canvas owns all pointer movement except explicit controls. Keep floating
+   damage below the persistent readouts and alerts, even during an elite tell. */
+.counters, .court-link, .trial-critical, .meters, .surface-note, .rival-bar, .number {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+  box-sizing: border-box;
+  text-shadow: 0 1px 3px #041019;
+}
+.number {
+  z-index: 1;
+  transform: translate(-50%,-50%);
+  font: 700 clamp(16px,1.38em,20px)/1.1 var(--serif);
+  text-shadow: 0 2px 3px #020c17, -1px -1px 0 #142135, 1px 0 1px #142135;
+}
+.number.gilded {
+  font: 900 clamp(18px,1.65em,25px)/1 Georgia,var(--serif);
+  -webkit-text-stroke: .42px #ffd861;
+  text-shadow: 1px 2px 1px #451816,-1px 0 2px #46150c,0 0 6px #642707;
+}
+.number.gilded.incoming { -webkit-text-stroke: .45px #ff7556; text-shadow: 0 2px 2px #2d0404,0 0 6px #ac0707; }
+
+.counters, .trial-critical, .court-link div { display: flex; align-items: baseline; white-space: nowrap; }
+.counters {
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: .42em 1.75em .68em;
+  gap: clamp(.7em, 1.25cqw, 1.4em);
+  background: linear-gradient(#041623f5 10%, #041623c9 70%, transparent);
+  color: #d1e8e3;
+}
+.counters b, .trial-critical b { color: #ffe5a8; margin-left: .2em; font: 700 1.27em var(--serif); }
+.court-link {
+  --aura: var(--moon);
+  top: .6em;
+  left: .78em;
+  padding: .33em .8em .52em;
+  color: var(--aura);
+  border-left: 2px solid currentColor;
+  background: linear-gradient(110deg, #031b27ed 0%, #04111aca 82%, transparent);
+}
+.court-link[data-tier="2"] { --aura: #b5c2ff; }
+.court-link[data-tier="3"] { --aura: #ffcf77; }
+.court-link div { gap: .65em; }
+.court-link b { font: 700 1.15em var(--sw-display); color: #fff2cf; }
+.court-link .beats { margin-top: .33em; gap: 3px; }
+.beats i { height: 4px; width: 1em; flex: 1; background: #657580aa; transform: skewX(-26deg); }
+.beats .on { background: var(--aura); box-shadow: 0 0 6px #ffd88c7d; }
+.trial-critical {
+  top: .6em;
+  right: .78em;
+  gap: .65em;
+  padding: .32em .8em;
+  color: #ffe097;
+  background: linear-gradient(90deg,#071521b5,#06131be6);
+  border-right: 2px solid var(--brass);
+}
+.trial-critical .against, .trial-critical .against b { color: #ffb097; }
+.trial-critical .chance { border-left: 1px solid #8f785a98; padding-left: .65em; }
+.surface-note {
+  top: .6em;
+  right: .78em;
+  color: var(--tone);
+  letter-spacing: .06em;
+  font-weight: 600;
+  background: linear-gradient(90deg, transparent, #031721ea 22%);
+  padding: .35em .8em .35em 1.9em;
+  border-right: 2px solid currentColor;
+}
+.trial-critical + .surface-note { top: 3.35em; }
+.meters {
+  bottom: .82em;
+  left: 1em;
+  display: grid;
+  gap: .32em;
+  width: clamp(126px, 16%, 200px);
+}
+.meters span {
+  --fill: #99495f;
+  color: #fffaf3;
+  background: linear-gradient(to right, var(--fill) var(--ratio), transparent var(--ratio)), #091421db;
+  padding: 2px 9px;
+  border: 1px solid #c3d5d257;
+  border-radius: 2px 8px 2px 2px;
+  font-size: max(12px,.94em);
+  font-weight: 600;
+}
+.meters span + span { --fill: #1e7298; }
+.live-tools {
+  position: absolute;
+  bottom: .76em;
+  right: .78em;
+  z-index: 3;
+  display: flex;
+  gap: .32em;
+  align-items: center;
+  color: var(--sw-paper);
+  font-size: max(12px,.95em);
+}
+.action-hint {
+  margin: 0;
+  padding: .6em 1em;
+  pointer-events: none;
+  text-shadow: 0 1px 3px #010817;
+  background: linear-gradient(100deg, transparent, #061623ca 12%, #061623ca 88%, transparent);
+}
+button {
+  display: inline-flex;
+  align-items: center;
+  gap: .45em;
+  font: inherit;
+  color: inherit;
+  border-radius: 3px 9px;
+  padding: .44em .76em;
+  background: #051927ed;
+  border: 1px solid #e9c38480;
+  cursor: pointer;
+}
+button:enabled:hover { background: #163948; border-color: var(--moon); }
+button:enabled:active { background: #204550; }
+button:disabled { border-color: #39525c; color: #bfd3d2; cursor: default; }
+button:focus-visible { outline: 2px solid var(--moon); outline-offset: 2px; }
+.live-tools button { padding: .28em .6em .28em .32em; min-height: 2.35em; }
+.live-tools button span { min-width: 2.4em; }
+.live-tools kbd {
+  background: #b0cfdd18;
+  padding: .2em .38em;
+  color: #ffe4a4;
+  border-radius: 3px;
+  font: 600 1.04em var(--serif);
+  border: 1px solid #c9dfe333;
+}
+.message, .resume {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: fit-content;
+  height: fit-content;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: .7em;
+  max-width: 92%;
+  z-index: 4;
+  background: #061a27f2;
+  padding: 1em 1.55em;
+  border-radius: 14px 3px;
+  border: 1px solid #dfc89199;
+  color: var(--moon);
+}
+.resume { inset: auto 0 12px; padding: .55em 1em; }
+.fallen b { font: 700 1.32em var(--sw-display); color: var(--brass); }
+.fallen button { color: var(--sw-paper); }
+.fallen button:first-of-type { background: var(--sw-gold); color: var(--sw-ink); font-weight: 700; }
+.fallen button:first-of-type:hover { background: #ffe2a4; }
+
+.rival-bar {
+  left: 50%;
+  top: .35em;
+  width: min(51%,438px);
+  transform: translateX(-50%);
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  justify-items: center;
+  padding: .4em .85em;
+  color: #ffe8af;
+  background: linear-gradient(90deg,transparent,#101b2af5 14%,#101923f2 86%,transparent);
+}
+.rival-bar > div { display: flex; align-items: center; gap: 1em; white-space: nowrap; }
+.rival-bar b:first-child { font: 700 1.2em var(--sw-display); color: #ffefcd; }
+.rival-bar i { display: block; width: min(85%,300px); height: 6px; background: #301b29; box-shadow: 0 0 0 1px #b69865a1; margin: .33em 0; }
+.rival-bar i::before { content: ""; display: block; background: linear-gradient(90deg,#c56152,#f5b570); height: 100%; width: var(--vital); }
+.rival-bar span { color: #eacba5; }
+.rival-bar strong { width: max-content; max-width: 98%; padding: .2em .75em; text-align: center; color: #ffe1a8; background: #511e2b; border-radius: 4px; }
+.rival-bar .danger { color: #fff5ce; background: #ac1735; }
+.rival-bar .enemy-guard { margin-top: .15em; }
+.rival-bar:has(.enemy-guard) { padding-inline: .5em; }
+.dueling .counters { top: auto; bottom: .68em; background: #071720cd; padding: .36em .8em; gap: .76em; }
+.dueling .action-hint { display: none; }
+
+/* Measure the drawing surface itself. The library and enlarged view share
+   the same viewport width, but leave very different amounts of room. */
+@container arena (max-width: 1010px) {
+  .action-hint { display: none; }
+  .counters, .court-link, .trial-critical, .rival-bar { font-size: 12px; }
+  .dueling .counters span:nth-child(n+3) { display: none; }
+}
+@container arena (max-width: 815px) {
+  .arena:not(.dueling) .trial-critical, .arena:not(.dueling) .court-link { top: 2.8em; }
+  .arena:not(.dueling) .surface-note { top: 5.6em; }
+  .trial-critical, .court-link { padding-inline: .52em; }
+  .trial-critical { right: .45em; gap: .44em; }
+  .court-link { left: .45em; }
+  .dueling .trial-critical .chance, .dueling .court-link span, .dueling .surface-note { display: none; }
+}
+@container arena (max-width: 680px) {
+  .counters { gap: .72em; padding-inline: .5em; }
+  .counters b, .trial-critical b { font-size: 1.15em; }
+  .meters { left: .4em; bottom: .42em; gap: .19em; }
+  .live-tools { right: .4em; bottom: .42em; }
+  .dueling .counters { display: none; }
+  .rival-bar { width: 55%; max-width: 265px; top: .1em; }
+  .rival-bar i { margin-block: .2em; width: 95%; }
+  .dueling .court-link, .dueling .trial-critical { top: 3.75em; }
+  .dueling .rival-bar:has(.enemy-guard) { width: min(98%,395px); max-width: none; padding: .16em .45em; }
+  .dueling .rival-bar:has(strong,.enemy-guard) ~ :is(.court-link,.trial-critical) { visibility: hidden; }
+  .message { gap: .4em; padding: .6em 1em; }
+  .fallen span { flex-basis: 100%; }
+}
+@container arena (max-width: 485px) {
+  .dueling .court-link, .dueling .trial-critical { display: none; }
+  .rival-bar { width: 88%; }
+  .counters { gap: .48em; padding-inline: .24em; }
+  .trial-critical .chance, .court-link span { display: none; }
+  .live-tools button { gap: .25em; padding: .25em; }
+}
+@container arena (max-width: 396px) {
+  .live-tools button:enabled span, .counters span:nth-child(4) { display: none; }
+  .live-tools button { flex-direction: column; padding-inline: .4em; }
+  .live-tools kbd { padding-inline: .25em; }
+  .court-link, .trial-critical, .counters { font-size: 11px; }
+  .meters { width: 116px; }
+}

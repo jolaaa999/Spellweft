@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Spellweft · 游戏音频集成冒烟</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #06080f; color: #cbd5e1; font-family: system-ui, sans-serif; }
+      #wrap { position: relative; width: 100vw; height: 100vh; overflow: hidden; }
+      canvas { width: 100%; height: 100%; display: block; outline: none; }
+      #hint {
+        position: absolute; left: 12px; top: 12px; padding: 8px 12px; border-radius: 8px;
+        background: rgba(8, 12, 22, 0.78); border: 1px solid #24324f; font-size: 12px; line-height: 1.6;
+        pointer-events: none; max-width: 360px;
+      }
+      #hint b { color: #22d3ee; }
+    </style>
+  </head>
+  <body>
+    <div id="wrap">
+      <canvas id="game"></canvas>
+      <div id="hint">
+        <b>Game Audio 集成冒烟页</b><br />
+        这里启动的是真实 GameApp（真实战斗模拟、真实事件流）。<br />
+        先用真实点击解锁音频，再驱动施法/受击/升级，检查声音是否跟着事件走。
+      </div>
+    </div>
+    <script type="module" src="/src/audio/gameSmoke.ts"></script>
+  </body>
+</html>

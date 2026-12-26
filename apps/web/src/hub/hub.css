@@ -1,0 +1,15 @@
+/* 大厅共享样式入口。先载入基础和共享控件，再按视图组合。
+   工坊、角色、图鉴、日志和战局的专属规则由对应 Vue 视图维护。 */
+@import "./styles/foundation.css";
+@import "./styles/shell.css";
+@import "./styles/controls.css";
+@import "./styles/pages.css";
+@import "./styles/metrics.css";
+@import "./styles/scene.css";
+@import "./styles/login.css";
+@import "./styles/menu.css";
+@import "./styles/hall-records.css";
+@import "./styles/account.css";
+@import "./styles/dialog.css";
+
+.game-frame canvas { touch-action: none; }

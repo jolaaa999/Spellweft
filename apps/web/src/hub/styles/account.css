@@ -1,0 +1,254 @@
+/* 设置与档案共享页幅、留白和档案操作。 */
+.account-page {
+  width: min(100%, 1280px);
+  margin-inline: auto;
+  font-size: calc(clamp(13px, 1vw, 16px) * var(--ui-scale));
+  --account-gap: clamp(12px, 1.4vw, 26px);
+  --leaf-pad: clamp(15px, 1.55vw, 26px);
+}
+.account-page .page-body { padding-top: clamp(14px, 2.4vh, 30px); }
+.account-page .gpanel {
+  border: 0;
+  border-top: 1px solid var(--line);
+  box-shadow: none;
+  background: linear-gradient(150deg, #16333fe6, #091c27dc 82%);
+}
+.account-page .gpanel-head {
+  padding: 1em var(--leaf-pad) .6em;
+  border: 0;
+}
+.account-page .gpanel-title h3 { color: var(--gold-bright); font-size: 1.24em; }
+.account-page .gpanel-body.padded { padding: .6em var(--leaf-pad) 1.15em; }
+.account-page .kv { font-size: .95em; padding-block: .42em; }
+.account-page .note-box {
+  color: var(--dim);
+  background: none;
+  border: 0;
+  padding: 0;
+  font-size: .88em;
+  line-height: 1.7;
+}
+.account-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.account-actions .gbtn { flex: 1; }
+
+.settings-grid {
+  display: grid;
+  gap: var(--account-gap);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.11fr);
+  grid-template-areas: "audio display controls" "account account controls";
+}
+.settings-volume { grid-area: audio; }
+.settings-display { grid-area: display; }
+.settings-controls { grid-area: controls; }
+.settings-account { grid-area: account; }
+.settings-grid .field { margin-bottom: 1.05em; }
+.settings-grid .field:last-child { margin-bottom: 0; }
+.settings-grid .field-hint { font-size: .88em; }
+.settings-volume .field-label { flex-direction: column; justify-content: center; min-height: 5.8em; }
+.settings-volume .field-value { color: var(--text); font: 500 2.3em/1.3 Georgia, serif; }
+.settings-volume .audio-art {
+  position: absolute;
+  top: -.75em;
+  right: var(--leaf-pad);
+  width: min(38%, 7.2em);
+  filter: drop-shadow(0 4px 12px #04142483);
+}
+.settings-volume input[type="range"] {
+  appearance: none;
+  width: 100%;
+  height: 24px;
+  margin: 3px 0;
+  background: linear-gradient(90deg, var(--gold) var(--level), #34535b var(--level)) center / 100% 4px no-repeat;
+  cursor: pointer;
+}
+.settings-volume input[type="range"]::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  background: var(--gold-bright);
+  border: 2px solid #a97939;
+  transform: rotate(45deg);
+  box-shadow: 0 0 10px #edc47b66;
+}
+.settings-volume input[type="range"]::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 0;
+  background: var(--gold-bright);
+  border: 2px solid #a97939;
+  transform: rotate(45deg);
+}
+.audio-switch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 36px;
+  margin-top: .85em;
+  padding: 6px 12px;
+  color: var(--gold);
+  border: 1px solid var(--line-gold);
+  background: #eac4690c;
+  cursor: pointer;
+}
+.audio-switch:is(:hover, :focus-visible) { background: #eac46921; border-color: var(--gold); }
+.audio-switch[aria-pressed="true"] { color: var(--success); border-color: #8ce1c58c; background: #54cfc417; }
+.segmented {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  background: #051620c2;
+  border-radius: 3px;
+}
+.segmented button {
+  flex: 1;
+  padding: .45em 8px;
+  background: none;
+  color: var(--muted);
+  border: 0;
+  font-size: .93em;
+  cursor: pointer;
+}
+.segmented button:hover { color: var(--gold-bright); background: #ffd39314; }
+.segmented button.active { background: #24424a; color: var(--gold-bright); box-shadow: inset 0 -2px var(--gold); }
+
+.control-list { display: grid; }
+.control-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-block: clamp(4px, .65vh, 8px);
+  font-size: .95em;
+  color: var(--muted);
+}
+.control-row + .control-row { border-top: 1px solid var(--line-soft); }
+.control-keys { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+.control-keys .keycap {
+  display: inline-grid;
+  place-items: center;
+  min-width: 2em;
+  height: 2em;
+  padding: 0 .46em;
+  border-radius: 3px;
+  border: 1px solid #c4d8d441;
+  border-bottom-width: 2px;
+  background: #172f3a;
+  color: var(--gold-bright);
+  font: 600 .92em/1 var(--sans);
+}
+.settings-controls .note-box { margin-top: 1em; }
+.settings-identity { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 3em; }
+.settings-account .account-actions { margin-top: .95em; }
+.settings-account .account-actions .gbtn { flex: 0 0 auto; }
+
+.profile-grid {
+  display: grid;
+  grid-template-columns: minmax(0, .94fr) minmax(0, 1.16fr);
+  gap: var(--account-gap);
+}
+.account-page .profile-card {
+  display: flex;
+  flex-direction: column;
+  padding: clamp(16px, 2vw, 36px);
+  border-top-color: var(--line-gold);
+  background: radial-gradient(ellipse at right top, var(--weaver-glow), transparent 56%),
+              linear-gradient(145deg, #1b3543ee, var(--panel));
+}
+.profile-hero {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  gap: clamp(12px, 1.5vw, 22px);
+  min-height: 8em;
+}
+.profile-avatar {
+  width: min(27%, 120px);
+  outline: 1px solid var(--gold);
+  outline-offset: 4px;
+}
+.profile-hero .profile-seal {
+  position: absolute;
+  z-index: -1;
+  right: 0;
+  width: min(40%, 10em);
+  opacity: .18;
+}
+.profile-id { min-width: 0; }
+.profile-id h2 {
+  margin: 0;
+  font: 600 1.9em/1.3 var(--display);
+  letter-spacing: .09em;
+  overflow-wrap: anywhere;
+}
+.profile-id p {
+  margin: .5em 0 .7em;
+  font-size: .88em;
+  line-height: 1.55;
+  color: var(--muted);
+}
+.profile-id .tag { padding: 0; border: 0; font-size: .95em; }
+.profile-card .kv { padding-block: .59em; }
+.profile-card .account-actions { margin-top: auto; }
+.profile-stats { display: grid; gap: var(--account-gap); min-width: 0; }
+.profile-stats .stat-grid {
+  gap: 1.1em;
+  padding: 1em var(--leaf-pad);
+  background: linear-gradient(105deg, #132f3cd9, #0e223191);
+  border-top: 1px solid var(--line);
+}
+.profile-stats .stat { background: none; padding: 0 0 0 .9em; }
+.profile-stats .stat-label { font-size: .92em; letter-spacing: .06em; }
+.profile-stats .stat-value { font-size: 1.77em; line-height: 1.16; overflow-wrap: anywhere; }
+.profile-vault .kv { width: 59%; padding-block: .32em; }
+.profile-vault .workshop-art {
+  position: absolute;
+  width: 31%;
+  max-height: 102%;
+  top: 44%;
+  right: 5%;
+  transform: translateY(-50%);
+  filter: drop-shadow(0 6px 15px #03131c7d);
+}
+.account-page .profile-notes { background: none; }
+.profile-notes .gpanel-head { padding-bottom: 0; }
+
+@media (max-height: 760px) {
+  .account-page { --account-gap: 12px; --leaf-pad: 16px; }
+  .account-page .page-body { padding-top: 12px; }
+  .account-page .gpanel-head { padding-block: .65em .4em; }
+  .account-page .gpanel-body.padded { padding-block: .45em .85em; }
+  .settings-grid .field { margin-bottom: .84em; }
+  .settings-grid .field:last-child { margin-bottom: 0; }
+  .control-row { padding-block: 3px; }
+  .profile-hero { min-height: 7em; }
+  .profile-card .kv { padding-block: .45em; }
+  .profile-vault .kv { padding-block: .26em; }
+  .profile-stats .stat-grid { padding-block: .85em; }
+}
+@media (max-width: 1020px) {
+  .settings-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas: "audio display" "account account" "controls controls";
+  }
+  .control-list { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 3em; }
+  .control-row:nth-child(2) { border-top: 0; }
+  .profile-stats .stat-grid { gap: 10px; }
+  .profile-stats .stat-value { font-size: 1.44em; }
+  .profile-id h2 { font-size: 1.6em; }
+}
+@media (max-width: 720px) {
+  .settings-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "audio" "display" "account" "controls"; }
+  .settings-identity, .control-list, .profile-grid { grid-template-columns: minmax(0, 1fr); }
+  .control-row:nth-child(2) { border-top: 1px solid var(--line-soft); }
+  .profile-stats .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .account-page .page-head-main { gap: 8px; }
+  .account-page .page-head-side { margin-left: auto; }
+  .account-page .page-titles p { display: none; }
+  .account-page .page-head-side .tag { display: none; }
+}
+@media (forced-colors: active) {
+  .settings-volume input[type="range"] { appearance: auto; }
+  .segmented button.active { outline: 1px solid Highlight; }
+}

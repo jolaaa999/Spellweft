@@ -1,0 +1,181 @@
+/* 右侧共用一页行旅簿。普通内容不各自重复描边，存档状态优先呈现。 */
+.menu-side {
+  display: flex;
+  flex-direction: column;
+  justify-content: safe center;
+  padding-inline: clamp(12px, 1.2vw, 24px);
+  background: linear-gradient(180deg, transparent, #061822df 12%, #081e29d9 53%, #061620da 88%, transparent);
+}
+.menu-side > * { flex: none; }
+.menu-side .gpanel {
+  box-shadow: none;
+  border: 0;
+  background: none;
+}
+.menu-side .gpanel + .gpanel { margin-top: clamp(10px, 2vh, 22px); }
+.menu-side .gpanel-head {
+  padding: 5px 0 8px;
+  border: 0;
+  gap: 12px;
+}
+.menu-side .gpanel-head::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, var(--line-gold), transparent);
+}
+.menu-side .gpanel-title h3 { color: var(--gold-bright); letter-spacing: .14em; }
+.menu-side .gpanel-body.padded { padding: 0; }
+.region-card {
+  position: relative;
+  width: 100%;
+  min-height: clamp(84px, 12vh, 152px);
+  display: flex;
+  align-items: flex-end;
+  padding: clamp(8px, .88vw, 14px);
+  overflow: hidden;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 12px 2px;
+  text-align: left;
+  cursor: pointer;
+}
+.region-art {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(0deg, #07131c 0%, #0c1c30a8 55%, transparent),
+    url("/assets/art/library/backgrounds/hall-starlight.png") center 44% / cover;
+}
+.region-meta { position: relative; width: 100%; color: var(--text); text-shadow: 0 2px 6px #040812; }
+.region-name {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font: 600 calc(18px * var(--ui-scale))/1.4 var(--display);
+  letter-spacing: .1em;
+}
+.region-name svg { color: var(--gold); }
+.region-line {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  column-gap: 4px;
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: calc(12px * var(--ui-scale));
+}
+.region-danger { color: var(--gold-bright); }
+
+.growth-row, .objective-row {
+  display: grid;
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+  border: 0;
+  background: none;
+}
+.growth-row {
+  grid-template-columns: 21px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: clamp(7px, .8vw, 14px);
+  min-height: clamp(35px, 4.9vh, 50px);
+  padding: 4px;
+  font-size: calc(13px * var(--ui-scale));
+}
+.grow-label { display: flex; justify-content: space-between; gap: 6px; }
+.grow-label b { font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
+.grow-icon { display: flex; justify-content: center; color: var(--gold); }
+.grow-value { color: var(--success); font-size: .93em; white-space: nowrap; }
+.growth-row .progress { height: 3px; background: #b2ccc635; margin-top: 4px; }
+
+.objective-row {
+  align-items: start;
+  grid-template-columns: 13px minmax(0, 1fr);
+  gap: 9px;
+  padding: clamp(6px, .94vh, 12px) 4px;
+}
+.objective-row + .objective-row { border-top: 1px solid var(--line-soft); }
+.obj-mark {
+  width: 7px;
+  height: 7px;
+  margin: 7px 0 0 2px;
+  border: 1px solid var(--gold);
+  transform: rotate(45deg);
+}
+.obj-main { min-width: 0; }
+.obj-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 5px;
+  font-size: calc(13px * var(--ui-scale));
+  font-weight: 500;
+}
+.obj-progress { color: var(--gold); white-space: nowrap; font-size: .93em; }
+.obj-desc {
+  display: block;
+  margin-top: 3px;
+  color: var(--dim);
+  font-size: calc(12px * var(--ui-scale));
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+.menu-side .empty-state { padding: 18px 6px; }
+.region-card:is(:hover,:focus-visible) { border-color: var(--gold); }
+.menu-side :is(.growth-row,.objective-row):is(:hover,:focus-visible) {
+  color: var(--gold-bright);
+  background: linear-gradient(90deg, #8ce1c510, transparent);
+}
+.objective-row:is(:hover,:focus-visible) .obj-mark { background: var(--gold); }
+.resume-card {
+  margin-block: 8px 14px;
+  padding: 10px 12px;
+  border-inline-start: 2px solid var(--success);
+  background: linear-gradient(105deg, #204443d6, #0b262fba);
+}
+.resume-card[role="status"] { border-color: var(--danger); background: #3d2226c9; }
+.resume-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--gold-bright);
+  font: 600 calc(16px * var(--ui-scale))/1.45 var(--display);
+  letter-spacing: .06em;
+}
+.resume-stats {
+  display: flex;
+  gap: 3px 10px;
+  flex-wrap: wrap;
+  margin-top: 5px;
+  font-size: calc(12px * var(--ui-scale));
+  color: var(--muted);
+}
+.resume-stats b { color: var(--text); font-weight: 600; }
+.resume-actions { display: flex; gap: 6px; margin-top: 8px; }
+.resume-actions .gbtn { flex: 1; }
+.resume-error { margin: 4px 0 12px; color: var(--danger); overflow-wrap: anywhere; }
+
+@media (max-width: 1080px) {
+  .menu-side { padding-inline: 8px; }
+  .growth-row { grid-template-columns: 17px minmax(0,1fr) auto; gap: 6px; font-size: 12px; }
+  .region-line, .obj-desc { font-size: 11px; }
+  .obj-title { font-size: 12px; }
+}
+@media (max-height: 640px) {
+  .menu-side .gpanel + .gpanel { margin-top: 5px; }
+  .menu-side .gpanel-head { padding-block: 3px; }
+  .menu-side .gpanel-title h3 { font-size: 14px; }
+  .region-card { min-height: 60px; padding-block: 6px; }
+  .region-name { font-size: 16px; }
+  .growth-row { min-height: 30px; padding-block: 2px; }
+  .objective-row { padding-block: 6px; }
+  .obj-desc { margin-top: 1px; font-size: 11px; }
+}
+@media (max-width: 760px) {
+  .menu-side { overflow: visible; padding: 16px; background: #071923f7; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .region-art { transition: transform .5s var(--sw-ease); }
+  .region-card:hover .region-art { transform: scale(1.06); }
+}

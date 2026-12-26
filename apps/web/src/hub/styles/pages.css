@@ -1,0 +1,245 @@
+/* 常用标题、面板、页签及布局。各功能专有图卡在对应视图内定义。 */
+.gpanel {
+  position: relative;
+  min-width: 0;
+  background: linear-gradient(150deg, #25434d5e, transparent 61%), var(--panel);
+  border: 1px solid var(--line-soft);
+  box-shadow: 0 9px 26px #030b121f;
+}
+.gpanel.flush { background: none; border-color: transparent; box-shadow: none; }
+.gpanel-corner {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  border-color: var(--gold);
+  border-style: solid;
+  opacity: 0.5;
+  pointer-events: none;
+}
+.gpanel-corner.tl { left: -1px; top: -1px; border-width: 1px 0 0 1px; }
+.gpanel-corner.tr { right: -1px; top: -1px; border-width: 1px 1px 0 0; }
+.gpanel-corner.bl { left: -1px; bottom: -1px; border-width: 0 0 1px 1px; }
+.gpanel-corner.br { right: -1px; bottom: -1px; border-width: 0 1px 1px 0; }
+
+.gpanel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: calc(10px * var(--ui-scale)) calc(14px * var(--ui-scale)) calc(8px * var(--ui-scale));
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.gpanel-title {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  min-width: 0;
+}
+
+.gpanel-title h3 {
+  margin: 0;
+  font-family: var(--display);
+  font-size: calc(16px * var(--ui-scale));
+  font-weight: 600;
+  letter-spacing: .1em;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.gpanel-sigil { color: var(--gold); align-self: center; display: inline-flex; }
+
+.gpanel-sub {
+  font-size: calc(11px * var(--ui-scale));
+  color: var(--dim);
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gpanel-extra { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+
+.gpanel-body { position: relative; min-width: 0; }
+.gpanel-body.padded { padding: calc(12px * var(--ui-scale)) calc(14px * var(--ui-scale)); }
+
+.page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.page-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: clamp(8px, 1.2vw, 20px);
+  padding: calc(2px * var(--ui-scale)) 0 calc(11px * var(--ui-scale));
+  border-bottom: 1px solid var(--line-soft);
+  flex: 0 0 auto;
+}
+
+.page-head-main {
+  display: flex;
+  align-items: center;
+  gap: clamp(10px, 1.1vw, 18px);
+  min-width: 0;
+}
+
+.back-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(40px * var(--ui-scale));
+  height: calc(40px * var(--ui-scale));
+  border: 1px solid var(--line);
+  flex: none;
+  background: #14323eb3;
+  border-radius: 50%;
+  color: var(--muted);
+  cursor: pointer;
+}
+.back-btn:hover { color: var(--gold-bright); border-color: var(--line-gold); }
+
+.page-titles { min-width: 0; }
+.page-titles h1 {
+  margin: 0;
+  font-family: var(--display);
+  font-size: calc(clamp(23px, 2.1vw, 32px) * var(--ui-scale));
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  line-height: 1.15;
+}
+
+.page-titles .page-kicker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--display);
+  font-size: calc(10px * var(--ui-scale));
+  letter-spacing: 0.3em;
+  color: var(--gold);
+  text-transform: uppercase;
+  margin-bottom: 4px;
+}
+
+.page-titles p {
+  margin: 5px 0 0;
+  font-size: calc(12px * var(--ui-scale));
+  color: var(--dim);
+  letter-spacing: 0.04em;
+}
+
+.page-head-side {
+  display: flex;
+  align-items: center;
+  gap: clamp(8px, 1.1vw, 16px);
+  flex: 0 0 auto;
+}
+
+.page-resources {
+  display: flex;
+  align-items: center;
+  gap: calc(12px * var(--ui-scale));
+  padding: 6px 10px;
+  background: #081823ab;
+}
+
+.page-tabs {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid var(--line-soft);
+  background: #0518228f;
+  max-width: 100%;
+  overflow-x: auto;
+  flex: 0 0 auto;
+}
+
+.page-tab {
+  padding: calc(7px * var(--ui-scale)) clamp(9px, 1vw, 16px);
+  border: 0;
+  background: none;
+  color: var(--dim);
+  font-size: calc(11.5px * var(--ui-scale));
+  letter-spacing: 0.1em;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.page-tab:hover { color: var(--text); }
+.page-tab.active {
+  color: var(--gold-bright);
+  background: linear-gradient(180deg, #dca85405, #dca85422);
+  box-shadow: inset 0 -2px var(--gold);
+}
+
+.page-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: clamp(10px, 1.7vh, 16px) 0 10px;
+  overscroll-behavior: contain;
+}
+
+.detail-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 22vw);
+  gap: calc(15px * var(--ui-scale));
+  align-items: start;
+}
+
+.card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(calc(236px * var(--ui-scale)), 1fr));
+  gap: calc(12px * var(--ui-scale));
+}
+
+.divider {
+  height: 1px;
+  margin: calc(14px * var(--ui-scale)) 0;
+  background: linear-gradient(90deg, transparent, var(--line), transparent);
+}
+
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: calc(36px * var(--ui-scale)) calc(20px * var(--ui-scale));
+  text-align: center;
+  color: var(--dim);
+  background: #0717215c;
+}
+.empty-state .empty-icon { color: var(--gold); }
+.empty-state h3 {
+  margin: 0;
+  font-family: var(--display);
+  font-size: calc(14px * var(--ui-scale));
+  color: var(--muted);
+  font-weight: 500;
+  letter-spacing: 0.1em;
+}
+.empty-state p { margin: 0; font-size: calc(11px * var(--ui-scale)); max-width: 380px; }
+
+@media (max-width: 1320px) {
+  .detail-layout { grid-template-columns: minmax(0, 1fr) 280px; }
+}
+@media (max-height: 640px), (max-width: 960px) {
+  .page-head { align-items: center; padding-block: 1px 8px; }
+  .page-titles .page-kicker { display: none; }
+  .page-titles p { margin-top: 3px; font-size: 11px; }
+  .back-btn { width: 34px; height: 34px; }
+}
+@media (max-width: 720px) {
+  .page-head { flex-wrap: wrap; }
+  .page-head-side { flex-wrap: wrap; max-width: 100%; }
+  .detail-layout { grid-template-columns: minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .back-btn, .page-tab { transition: color .18s, transform .18s, border-color .18s; }
+  .back-btn:hover { transform: translateX(-2px); }
+}

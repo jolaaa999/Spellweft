@@ -1,0 +1,107 @@
+/* GameButton 同时服务于页面、弹窗和挂在 body 上的读档遮罩。 */
+.gbtn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(8px * var(--ui-scale));
+  min-height: calc(38px * var(--ui-scale));
+  padding: calc(8px * var(--ui-scale)) calc(16px * var(--ui-scale));
+  border: 1px solid var(--line);
+  border-radius: 3px 10px;
+  background: linear-gradient(165deg, #1c3b46, #10242f);
+  box-shadow: inset 0 1px #d4f4e910;
+  color: var(--text);
+  font-size: calc(13px * var(--ui-scale));
+  font-weight: 500;
+  letter-spacing: .06em;
+  cursor: pointer;
+  overflow: hidden;
+}
+.gbtn .gbtn-icon { color: var(--gold); flex: none; }
+.gbtn-text { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.3; }
+.gbtn-label { white-space: nowrap; }
+.gbtn-sub { color: var(--dim); font-size: calc(11px * var(--ui-scale)); letter-spacing: .04em; }
+.gbtn.primary {
+  border-color: #ffdfa3;
+  background: linear-gradient(116deg, #ffe7ae, #e9bd74 63%, #cd9553);
+  box-shadow: inset 0 1px #fff5cd, inset 0 -2px #94653970, 0 5px 18px #be84321a;
+  color: #231d1b;
+  font-weight: 650;
+}
+.gbtn.primary :is(.gbtn-icon, .gbtn-sub) { color: #3c2c1c; }
+.gbtn.gold { border-color: var(--line-gold); background: #452f1f7d; color: var(--gold-bright); }
+.gbtn.ghost { border-color: transparent; background: transparent; box-shadow: none; color: var(--muted); }
+.gbtn.danger { border-color: #f5957766; background: #622d2459; color: #ffb69e; }
+.gbtn.danger .gbtn-icon { color: inherit; }
+.gbtn.compact {
+  min-height: calc(31px * var(--ui-scale));
+  padding: calc(5px * var(--ui-scale)) calc(11px * var(--ui-scale));
+  font-size: calc(12px * var(--ui-scale));
+  gap: 6px;
+}
+.gbtn:enabled:hover { border-color: var(--gold); filter: brightness(1.1); }
+.gbtn.danger:enabled:hover { border-color: var(--danger); }
+.gbtn.primary:focus-visible { outline-color: #133339; }
+.gbtn.is-disabled {
+  background: #1e333b;
+  border-color: #bdc6be33;
+  color: #abbcbf;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+.gbtn.is-disabled :is(.gbtn-icon, .gbtn-sub) { color: inherit; }
+.gbtn[aria-busy="true"] { cursor: progress; color: var(--gold-bright); }
+.gbtn-spinner {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid #d2c6994d;
+  border-top-color: currentColor;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .gbtn { transition: border-color .2s, filter .2s, transform .2s var(--sw-ease); }
+  .gbtn.primary:enabled:hover { transform: translateY(-1px); }
+  .gbtn:enabled:active { transform: translateY(1px); transition-duration: 60ms; }
+  .gbtn-spinner { animation: button-spin .8s linear infinite; }
+}
+@keyframes button-spin { to { transform: rotate(360deg); } }
+
+.field { display: flex; flex-direction: column; gap: 6px; margin-bottom: calc(13px * var(--ui-scale)); }
+.field:last-child { margin-bottom: 0; }
+.field-label { display: flex; align-items: baseline; justify-content: space-between; font-weight: 500; }
+.field-value { color: var(--gold); font-variant-numeric: tabular-nums; }
+.field-hint { color: var(--dim); font-size: calc(12px * var(--ui-scale)); }
+.text-input {
+  width: 100%;
+  min-height: 46px;
+  padding-inline: 14px;
+  background: #05151edb;
+  border: 1px solid #628286a8;
+  border-radius: 3px;
+  color: var(--text);
+  caret-color: var(--gold);
+  font: 15px var(--sans);
+}
+.text-input:focus { outline: 2px solid var(--success); outline-offset: 1px; }
+.text-input[aria-invalid="true"] { border-color: var(--danger); }
+.text-input::placeholder { color: #96a9ad; }
+
+/* 研究台、法术库和试法庭共用同一套检索控件。 */
+.hub-root .spell-find {
+  font: inherit;
+  font-size: clamp(12px, 0.95vw, 15px);
+  line-height: 1.5;
+  color: var(--text);
+  background: #061923;
+  border: 1px solid #c19b614d;
+  padding: 7px 11px;
+  min-width: 0;
+  max-width: 100%;
+  border-radius: 3px;
+  color-scheme: dark;
+}
+.hub-root .spell-find::placeholder { color: var(--dim); }
+.hub-root .spell-find:focus-visible { outline: 2px solid var(--success); outline-offset: 2px; }
+.hub-root .library .spell-find { margin: 4px 0 6px; }

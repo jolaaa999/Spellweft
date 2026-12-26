@@ -1,0 +1,72 @@
+/* 把旧组件变量映射到全局画册色板。读档浮层经 Teleport 挂在 body 下。 */
+.hub-root, .restore-layer {
+  --bg: var(--sw-ink, #081821);
+  --panel: #0b1e29ed;
+  --panel-strong: var(--sw-slate, #102832);
+  --panel-soft: #1934408f;
+  --line: var(--sw-rule, #d2b57d4a);
+  --line-soft: #c9d6c827;
+  --line-gold: #edc47b80;
+  --gold: var(--sw-gold, #edc47b);
+  --gold-bright: #ffe2ab;
+  --gold-deep: #ad7b41;
+  --purple: #c7aff6;
+  --purple-deep: #7653bc;
+  --text: var(--sw-paper, #f7edda);
+  --muted: #d3dfdd;
+  --dim: var(--sw-muted, #b0c3c6);
+  --danger: var(--sw-warn, #ff9a80);
+  --success: var(--sw-jade, #8ce1c5);
+  --display: var(--sw-display, Georgia, "KaiTi", "Songti SC", serif);
+  --sans: var(--sw-body, "Segoe UI", "Microsoft YaHei", sans-serif);
+  --serif: Georgia, "Songti SC", SimSun, serif;
+  --ui-scale: var(--hub-ui-scale, 1);
+  color: var(--text);
+  font: calc(14px * var(--ui-scale))/1.55 var(--sans);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+
+.hub-root {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  isolation: isolate;
+  background: var(--bg);
+}
+
+:where(.hub-root, .restore-layer) :where(button) {
+  font: inherit;
+  color: inherit;
+}
+
+:where(.hub-shell, .login-screen, .restore-layer, .hub-modal) button:focus-visible {
+  outline: 2px solid var(--success);
+  outline-offset: -3px;
+}
+
+.hub-root ::-webkit-scrollbar { width: 6px; height: 6px; }
+.hub-root ::-webkit-scrollbar-thumb { background: #c2d4ca45; border-radius: 6px; }
+.hub-root ::-webkit-scrollbar-thumb:hover { background: var(--line-gold); }
+.hub-root ::-webkit-scrollbar-track { background: transparent; }
+
+.hub-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (max-width: 1560px) {
+  .hub-root { font-size: calc(13px * var(--ui-scale)); }
+}
+@media (max-width: 1320px) {
+  .hub-root { font-size: calc(12px * var(--ui-scale)); }
+}
+
+@media (forced-colors: active) {
+  :where(.hub-shell, .login-screen, .restore-layer, .hub-modal) button:focus-visible { outline-color: Highlight; }
+}

@@ -1,0 +1,26 @@
+/* 咒织 · 纸面与墨色。提供所有入口共用的语义值，功能界面保留自己的区域色。 */
+:root {
+  --sw-ink: #081821;
+  --sw-slate: #102832;
+  --sw-paper: #f7edda;
+  --sw-gold: #edc47b;
+  --sw-jade: #8ce1c5;
+  --sw-muted: #b0c3c6;
+  --sw-rule: rgb(210 181 125 / 29%);
+  --sw-warn: #ff9a80;
+  --sw-display: "Palatino Linotype", "Book Antiqua", Georgia, "STKaiti", "KaiTi", "Noto Serif CJK SC", "Songti SC", serif;
+  --sw-body: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "PingFang SC", "Noto Sans CJK SC", sans-serif;
+  --sw-ease: cubic-bezier(.2,.72,.22,1);
+  color-scheme: dark;
+  font-variant-numeric: tabular-nums;
+}
+::selection { background: #79cfbf50; color: #fff3d6; }
+:where(button,a,input,select,textarea,[tabindex]):focus-visible {
+  outline:2px solid var(--sw-jade);
+  outline-offset:3px;
+}
+:where(button:not(:disabled),[role="button"]):not([aria-disabled=true]) { touch-action:manipulation; }
+:where(kbd,output,[role="progressbar"]) { font-variant-numeric:tabular-nums; }
+@media (forced-colors:active) {
+  :where(button,a,input,select,textarea,[tabindex]):focus-visible { outline:2px solid Highlight; }
+}

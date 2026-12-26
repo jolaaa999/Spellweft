@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Spellweft · 音频验收台</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #0b1020;
+        --panel: #121a30;
+        --line: #23304f;
+        --text: #e2e8f0;
+        --muted: #8ea0bf;
+        --accent: #22d3ee;
+        --ok: #4ade80;
+        --bad: #f87171;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        padding: 24px;
+        background: radial-gradient(1200px 600px at 20% -10%, #16233f 0%, var(--bg) 55%);
+        color: var(--text);
+        font-family: "Segoe UI", "Noto Sans SC", system-ui, sans-serif;
+      }
+      h1 { font-size: 20px; margin: 0 0 4px; letter-spacing: 0.06em; }
+      .sub { color: var(--muted); font-size: 12px; margin-bottom: 18px; }
+      .status {
+        display: flex; flex-wrap: wrap; gap: 8px 18px;
+        padding: 10px 14px; margin-bottom: 16px;
+        border: 1px solid var(--line); border-radius: 10px;
+        background: rgba(18, 26, 48, 0.7); font-size: 12px;
+      }
+      .status b { color: var(--accent); font-weight: 600; }
+      .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+      .card {
+        border: 1px solid var(--line); border-radius: 12px; padding: 14px;
+        background: linear-gradient(180deg, rgba(24, 34, 60, 0.9), rgba(15, 22, 40, 0.9));
+      }
+      .card h2 { font-size: 13px; margin: 0 0 10px; color: var(--accent); font-weight: 600; letter-spacing: 0.04em; }
+      .row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+      button {
+        font: inherit; font-size: 12px; padding: 6px 10px; border-radius: 7px; cursor: pointer;
+        border: 1px solid #2c3d63; background: #1a2540; color: var(--text);
+      }
+      button:hover { border-color: var(--accent); }
+      button.primary { background: linear-gradient(120deg, #0891b2, #7c3aed); border: none; }
+      button.danger { background: #3b1220; border-color: #7f1d3a; }
+      label { display: block; font-size: 11px; color: var(--muted); margin: 8px 0 2px; }
+      input[type="range"] { width: 100%; accent-color: #22d3ee; }
+      .mono { font-family: ui-monospace, Consolas, monospace; }
+      .wide { grid-column: 1 / -1; }
+      pre {
+        margin: 0; padding: 12px; border-radius: 8px; background: #070c18; border: 1px solid var(--line);
+        font-size: 11px; line-height: 1.55; max-height: 420px; overflow: auto; white-space: pre-wrap;
+      }
+      .pass { color: var(--ok); }
+      .fail { color: var(--bad); }
+      .hint { font-size: 11px; color: var(--muted); margin-top: 8px; line-height: 1.6; }
+      .badge { display: inline-block; padding: 1px 6px; border-radius: 999px; font-size: 10px; background: #1b2b4a; color: var(--muted); }
+    </style>
+  </head>
+  <body>
+    <h1>Spellweft · 音频验收台</h1>
+    <div class="sub">
+      Game Audio 0.1 独立验证页：不依赖 Game Hub，可单独验证解锁、法术音色、战斗反馈、UI API、音乐场景与音量总线。
+      页面里的调用走的是与游戏内相同的 <span class="mono">GameAudioService</span>。
+    </div>
+
+    <div class="status" id="status">
+      <span>状态：<b id="st-state">初始化中</b></span>
+      <span>解锁：<b id="st-unlocked">否</b></span>
+      <span>音乐：<b id="st-music">无</b></span>
+      <span>并发：<b id="st-voices">0</b></span>
+      <span>素材：<b id="st-clips">0/0</b></span>
+      <span>已播放：<b id="st-played">0</b></span>
+      <span>丢弃：<b id="st-dropped">0</b></span>
+      <span>峰值：<b id="st-meter">0.000</b></span>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <h2>解锁与总线</h2>
+        <div class="row">
+          <button id="btn-unlock" class="primary">解锁音频（需点击）</button>
+          <button id="btn-mute">静音 / 恢复</button>
+        </div>
+        <label>主音量 <span id="lbl-master">45%</span></label>
+        <input id="vol-master" type="range" min="0" max="100" value="45" />
+        <label>音效音量 <span id="lbl-sfx">90%</span></label>
+        <input id="vol-sfx" type="range" min="0" max="100" value="90" />
+        <label>音乐音量（与音效独立） <span id="lbl-music">55%</span></label>
+        <input id="vol-music" type="range" min="0" max="100" value="55" />
+        <div class="hint">暂停只压战斗音效与音乐，UI 总线不受影响；切标签页会先压音量再挂起上下文。</div>
+      </div>
+
+      <div class="card">
+        <h2>法术 · 施放 / 命中 / 爆炸</h2>
+        <div class="row">
+          <button data-sfx="spell.fire.cast">火 · 施放</button>
+          <button data-sfx="spell.fire.impact">火 · 命中</button>
+          <button data-sfx="spell.fire.explode">火 · 爆炸</button>
+        </div>
+        <div class="row">
+          <button data-sfx="spell.ice.cast">冰 · 施放</button>
+          <button data-sfx="spell.ice.impact">冰 · 命中</button>
+          <button data-sfx="spell.ice.explode">冰 · 爆炸</button>
+        </div>
+        <div class="row">
+          <button data-sfx="spell.lightning.cast">雷 · 施放</button>
+          <button data-sfx="spell.lightning.impact">雷 · 命中</button>
+          <button data-sfx="spell.lightning.explode">雷 · 爆炸</button>
+        </div>
+        <div class="row">
+          <button data-sfx="spell.arcane.cast">奥术 · 施放</button>
+          <button data-sfx="spell.arcane.impact">奥术 · 命中</button>
+          <button data-sfx="spell.arcane.explode">奥术 · 爆炸</button>
+        </div>
+        <div class="hint">四种元素的爆炸是四套独立配方；合成层定音色，CC0 采样只做质感，所以素材缺失也不会变成"同一个爆炸"。</div>
+      </div>
+
+      <div class="card">
+        <h2>战斗反馈</h2>
+        <div class="row">
+          <button data-sfx="enemy.hit">敌人受击</button>
+          <button data-sfx="enemy.death">敌人死亡</button>
+          <button data-sfx="enemy.telegraph">敌人预警</button>
+          <button data-sfx="enemy.shot">敌人开火</button>
+        </div>
+        <div class="row">
+          <button data-sfx="player.hurt">玩家受击</button>
+          <button data-sfx="player.dash">玩家冲刺</button>
+          <button data-sfx="player.death">玩家死亡</button>
+        </div>
+        <div class="row">
+          <button data-sfx="combat.terrain-hit">命中地形</button>
+          <button data-sfx="combat.terrain-break">地形被炸开</button>
+          <button data-sfx="combat.trigger">触发弹释放</button>
+        </div>
+        <div class="row">
+          <button data-sfx="boss.telegraph">Boss 预警</button>
+          <button data-sfx="boss.skill">Boss 技能</button>
+          <button data-sfx="boss.defeat">Boss 击败</button>
+        </div>
+        <div class="hint">Boss 声音接口已就绪（CombatAudioBinding.notifyBoss）；当前战斗核还没有 Boss 实体，属上游依赖。</div>
+      </div>
+
+      <div class="card">
+        <h2>Roguelite 成长</h2>
+        <div class="row">
+          <button data-sfx="loot.xp">经验球</button>
+          <button data-sfx="ui.levelup">升级</button>
+          <button data-sfx="loot.spell">获得法术</button>
+          <button data-sfx="loot.relic">获得遗物</button>
+          <button data-sfx="loot.material">获得材料</button>
+          <button data-sfx="loot.wand-equip">法杖装备</button>
+          <button data-sfx="loot.slot-change">槽位变更</button>
+          <button data-sfx="ui.victory">胜利</button>
+          <button data-sfx="ui.defeat">失败</button>
+        </div>
+        <div class="hint">连续拾取经验球受"同 id 并发 3 + 50ms 节流"约束，不会叠成一条噪声。</div>
+      </div>
+
+      <div class="card">
+        <h2>UI 音效 API（给 Agent 10）</h2>
+        <div class="row">
+          <button data-ui="hover">Hover</button>
+          <button data-ui="click">Click</button>
+          <button data-ui="confirm">Confirm</button>
+          <button data-ui="cancel">Cancel</button>
+          <button data-ui="back">Back</button>
+          <button data-ui="pageOpen">PageOpen</button>
+          <button data-ui="pageClose">PageClose</button>
+          <button data-ui="unlock">Unlock</button>
+          <button data-ui="error">Error</button>
+          <button data-ui="select">Select</button>
+          <button data-ui="transition">页面切换</button>
+        </div>
+        <div class="hint">调用 <span class="mono">uiAudio.hover(key)</span> 时会对同一目标做 180ms 去重；页面切换用 <span class="mono">uiAudio.transition()</span>。</div>
+      </div>
+
+      <div class="card">
+        <h2>音乐场景</h2>
+        <div class="row">
+          <button id="btn-music-hall">遗迹大厅</button>
+          <button id="btn-music-battle">战斗</button>
+          <button id="btn-music-stop">停止</button>
+        </div>
+        <div class="hint">两条循环都是本仓库原创、离线渲染的循环；切换走交叉淡入淡出，快速连点由 token 丢弃过期请求。</div>
+      </div>
+
+      <div class="card">
+        <h2>游戏状态</h2>
+        <div class="row">
+          <button data-phase="playing">playing</button>
+          <button data-phase="paused">paused</button>
+          <button data-phase="levelup">levelup</button>
+          <button data-phase="victory">victory</button>
+          <button data-phase="gameover">gameover</button>
+          <button data-phase="menu">menu</button>
+        </div>
+        <div class="row">
+          <button id="btn-restart">重开一局（清余音）</button>
+          <button id="btn-return" class="danger">返回菜单（停战斗音 + 大厅曲）</button>
+        </div>
+        <div class="hint">menu 会压掉 sfx 总线并停掉所有一次性声音；返回菜单后如果还能听见上一局的爆炸，就是这里的清理没生效。</div>
+      </div>
+
+      <div class="card wide">
+        <h2>自动自检与试听导出</h2>
+        <div class="row">
+          <button id="btn-selftest" class="primary">运行自检（真实渲染 + 指纹）</button>
+          <button id="btn-demo">导出 25 秒试听 WAV</button>
+          <button id="btn-clear">清空输出</button>
+        </div>
+        <pre id="report">等待运行。</pre>
+        <div class="hint">
+          自检会离线渲染每条声音并做 FFT 指纹（峰值/RMS/频谱质心/频段占比），
+          再验证并发上限、事件去重、暂停降噪、重开清理、音量总线与实时电平表。
+          结果同时写到 <span class="mono">window.__audioLab.lastReport</span>，供自动化脚本读取。
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/audio/lab.ts"></script>
+  </body>
+</html>
