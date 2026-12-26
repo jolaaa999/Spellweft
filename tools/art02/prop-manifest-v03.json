@@ -1,0 +1,70 @@
+{
+  "atlas": "derived/props-atlas-v03.png",
+  "cell": 256,
+  "bottomMargin": 10,
+  "props": [
+    {
+      "id": "env.tree_canopy_01",
+      "cell": 16,
+      "contentH": 204,
+      "worldHeight": 2.6,
+      "bulky": true
+    },
+    {
+      "id": "env.tree_arcane_01",
+      "cell": 17,
+      "contentH": 120,
+      "worldHeight": 2.2,
+      "bulky": true
+    },
+    {
+      "id": "env.rock_mossy_01",
+      "cell": 18,
+      "contentH": 236,
+      "worldHeight": 0.9,
+      "bulky": true
+    },
+    {
+      "id": "env.magic_plant_01",
+      "cell": 19,
+      "contentH": 236,
+      "worldHeight": 0.8,
+      "bulky": false
+    },
+    {
+      "id": "mine.ore_rock_01",
+      "cell": 20,
+      "contentH": 236,
+      "worldHeight": 1.1,
+      "bulky": true
+    },
+    {
+      "id": "mine.crystal_violet_01",
+      "cell": 21,
+      "contentH": 144,
+      "worldHeight": 1.4,
+      "bulky": true
+    },
+    {
+      "id": "mine.crystal_blue_01",
+      "cell": 22,
+      "contentH": 188,
+      "worldHeight": 1.4,
+      "bulky": true
+    },
+    {
+      "id": "ruin.pillar_01",
+      "cell": 23,
+      "contentH": 236,
+      "worldHeight": 2.8,
+      "bulky": true
+    },
+    {
+      "id": "ruin.runestone_01",
+      "cell": 24,
+      "contentH": 236,
+      "worldHeight": 1.3,
+      "bulky": true
+    }
+  ]
+}
