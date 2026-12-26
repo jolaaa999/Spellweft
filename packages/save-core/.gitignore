@@ -1,0 +1,3 @@
+# 浏览器验证工具的产物与临时用户目录（chrome --user-data-dir）
+tests/browser/dist/
+.browser-profile/

@@ -1,0 +1,18 @@
+{
+  "name": "@spellweft/progression-core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Spellweft 成长与物品规则核心（全局天赋 / 角色技能树 / 永久法术库 / 遗物 / 背包 / 局外资源）",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.4"
+  }
+}
