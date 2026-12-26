@@ -1,0 +1,19 @@
+{
+  "name": "@spellweft/spell-core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Spellweft 法杖解释器（纯 TypeScript，不依赖任何 3D 引擎）",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.4"
+  }
+}

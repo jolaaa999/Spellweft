@@ -1,0 +1,21 @@
+{
+  "name": "@spellweft/combat-core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Spellweft 战斗模拟核心（纯 TypeScript，不依赖 3D 引擎）",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@spellweft/spell-core": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.4"
+  }
+}

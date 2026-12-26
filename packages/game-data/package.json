@@ -1,0 +1,22 @@
+{
+  "name": "@spellweft/game-data",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Spellweft 游戏内容数据：法术、法杖、敌人与场地参数",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@spellweft/combat-core": "workspace:*",
+    "@spellweft/spell-core": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.4"
+  }
+}
