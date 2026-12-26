@@ -1,0 +1,24 @@
+{
+  "name": "@spellweft/world-runtime",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Spellweft 世界运行时：把 worldgen-core 的随机世界烘进 world-core 的可破坏地形，并向 combat-core 提供地形服务",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@spellweft/combat-core": "workspace:*",
+    "@spellweft/world-core": "workspace:*",
+    "@spellweft/worldgen-core": "workspace:*",
+    "@spellweft/spell-core": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.4"
+  }
+}

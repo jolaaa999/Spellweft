@@ -1,0 +1,18 @@
+{
+  "name": "@spellweft/world-core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Spellweft 世界核心：可破坏地形网格、物质定义、破坏/碰撞/射线查询与快照（纯 TypeScript，不依赖引擎与 DOM）",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.4"
+  }
+}

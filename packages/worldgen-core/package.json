@@ -1,0 +1,21 @@
+{
+  "name": "@spellweft/worldgen-core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Spellweft 程序化世界生成核心（区域图 / 空间布局 / Chunk 地形 / 场景模板，纯 TypeScript）",
+  "exports": {
+    ".": "./src/index.ts",
+    "./preview": "./src/preview/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "preview": "node --experimental-strip-types scripts/preview.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.4"
+  }
+}
