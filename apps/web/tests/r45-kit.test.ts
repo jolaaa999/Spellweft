@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { createCombatState } from "@spellweft/combat-core";
+import { makeWeapon } from "./support";
 import { createRunStateProvider } from "../src/game/save/providers/runState";
 import type { SaveTarget } from "../src/game/save/types";
 import { biomeLabel } from "../src/hub/adapters/progressionAdapter";
@@ -8,8 +10,14 @@ function fixture() {
   const kit = { potions: 1, familiar: { id: "dew", level: 2 }, mods: {
     damageMultiplier: 1.08, damageTakenMultiplier: 0.93, pickupRadiusBonus: 1, moveSpeedMultiplier: 1.1,
   } };
-  const target = { combat: { run: { level: 1, phase: "playing", seed: 44, elapsed: 61, inventory: [], takenUpgrades: [] } },
-    readKit: () => kit, scratch: { combat: { run: {} } } } as unknown as SaveTarget;
+  // 正式加载先恢复战斗实体，之后才挂接远征和补给。使用两个独立世界，
+  // 避免用不含敌人集合的假对象，也避免将仍然共用的数据误判为恢复成功。
+  const arena = (seed: number) => createCombatState({
+    weapon: makeWeapon(["spell.icicle"]), arenaHalfSize: 32, spawn: null, run: { seed, progressionEnabled: true },
+  });
+  const combat = arena(44);
+  combat.run.elapsed = 61;
+  const target = { combat, readKit: () => kit, scratch: { combat: arena(901) } } as unknown as SaveTarget;
   const provider = createRunStateProvider(target);
   const data = provider.capture({ runId } as never);
   const restore = (payload: unknown) => provider.restore!({ data: payload } as never, { runId, warnings: [] } as never);

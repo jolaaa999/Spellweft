@@ -42,15 +42,20 @@ describe("实战与试法庭的边界",()=>{
   it.each(["E","Q"] as const)("冷却期间排队的下一发不能被 %s 技能吃掉",slot=>{
     const trial=new SpellTrial("rank",PRACTICE_WAND,["spell.icicle"]);
     const view=Object.assign(Object.create(TrialScene.prototype),{
-      trial,keys:new Set<string>(),pointerHeld:false,auto:false,queued:true,age:0,text:[],
+      trial,keys:new Set<string>(),pointerHeld:false,auto:false,queued:false,actions:[],age:0,text:[],
       wall:{sync(){}},syncActors(){},displayLabels(){},vfx:{
         syncResonance(){},syncFields(){},syncProjectiles(){},update(){},consumeEvents(){},
       },
     });
+    view.shoot();
     view.tick();
     expect(trial.state.weapon.state.castCount).toBe(1);
     expect(view.queued).toBe(false);
-    view.queued=true;view.action=slot;view.tick();
+    // 通过与面板相同的入口提交，覆盖冷却期间的施法与技能队列。
+    view.shoot();
+    view.use(slot);
+    expect(view.queued).toBe(true);
+    view.tick();
     expect(trial.lastSkill).toBe(slot);
     expect(view.queued).toBe(true);
     for(let i=0;i<85;i++)view.tick();
