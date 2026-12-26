@@ -1,0 +1,34 @@
+import type { Animate, Tool } from "../sculpt";
+import { cloak, gown, tunic } from "./costume";
+import { designFor } from "./forms";
+import { headwear } from "./headwear";
+import { buildArm, buildLeg, hipY } from "./limbs";
+import { animateHero } from "./motion";
+import { eyeY, headY, portrait } from "./portrait";
+import { wand } from "./wands";
+
+/** Bind-space +Z is front. The right hand is on +X, on the viewer's left
+ * when facing the camera. Only pose matrices change during play. */
+export function craftHero(t: Tool, characterId: string): Animate {
+  const d = designFor(characterId);
+  const torso = t.joint([0, hipY, 0]);
+  const head = t.joint([0, headY, 0], torso);
+  const eyes = t.joint([0, eyeY, 0.296], head);
+  const hat = t.joint([0, 1.461, 0], head);
+  const cape = t.joint([0, 0.909, -0.119], torso);
+  const skirt = t.joint([0, hipY, 0]);
+
+  tunic(t.use(torso), d);
+  portrait(t, d, head, eyes);
+  headwear(t.use(hat), d);
+  cloak(t.use(cape), d);
+  gown(t.use(skirt), d);
+
+  const right = buildArm(t, d, 1, torso);
+  const left = buildArm(t, d, -1, torso);
+  wand(t.use(right.wrist), d);
+  const rear = buildLeg(t, d, 1);
+  const lead = buildLeg(t, d, -1);
+  t.use(0);
+  return animateHero(d, { torso, head, eyes, hat, cape, skirt, right, left, rear, lead });
+}

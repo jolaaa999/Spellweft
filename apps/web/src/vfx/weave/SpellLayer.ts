@@ -1,0 +1,388 @@
+import type { Scene } from "@babylonjs/core";
+import type { LinkCue, LinkFrame } from "../../game/draft/resonance/types";
+import { ResonanceArt } from "./resonance";
+import { CriticalArt } from "./critical";
+import { isKnownElement } from "../elements";
+import { ParticleField } from "../kinetics/ParticleField";
+import type { VfxBudgetConfig } from "../limits";
+import type { VfxEvent, VfxField, VfxProjectileState, VfxStats, VfxTier, VfxVec3 } from "../types";
+import { Conduit } from "./Conduit";
+import { InkBatch } from "./InkBatch";
+import { COST, silhouette, SpellFlight } from "./SpellFlight";
+import { fieldSeal, SpellPulse, type PulseKind } from "./SpellPulse";
+
+const valid = (p: VfxVec3) => Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z);
+
+/** 以当前相机的投影计算局部重叠。每对只计算一次，远处独立的闪光不受影响。 */
+function meter(ink: InkBatch, marks: readonly (SpellFlight | SpellPulse)[]): void {
+  for (let i=0; i<marks.length; i++) {
+    const m = marks[i];
+    m.overlap = 0;
+    const x = m.x, y = m.y*ink.upY + m.z*ink.upZ, r = m.reach;
+    for (let j=0; j<i; j++) {
+      const other = marks[j], dx = other.x-x, span = r+other.reach;
+      if (Math.abs(dx) >= span) continue;
+      const dy = other.y*ink.upY + other.z*ink.upZ-y;
+      const t = 1-(dx*dx+dy*dy)/(span*span);
+      if (t <= 0) continue;
+      const overlap = t*t;
+      m.overlap += overlap*other.weight;
+      other.overlap += overlap*m.weight;
+    }
+  }
+}
+
+/**
+ * 实战光流。帧间仅保留轨迹、事件副本和法阵坐标，无碰撞判定，不发物质命令。
+ * 先保证核心和有效边界，飞溅微粒只使用剩余顶点。无图片、发射器或业务随机调用。
+ */
+export class SpellLayer {
+  private readonly ink: InkBatch;
+  private readonly grains = new ParticleField();
+  private readonly chords = new ResonanceArt();
+  private readonly critical = new CriticalArt();
+  private golden = 0;
+  private scarlet = 0;
+  private criticalQuads=0;
+  private burstCount=0;
+  private finales=0;
+  private highlights=0;
+  readonly conduit = new Conduit();
+  private readonly strikes = new Map<number, string>();
+  private readonly fading: Extract<VfxEvent,{type:"enemy-died"}>[] = [];
+  private drawnGrains = 0;
+  private lastFrame = 0;
+  private readonly pulseBudget: VfxBudgetConfig;
+  private readonly burstLimit: number;
+  private readonly paths = new Map<number,SpellFlight>();
+  private readonly free: SpellFlight[] = [];
+  private readonly visible: SpellFlight[] = [];
+  private readonly pulses: SpellPulse[] = [];
+  private readonly pool: SpellPulse[] = [];
+  private readonly fields: VfxField[] = [];
+  private fieldCount = 0;
+  private tick = 0;
+  private index = 0;
+  private reuses = 0;
+  private degradations = 0;
+  private explosions = 0;
+  private activeParticles = 0;
+  private fragments = 0;
+
+  constructor(scene: Scene, private readonly budget: VfxBudgetConfig) {
+    this.ink = new InkBatch(scene);
+    // 同一爆炸的抛射大块和物理细粒共用原来的总额度。随着调用方降低上限一起收缩。
+    this.burstLimit = Math.min(9, Math.floor(budget.maxExplosionDebris / 4));
+    this.pulseBudget = { ...budget, maxExplosionDebris: budget.maxExplosionDebris - this.burstLimit };
+  }
+
+  resonate(frame:LinkFrame|null,cues:readonly LinkCue[]) {
+    this.ink.stage = frame?.tier ?? 0;
+    this.chords.sync(frame);
+    for (const cue of cues) {
+      this.chords.push(cue);
+      this.burstCount++;
+      if (cue.kind==="finale") this.finales++;
+    }
+  }
+
+  ready(): boolean { return this.ink.ready(); }
+
+  get liveParticles(): number { return this.activeParticles + this.fragments + this.drawnGrains; }
+  get impacts(): number { return this.pulses.length - this.explosions; }
+  get blasts(): number { return this.explosions; }
+
+  sync(shots: readonly VfxProjectileState[], now: number, quality: number): void {
+    this.tick++;
+    for (const p of shots) {
+      if (!p.alive || p.owner !== "player" || !isKnownElement(p.element) || !valid(p.position)) continue;
+      let flight = this.paths.get(p.id);
+      if (!flight) {
+        if (this.free.length) this.reuses++;
+        flight = this.free.pop() ?? new SpellFlight();
+        this.paths.set(p.id,flight);
+      }
+      if (!flight.active || flight.element !== p.element || flight.spellId !== p.spellId) {
+        flight.reset(p);
+        if (this.budget.particleBudget > 0) this.grains.beginFlight(p);
+      } else if (this.budget.particleBudget > 0 && flight.stamp === this.tick-1) {
+        this.grains.trail(p,flight.x,flight.y,flight.z,quality);
+      }
+      flight.stamp = this.tick;
+      flight.sample(p,now);
+    }
+    for (const flight of this.paths.values()) {
+      if (flight.stamp !== this.tick) flight.active = false;
+    }
+    this.tiers(quality);
+  }
+
+  /** 给仍存活的弹体优先分配额度。消退中的短尾只使用剩余额度。 */
+  private tiers(quality: number): void {
+    let full = quality > .45 ? Math.ceil(this.budget.fullBundles*quality) : 0;
+    let lite = Math.ceil(this.budget.liteBundles*quality);
+    // 连续换批时不能让每一批消散中的尾迹都继续占用完整网格额度。
+    let fading = full+lite;
+    let left = this.budget.particleBudget;
+    for (const flight of this.paths.values()) {
+      if (!flight.active) continue;
+      let tier: VfxTier = "minimal";
+      if (full > 0 && left >= COST.full) { tier = "full"; full--; }
+      else if (lite > 0 && left >= COST.lite) { tier = "lite"; lite--; }
+      left -= COST[tier];
+      if(COST[flight.tier] > COST[tier]) this.degradations++;
+      flight.tier = tier;
+    }
+    for (const flight of this.paths.values()) {
+      if (flight.active || flight.tier === "minimal") continue;
+      if (left < COST[flight.tier] || fading <= 0) flight.tier = "minimal";
+      else { left -= COST[flight.tier]; fading--; }
+    }
+  }
+
+  syncFields(source: readonly VfxField[]): void {
+    this.fieldCount = 0;
+    for (const f of source) {
+      if (!(f.age < f.lifetime && f.radius > 0) || !valid(f.position)) continue;
+      const i = this.fieldCount++;
+      const target = this.fields[i] ??= { ...f, position: { ...f.position } };
+      target.position.x = f.position.x;
+      target.position.y = f.position.y;
+      target.position.z = f.position.z;
+      target.id = f.id;
+      target.spellId = f.spellId;
+      target.kind = f.kind;
+      target.radius = f.radius;
+      target.age = f.age;
+      target.lifetime = f.lifetime;
+      target.element = f.element;
+    }
+  }
+
+  incomingCritical(p:VfxVec3, damage:number) {
+    if (!valid(p) || !Number.isFinite(damage) || damage<=0 || !this.budget.particleBudget) return;
+    this.critical.push(p,"fire",true,damage);
+    this.scarlet++;
+  }
+
+  event(e: VfxEvent, quality = 1): void {
+    // 命中与触发事件先于本帧投射物同步，母弹此时还有上一采样的入射方向。
+    if (this.budget.particleBudget > 0) {
+      const incoming = "projectileId" in e ? this.paths.get(e.projectileId)?.heading : undefined;
+      this.grains.emit(e, incoming, quality, this.burstLimit);
+    }
+    switch (e.type) {
+      case "enemy-died": {
+        // 元素反应可能先送出死亡，再送出同一步的致命击中。待整批事件到齐后再确定颜色。
+        if (this.budget.particleBudget > 0 && valid(e.position) && this.fading.length < 12) this.fading.push(e);
+        else this.strikes.delete(e.enemyId);
+        break;
+      }
+      case "weave-beam":
+        // 与同一步的升级一起到达时只排队，首次绘制由恢复后的 update 计时。
+        this.beam(e.from, e.position, e.element);
+        break;
+      case "cast":
+        if (e.projectileCount > 0) this.pulse("cast",e.position,e.element,.8+Math.min(.46,e.projectileCount*.09),
+          undefined,undefined,undefined,e.projectileCount);
+        break;
+      case "trigger-activated":
+        if (e.projectileCount > 0) this.pulse("trigger",e.position,this.paths.get(e.projectileId)?.element,
+          1.05,undefined,this.paths.get(e.projectileId),undefined,e.projectileCount);
+        break;
+      case "projectile-hit":
+        if (e.critical && this.budget.particleBudget>0 && valid(e.position) && Number.isFinite(e.damage) && e.damage>0) {
+          this.critical.push(e.targetPosition ?? e.position,e.element,false,e.damage);
+          this.golden++;
+        }
+        if (this.strikes.size >= 160) this.strikes.delete(this.strikes.keys().next().value!);
+        this.strikes.set(e.enemyId,e.element);
+        if (e.source === "direct") this.pulse("hit",e.position,e.element,1.24,undefined,this.paths.get(e.projectileId),e.spellId);
+        else if (e.source === "chain") this.pulse(e.from ? "chain" : "hit",e.position,e.element,.8,e.from);
+        break;
+      case "explosion":
+        this.pulse("explosion",e.position,e.element ?? this.paths.get(e.projectileId)?.element,
+          e.radius,undefined,this.paths.get(e.projectileId));
+        break;
+    }
+  }
+
+  finishEvents(quality: number) {
+    for (const e of this.fading) {
+      const element = this.strikes.get(e.enemyId) ?? "arcane";
+      this.strikes.delete(e.enemyId);
+      const elite = e.definitionId?.endsWith(".elite") || e.definitionId === "enemy.guardian";
+      this.grains.dissolve(e.position.x,e.position.y,e.position.z,element,quality,elite);
+      this.conduit.collapse(e.position,element,elite);
+    }
+    this.fading.length = 0;
+  }
+
+  beam(from: VfxVec3, to: VfxVec3, element: string): void {
+    this.pulse("beam",to,element,.75,from);
+  }
+
+  accent(element: string, origin: VfxVec3, radius: number): void {
+    this.pulse("trigger", origin, element, radius);
+  }
+
+  /** 保留最新命中。容量与上方管理器的短命效果预算相同。 */
+  private evict(blast: boolean): void {
+    const i = this.pulses.findIndex(p => (p.kind === "explosion") === blast);
+    if (i < 0) return;
+    this.pool.push(this.pulses[i]);
+    this.pulses.splice(i,1);
+    if (blast) this.explosions--;
+  }
+
+  private pulse(kind: PulseKind, p: VfxVec3, element: string | null | undefined, radius: number,
+                from?: VfxVec3, flight?: SpellFlight, spellId?: string, amount = 1): void {
+    if (!valid(p) || (from && !valid(from)) || !Number.isFinite(radius) || radius <= 0) return;
+    const blast = kind === "explosion";
+    const max = blast ? this.budget.maxExplosions : this.budget.maxImpacts;
+    if (max <= 0) return;
+    if ((blast ? this.explosions : this.impacts) >= max) this.evict(blast);
+    const pulse = this.pool.pop() ?? new SpellPulse();
+    // 只复制当前形状、介质和方向。飞行对象可在下一次 sync 被立即回收。
+    const shape = flight?.shape ?? (spellId ? silhouette(spellId,element ?? "") : undefined);
+    pulse.init(kind,p,element,radius,++this.index,from,flight?.heading,shape,flight?.medium,amount);
+    this.pulses.push(pulse);
+    if (blast) this.explosions++;
+  }
+
+  update(now: number, quality: number, dt = Math.max(0, now - this.lastFrame), solid?: (x: number, z: number) => boolean): void {
+    if (this.fading.length) this.finishEvents(quality);
+    this.lastFrame = now;
+    this.ink.begin();
+    this.grains.advance(dt, quality, solid);
+    this.tiers(quality);
+    this.activeParticles = this.fragments = 0;
+    this.visible.length = 0;
+    for (const [id,path] of this.paths) {
+      if (path.expired(now)) {
+        this.paths.delete(id);
+        this.free.push(path);
+      } else if (path.active) this.visible.push(path);
+    }
+    meter(this.ink,this.visible);
+    for (const path of this.visible) {
+      this.ink.gain = 1/(1+path.overlap);
+      path.halo(this.ink,now);
+    }
+    this.ink.gain = 1;
+    for (let i=0; i<this.fieldCount; i++) {
+      const f = this.fields[i];
+      let overlap = 0;
+      // 战斗最多保留 24 个场。按圆心距离局部衰减，远处独立施法保持原亮度。
+      for (let j=0; j<this.fieldCount; j++) {
+        if (i === j) continue;
+        const other = this.fields[j], reach = f.radius+other.radius;
+        const dx = f.position.x-other.position.x, dz = f.position.z-other.position.z;
+        overlap += Math.max(0,1-(dx*dx+dz*dz)/(reach*reach));
+      }
+      fieldSeal(this.ink,f,quality,1/Math.sqrt(1+overlap));
+    }
+    for (const path of this.paths.values()) {
+      if (path.tier === "minimal") continue;
+      this.ink.gain = 1/(1+.61*path.overlap);
+      this.activeParticles += path.trail(this.ink,now,quality);
+    }
+    for (const pulse of this.pulses) pulse.prepare(now);
+    meter(this.ink,this.pulses);
+    for (let i=this.pulses.length-1; i>=0; i--) {
+      const pulse = this.pulses[i];
+      this.ink.gain = 1/(1+.81*pulse.overlap);
+      const count = pulse.draw(this.ink,now,quality,this.pulseBudget);
+      if (count >= 0) this.fragments += count;
+      else {
+        if (pulse.kind === "explosion") this.explosions--;
+        this.pool.push(pulse);
+        this.pulses.splice(i,1);
+      }
+    }
+    // 简化弹的方向光只使用空闲片数，优先保证所有弹芯、杖尖和盛放。
+    if (quality>.45 && this.budget.particleBudget>0 && this.ink.stage) {
+      const limit=Math.min(this.ink.quads+244,Math.floor(this.ink.capacity*.55));
+      for (const path of this.visible) {
+        if (this.ink.quads+2>limit) break;
+        this.ink.gain=1/(1+.72*path.overlap);
+        path.glimmer(this.ink,now);
+      }
+    }
+    for (const path of this.visible) {
+      // 单次扇射的相邻弹头要有足够亮度，重叠密集后再迅速衰减。
+      const attenuation = .31+.40*Math.max(0,Math.min(1,(path.overlap-4)/5));
+      this.ink.gain = 1/(1+attenuation*path.overlap);
+      path.core(this.ink,now);
+    }
+    this.ink.gain = 1;
+    if (this.budget.particleBudget > 0) this.conduit.draw(this.ink,now,dt,quality);
+    const cursor=this.ink.quads;
+    this.ink.gain=1;
+    this.ink.onWand=false;
+    const free=Math.max(0,this.ink.capacity-1-cursor);
+    const limit=this.budget.particleBudget>0 ? Math.min(Math.floor(360*quality), free) : 0;
+    this.chords.draw(this.ink,now,dt,quality,limit);
+    this.highlights=this.ink.quads-cursor;
+    const before=this.ink.quads;
+    const critLimit=this.budget.particleBudget>0 ? Math.max(0,Math.min(this.ink.capacity-1-before,Math.floor(160*quality))) : 0;
+    this.ink.gain=1;
+    this.ink.onWand=false;
+    this.critical.draw(this.ink,now,dt,quality,critLimit);
+    this.criticalQuads=this.ink.quads-before;
+    this.ink.gain=1;
+    this.ink.onWand=false;
+    const available = Math.max(0, Math.min(this.budget.particleBudget, this.ink.capacity - 1 - this.ink.quads));
+    this.drawnGrains = this.grains.draw(this.ink, available);
+    this.ink.flush();
+  }
+
+  stats(s: VfxStats): void {
+    for(const flight of this.paths.values()) {
+      if (!flight.active) continue;
+      s.bundles++;
+      if (flight.tier === "full") s.fullBundles++;
+      else if (flight.tier === "lite") s.liteBundles++;
+      else s.minimalBundles++;
+      if (flight.tier !== "minimal") s.trails++;
+      s.elements[flight.element] = (s.elements[flight.element] ?? 0)+1;
+      s.spells[flight.spellId] = (s.spells[flight.spellId] ?? 0)+1;
+      s.particles += COST[flight.tier];
+    }
+    s.bundleReuses += this.reuses;
+    s.degradations += this.degradations;
+    s.pressure = s.particleBudget > 0 ? Math.round(100*s.particles/s.particleBudget)/100 : 0;
+    s.explosions += this.explosions;
+    s.impacts += this.impacts;
+    s.impactParticles += this.fragments;
+    s.critical={incoming:this.scarlet,outgoing:this.golden,quads:this.criticalQuads};
+    s.resonance = {tier:this.ink.stage,bursts:this.burstCount,finales:this.finales,quads:this.highlights};
+    s.kinetics = { active: this.grains.active, drawn: this.drawnGrains,
+      emitted: this.grains.emitted, bounces: this.grains.bounces };
+    s.weave = { quads: this.ink.quads, fields: this.fieldCount, capacity: this.ink.capacity, dropped: this.ink.dropped };
+  }
+
+  reset(): void {
+    this.grains.reset();
+    this.conduit.reset();
+    this.chords.reset();
+    this.critical.reset();
+    this.golden=this.scarlet=this.criticalQuads=0;
+    this.ink.stage=0;
+    this.burstCount=this.finales=this.highlights=0;
+    this.strikes.clear();
+    this.fading.length = 0;
+    this.drawnGrains = this.lastFrame = 0;
+    this.paths.clear();
+    this.free.length = this.visible.length = this.pulses.length = this.pool.length = this.fields.length = 0;
+    this.fieldCount = this.tick = this.index = this.reuses = this.degradations = 0;
+    this.explosions = this.activeParticles = this.fragments = 0;
+    this.ink.begin();
+    this.ink.flush();
+  }
+
+  dispose(): void {
+    this.reset();
+    this.ink.dispose();
+  }
+}

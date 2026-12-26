@@ -1,0 +1,39 @@
+import type { CombatState, EnemyDefinition, SpawnStage } from "@spellweft/combat-core";
+import { localWaves, wavePressure, type Pressure } from "../draft/waves";
+import { expedition, ready } from "./progress";
+
+const known=new WeakMap<CombatState,string>();
+
+/** 每次跨区重启本域的冲锋和喘息段。锁定猎场后收束普通补员，击败精英留出选择门的空档。 */
+export function expeditionWaves(s:CombatState,biome:string|null,tier:number) {
+  const j=expedition(s),config=s.spawn;
+  if(!j||!config)return false;
+  const age=Math.max(0,s.run.elapsed-j.since),rank=j.camp.rank;
+  const stage=j.summoned?"final":j.secured?"field":j.eliteId!==null?"hunt":ready(s,j)?"call":"find";
+  const pressure:Pressure=stage==="find"?wavePressure(age,s.run.kills-j.enteredKills,tier):0;
+  const key=[j.camp.regionId,biome,stage,pressure].join("/");
+  if(known.get(s)===key)return true;
+  const local=localWaves(biome,pressure);
+  const scale=(def:EnemyDefinition)=>{
+    if (rank===1||def.isBoss)return def;
+    // 后半程保留小怪容易清群的手感，主要靠更丰富的编队和射线交错提高强度。
+    return {...def,maxHp:Math.round(def.maxHp*(rank===2?1.25:1.52)),
+      xp:Math.max(1,Math.round((def.xp??6)*(rank===2?1.4:1.87)))};
+  };
+  const breakStage=(target:number,interval:number):SpawnStage[]=>[
+    {from:0,target,interval,rangedRatio:.13,batch:target>7?2:1},
+  ];
+  const stages=stage==="final"?breakStage(7,1.4):
+    stage==="hunt"?breakStage(4+rank,1.3):
+    stage==="field"?breakStage(4,1.8):
+    stage==="call"?breakStage(10+rank,1.05):
+    local.stages.map((v,i)=>({...v,from:i===0?0:v.from+j.since,
+      target:Math.min(30,v.target+(rank-1)*(v.batch>1?3:1)),
+      interval:Math.max(.48,v.interval*(1-(rank-1)*.073)),
+      batch:Math.min(7,v.batch+(rank===3&&v.batch>=2?1:0)),
+    }));
+  Object.assign(config,local,{stages,maxAlive:Math.max(local.maxAlive,...stages.map(v=>v.target)),
+    roster:local.roster?.map(r=>({...r,definition:scale(r.definition)}))});
+  known.set(s,key);
+  return true;
+}

@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>咒织 · 法术特效实验室</title>
+    <link rel="icon" href="/assets/art/library/icons/mage-avatar.png" />
+    <style>
+      /* 演示页自带的暗色奇幻配色，不引用主游戏的样式表，避免互相影响 */
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #07050c;
+        color: #e8ddc8;
+        font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+        overflow: hidden;
+      }
+      #stage {
+        width: 100vw;
+        height: 100vh;
+        display: block;
+        outline: none;
+        touch-action: none;
+      }
+      #hud {
+        position: fixed;
+        top: 12px;
+        left: 12px;
+        min-width: 230px;
+        padding: 10px 12px;
+        background: rgba(12, 8, 20, 0.72);
+        border: 1px solid rgba(255, 170, 80, 0.35);
+        border-radius: 8px;
+        font-size: 12px;
+        line-height: 1.55;
+        pointer-events: none;
+        box-shadow: 0 0 24px rgba(255, 140, 40, 0.12);
+      }
+      #hud b {
+        color: #ffc46b;
+        font-weight: 600;
+      }
+      #hud .row {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      #hud .title {
+        font-size: 13px;
+        color: #ffd9a0;
+        margin-bottom: 4px;
+        letter-spacing: 0.5px;
+      }
+      #panel {
+        position: fixed;
+        left: 12px;
+        bottom: 12px;
+        right: 12px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+        font-size: 12px;
+      }
+      button {
+        background: linear-gradient(180deg, #2a1a2f, #17101f);
+        color: #ffdcac;
+        border: 1px solid rgba(255, 170, 80, 0.45);
+        border-radius: 6px;
+        padding: 7px 12px;
+        font-size: 12px;
+        cursor: pointer;
+        transition: transform 0.05s ease, border-color 0.15s ease;
+      }
+      button:hover {
+        border-color: #ffb457;
+      }
+      button:active {
+        transform: translateY(1px);
+      }
+      button.primary {
+        border-color: #ff9b3d;
+        box-shadow: 0 0 12px rgba(255, 140, 40, 0.35);
+      }
+      label.slider {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 10px;
+        border: 1px solid rgba(255, 170, 80, 0.25);
+        border-radius: 6px;
+        background: rgba(12, 8, 20, 0.6);
+      }
+      input[type="range"] {
+        width: 110px;
+      }
+      #hint {
+        position: fixed;
+        right: 12px;
+        top: 12px;
+        max-width: 260px;
+        font-size: 11px;
+        line-height: 1.6;
+        color: #9c8fa8;
+        text-align: right;
+        pointer-events: none;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="stage" touch-action="none"></canvas>
+    <div id="hud">
+      <div class="title">咒织 · 法术特效实验室</div>
+      <div class="row"><span>FPS</span><b id="hud-fps">-</b></div>
+      <div class="row"><span>投射物 / 尾迹 / 爆炸</span><b id="hud-counts">-</b></div>
+      <div class="row"><span>元素分布</span><b id="hud-elements">-</b></div>
+      <div class="row"><span>法术分布</span><b id="hud-spells">-</b></div>
+      <div class="row"><span>走描述符 / 总数</span><b id="hud-descriptors">-</b></div>
+      <div class="row"><span>密度保真度</span><b id="hud-fidelity">-</b></div>
+      <div class="row"><span>物质请求</span><b id="hud-materials">-</b></div>
+      <div class="row"><span>LOD 对账</span><b id="hud-lod">-</b></div>
+      <div class="row"><span>命中 / 爆炸</span><b id="hud-impacts">-</b></div>
+      <div class="row"><span>状态</span><b id="hud-paused">-</b></div>
+      <div class="row"><span>档位 满/轻/核心</span><b id="hud-tiers">-</b></div>
+      <div class="row"><span>估算粒子 / 预算</span><b id="hud-particles">-</b></div>
+      <div class="row"><span>VFX update (avg/p95)</span><b id="hud-update">-</b></div>
+      <div class="row"><span>网格 新建/复用</span><b id="hud-mesh">-</b></div>
+      <div class="row"><span>系统 新建/复用</span><b id="hud-system">-</b></div>
+      <div class="row"><span>材质 / 贴图</span><b id="hud-assets">-</b></div>
+      <div class="row"><span>降级次数</span><b id="hud-degrade">-</b></div>
+    </div>
+    <div id="hint">左键拖拽旋转视角 · 滚轮缩放<br />演示页只驱动视觉，不实现任何战斗规则</div>
+    <div id="panel">
+      <button id="btn-noita-bolt" class="primary">火花弹</button>
+      <button id="btn-noita-fireball" class="primary">火球</button>
+      <button id="btn-noita-acid">酸液弹（未接入）</button>
+      <button id="btn-noita-haste">速度×2.5</button>
+      <button id="btn-noita-multi">多重施法（3 发）</button>
+      <button id="btn-stress10">压力 10</button>
+      <button id="btn-stress50">压力 50</button>
+      <button id="btn-stress100">压力 100</button>
+      <button id="btn-single">通用火球</button>
+      <button id="btn-ice">冰锥</button>
+      <button id="btn-lightning">雷弧</button>
+      <button id="btn-arcane">奥术弹</button>
+      <button id="btn-elements">全元素齐射</button>
+      <button id="btn-burst">连续火球</button>
+      <button id="btn-multi">多重施法（8 发）</button>
+      <button id="btn-homing">追踪转向</button>
+      <button id="btn-explode">命中爆炸</button>
+      <button id="btn-freeze">冻结反馈</button>
+      <button id="btn-teleport">传送</button>
+      <button id="btn-dig">挖掘（地形碎屑）</button>
+      <button id="btn-stress">压力测试（24 发）</button>
+      <button id="btn-pause">暂停</button>
+      <button id="btn-clear">清空</button>
+      <label class="slider">质量 <input id="quality" type="range" min="0.2" max="1" step="0.05" value="1" /></label>
+    </div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>
