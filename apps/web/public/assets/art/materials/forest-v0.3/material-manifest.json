@@ -1,0 +1,346 @@
+{
+  "pack": "spellweft-forest-materials-v0.3",
+  "revision": 1,
+  "generatedBy": "tools/prepare-forest-materials.ps1",
+  "note": "视觉层资源。empty 仍是可通行格；贴图不参与碰撞/耐久判定。 | v0.3: 追加 6 个 0.2 环境图元（树/岩石/矿簇/石柱），见 docs/ART_0.3_PROVENANCE.md",
+  "version": "art03-1",
+  "textures": {
+    "groundGrass": {
+      "url": "ground/grass_base_clean.png",
+      "size": [
+        512,
+        512
+      ],
+      "wrap": "wrap"
+    },
+    "groundGrassDark": {
+      "url": "ground/grass_shadow_clean.png",
+      "size": [
+        512,
+        512
+      ],
+      "wrap": "wrap"
+    },
+    "groundDirt": {
+      "url": "ground/dirt_base_clean.png",
+      "size": [
+        512,
+        512
+      ],
+      "wrap": "wrap"
+    },
+    "groundRock": {
+      "url": "ground/rock_base_clean.png",
+      "size": [
+        512,
+        512
+      ],
+      "wrap": "wrap"
+    },
+    "groundLeafMull": {
+      "url": "ground/leaf_mull_clean.png",
+      "size": [
+        512,
+        512
+      ],
+      "wrap": "wrap"
+    },
+    "groundSoil": {
+      "url": "ground/forest_soil_clean.png",
+      "size": [
+        512,
+        512
+      ],
+      "wrap": "wrap"
+    },
+    "detailHerbs": {
+      "url": "ground/grass_herbs_02.png",
+      "size": [
+        512,
+        512
+      ],
+      "wrap": "wrap"
+    },
+    "detailMeadow": {
+      "url": "ground/grass_meadow_01.png",
+      "size": [
+        512,
+        512
+      ],
+      "wrap": "wrap"
+    },
+    "detailLitter": {
+      "url": "ground/leaf_litter_01.png",
+      "size": [
+        512,
+        512
+      ],
+      "wrap": "wrap"
+    },
+    "detailMossStone": {
+      "url": "ground/moss_stone_01.png",
+      "size": [
+        512,
+        512
+      ],
+      "wrap": "wrap"
+    },
+    "cliffRockA": {
+      "url": "cliff/cliff_rock_face_01.png",
+      "size": [
+        512,
+        512
+      ],
+      "wrap": "wrap"
+    },
+    "cliffRockB": {
+      "url": "cliff/cliff_rock_face_02.png",
+      "size": [
+        512,
+        512
+      ],
+      "wrap": "wrap"
+    },
+    "cliffRoot": {
+      "url": "cliff/cliff_root_face_01.png",
+      "size": [
+        512,
+        512
+      ],
+      "wrap": "wrap"
+    },
+    "grassLip": {
+      "url": "cliff/grass_lip_alpha_01.png",
+      "size": [
+        512,
+        128
+      ],
+      "wrap": "wrapU"
+    },
+    "noiseLow": {
+      "url": "noise/noise_low_frequency.png",
+      "size": [
+        512,
+        512
+      ],
+      "wrap": "wrap"
+    },
+    "noiseMedium": {
+      "url": "noise/noise_medium_frequency.png",
+      "size": [
+        512,
+        512
+      ],
+      "wrap": "wrap"
+    },
+    "noiseFine": {
+      "url": "noise/noise_fine_erosion.png",
+      "size": [
+        512,
+        512
+      ],
+      "wrap": "wrap"
+    }
+  },
+  "atlases": {
+    "props": {
+      "url": "derived/props-atlas-v03.png",
+      "size": [1024, 1792],
+      "cell": 256,
+      "cols": 4,
+      "rows": 7,
+      "bottomMargin": 10,
+      "props": [
+        {
+          "id": "forest.bush_plain_01",
+          "cell": 0,
+          "contentW": 92,
+          "contentH": 89,
+          "srcW": 92,
+          "srcH": 89,
+          "source": "assets/art/materials/forest-v0.3/props/bush_plain_01.png"
+        },
+        {
+          "id": "forest.bush_flower_01",
+          "cell": 1,
+          "contentW": 92,
+          "contentH": 73,
+          "srcW": 92,
+          "srcH": 73,
+          "source": "assets/art/materials/forest-v0.3/props/bush_flower_01.png"
+        },
+        {
+          "id": "forest.shrub_broad_01",
+          "cell": 2,
+          "contentW": 146,
+          "contentH": 95,
+          "srcW": 146,
+          "srcH": 95,
+          "source": "assets/art/materials/forest-v0.3/props/shrub_broad_01.png"
+        },
+        {
+          "id": "forest.wide_leaves_01",
+          "cell": 3,
+          "contentW": 82,
+          "contentH": 95,
+          "srcW": 82,
+          "srcH": 95,
+          "source": "assets/art/materials/forest-v0.3/props/wide_leaves_01.png"
+        },
+        {
+          "id": "forest.flower_white_01",
+          "cell": 4,
+          "contentW": 96,
+          "contentH": 96,
+          "srcW": 96,
+          "srcH": 96,
+          "source": "assets/art/materials/forest-v0.3/props/flower_white_01.png"
+        },
+        {
+          "id": "forest.flower_pink_01",
+          "cell": 5,
+          "contentW": 84,
+          "contentH": 97,
+          "srcW": 84,
+          "srcH": 97,
+          "source": "assets/art/materials/forest-v0.3/props/flower_pink_01.png"
+        },
+        {
+          "id": "forest.flower_blue_01",
+          "cell": 6,
+          "contentW": 87,
+          "contentH": 90,
+          "srcW": 87,
+          "srcH": 90,
+          "source": "assets/art/materials/forest-v0.3/props/flower_blue_01.png"
+        },
+        {
+          "id": "forest.mushroom_red_01",
+          "cell": 7,
+          "contentW": 86,
+          "contentH": 85,
+          "srcW": 86,
+          "srcH": 85,
+          "source": "assets/art/materials/forest-v0.3/props/mushroom_red_01.png"
+        },
+        {
+          "id": "forest.mushroom_orange_01",
+          "cell": 8,
+          "contentW": 61,
+          "contentH": 72,
+          "srcW": 61,
+          "srcH": 72,
+          "source": "assets/art/materials/forest-v0.3/props/mushroom_orange_01.png"
+        },
+        {
+          "id": "forest.pebbles_01",
+          "cell": 9,
+          "contentW": 51,
+          "contentH": 54,
+          "srcW": 51,
+          "srcH": 54,
+          "source": "assets/art/materials/forest-v0.3/props/pebbles_01.png"
+        },
+        {
+          "id": "forest.rocks_group_01",
+          "cell": 10,
+          "contentW": 79,
+          "contentH": 76,
+          "srcW": 79,
+          "srcH": 76,
+          "source": "assets/art/materials/forest-v0.3/props/rocks_group_01.png"
+        },
+        {
+          "id": "forest.rocks_group_02",
+          "cell": 11,
+          "contentW": 90,
+          "contentH": 94,
+          "srcW": 90,
+          "srcH": 94,
+          "source": "assets/art/materials/forest-v0.3/props/rocks_group_02.png"
+        },
+        {
+          "id": "forest.tree_stump_01",
+          "cell": 12,
+          "contentW": 86,
+          "contentH": 93,
+          "srcW": 86,
+          "srcH": 93,
+          "source": "assets/art/materials/forest-v0.3/props/tree_stump_01.png"
+        },
+        {
+          "id": "forest.fallen_roots_01",
+          "cell": 13,
+          "contentW": 183,
+          "contentH": 106,
+          "srcW": 183,
+          "srcH": 106,
+          "source": "assets/art/materials/forest-v0.3/props/fallen_roots_01.png"
+        },
+        {
+          "id": "env.tree_canopy_01",
+          "cell": 16,
+          "contentH": 204
+        },
+        {
+          "id": "env.tree_arcane_01",
+          "cell": 17,
+          "contentH": 120
+        },
+        {
+          "id": "env.rock_mossy_01",
+          "cell": 18,
+          "contentH": 236
+        },
+        {
+          "id": "env.magic_plant_01",
+          "cell": 19,
+          "contentH": 236
+        },
+        {
+          "id": "mine.ore_rock_01",
+          "cell": 20,
+          "contentH": 236
+        },
+        {
+          "id": "mine.crystal_violet_01",
+          "cell": 21,
+          "contentH": 144
+        },
+        {
+          "id": "mine.crystal_blue_01",
+          "cell": 22,
+          "contentH": 188
+        },
+        {
+          "id": "ruin.pillar_01",
+          "cell": 23,
+          "contentH": 236
+        },
+        {
+          "id": "ruin.runestone_01",
+          "cell": 24,
+          "contentH": 236
+        }
+      ]
+    },
+    "masks": {
+      "url": "derived/masks-atlas.png",
+      "size": [
+        1024,
+        1024
+      ],
+      "cell": 256,
+      "cols": 4,
+      "rows": 4,
+      "inset": 2,
+      "bits": {
+        "N": 1,
+        "E": 2,
+        "S": 4,
+        "W": 8
+      },
+      "cellByCode": "row=floor(code/4), col=code%4；code 的每一位表示该边淡出"
+    }
+  }
+}
