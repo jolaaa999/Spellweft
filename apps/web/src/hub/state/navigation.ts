@@ -70,9 +70,13 @@ function requestPath(next:string,source:"view"|"history"):void {
     if(ticket!==sequence||nav.path!==from)return;
     sequence++;
     if(source==="history"&&restored) {
-      // 为等待确认暂时加回了草稿页，此时返回刚才请求的那一项。
+      // 为等待确认暂时加回了草稿页。先标记已确认的目标，避免同步历史
+      // 宿主或路由观察者在返回事件中第二次触发当前草稿的离开守卫。
+      nav.path=next;
       window.history.back();
-    }else if(source==="view"&&window.location.hash!=="#"+next){
+      return;
+    }
+    if(source==="view"&&window.location.hash!=="#"+next){
       window.history.pushState(null,"","#"+next);
     }
     nav.path=next;
