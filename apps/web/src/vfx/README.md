@@ -1,4 +1,10 @@
-# Spellweft VFX 模块（本轮：元素视觉预设）
+# Spellweft 法术绘制
+
+当前发行版由 [VfxManager](VfxManager.ts) 读取战斗事件，交给 [SpellLayer](weave/SpellLayer.ts) 等程序化绘制模块。图形采用顶点批次和着色器。法术与地表判定在 combat-core 进行，渲染质量不影响战斗结果。构建入口见 [Vite 配置](../../vite.config.ts)。
+
+运行 `node apps/web/src/vfx/tests/run.mjs` 检查特效逻辑，运行 `pnpm art:verify` 核对地表与历史图集。旧图集只参与资源校验和兼容测试。下方为早期测试模块的设计记录。
+
+## 早期元素视觉预设
 
 > 独立视觉特效模块：只消费战斗事件与状态，不参与任何战斗规则计算。
 > 本轮（VFX-0.2）在上一轮火球的基础上，把「一类元素」沉淀成数据档案，
@@ -600,8 +606,7 @@ spellId ──▶ noita/NoitaVfxReference.ts（原版测量值 + 单位，逐条
 | 火球 Fireball | FIREBALL | spell.fireball | 部分复现：形状/爆炸/节拍照抄，真实 fire 物质**等 World Core** |
 | 酸液弹 Acid ball | ACIDSHOT | 无（核心还没有该法术） | 部分复现，**仅演示，未接入战斗** |
 
-原版测量值、单位核定证据、逐发射器复现状态、密度保真度数学、去重设计、LOD 记账、偏差清单、
-World Core 物质接口，全部写在 [NOITA_VFX_REPRODUCTION.md](./NOITA_VFX_REPRODUCTION.md)。
+此段是早期离线对照实验的记录。当前发行版的地表反应与相应测试见 [战斗地表测试](../../../../packages/combat-core/tests/surfaces.test.ts)。
 
 ### 12.1 关键取舍
 

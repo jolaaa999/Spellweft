@@ -234,4 +234,4 @@ interface ChunkGenerator {
 ---
 
 实测数据见 [PERFORMANCE.md](./PERFORMANCE.md)，与战斗侧的查询语义见
-[COMBAT_INTEGRATION.md](./COMBAT_INTEGRATION.md)，整合待办见 [INTEGRATION_NOTES.md](../INTEGRATION_NOTES.md)。
+[COMBAT_INTEGRATION.md](./COMBAT_INTEGRATION.md)，包入口与用法见 [world-core 说明](../README.md)。

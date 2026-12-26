@@ -16,9 +16,9 @@ AI-generated concept sheet, revised for Spellweft. 晶岩巨兽、菌冠女王�
 
 ## 引擎与界面
 
-- Babylon.js 见 [Apache 2.0 许可](babylon-license.md) 与 [NOTICE](babylon-notice.md)。
-- Vue 见 [MIT 许可](vue-license.txt)。
+- Babylon.js 见 [Apache 2.0 许可](public/licenses/babylon-license.md) 与 [NOTICE](public/licenses/babylon-notice.md)。
+- Vue 见 [MIT 许可](public/licenses/vue-license.txt)。
 
 ## 音频
 
-Kenney 的 Interface Sounds、Impact Sounds、RPG Audio。项目使用的采样、来源和对应文件列在 [audio-sources.md](audio-sources.md)。原始说明见 [Interface Sounds](../assets/audio/LICENSE-interface.txt)、[Impact Sounds](../assets/audio/LICENSE-impact.txt) 和 [RPG Audio](../assets/audio/LICENSE-rpg.txt)。
+Kenney 的 Interface Sounds、Impact Sounds、RPG Audio。项目使用的采样、来源和对应文件列在 [audio-sources.md](audio-0.1/ASSET_LICENSES.md)。原始说明见 [Interface Sounds](../apps/web/public/assets/audio/LICENSE-interface.txt)、[Impact Sounds](../apps/web/public/assets/audio/LICENSE-impact.txt) 和 [RPG Audio](../apps/web/public/assets/audio/LICENSE-rpg.txt)。

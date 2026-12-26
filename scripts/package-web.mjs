@@ -26,8 +26,13 @@ for (const [source, target] of [
   ["@babylonjs/core/license.md", "babylon-license.md"], ["@babylonjs/core/NOTICE.md", "babylon-notice.md"],
   ["vue/LICENSE", "vue-license.txt"],
 ]) copyFileSync(join(app, "node_modules", source), join(notices, target));
+// 仓库说明使用源码目录，打包后所有资源和许可都跟随静态站点移动。
+const credits = readFileSync(join(root, "docs/ASSETS-WEB.md"), "utf8")
+  .replaceAll("](public/licenses/", "](")
+  .replaceAll("](audio-0.1/ASSET_LICENSES.md)", "](audio-sources.md)")
+  .replaceAll("](../apps/web/public/assets/audio/", "](../assets/audio/");
+writeFileSync(join(notices, "art-and-sound.md"), credits);
 for (const [source, target] of [
-  ["docs/ASSETS-WEB.md", "art-and-sound.md"],
   ["docs/audio-0.1/ASSET_LICENSES.md", "audio-sources.md"],
   ["docs/concepts.md", "concepts.md"],
 ]) copyFileSync(join(root, source), join(notices, target));
@@ -54,12 +59,14 @@ function iconFromPng(png) {
   return Buffer.concat([header, png]);
 }
 
+// 静态站点也提供同一图标，使纯网页打包和桌面包内的 web 目录一致。
+const icon = join(web, "spellweft.ico");
+writeFileSync(icon, iconFromPng(readFileSync(join(web, "assets/art/library/icons/mage-avatar.png"))), { flag: "wx" });
+
 if (process.platform === "win32" && !process.argv.includes("--web-only")) {
   const dotnet = join(process.env.SystemRoot ?? "C:\\Windows", "Microsoft.NET");
   const compiler = ["Framework64", "Framework"].map(arch => join(dotnet, arch, "v4.0.30319", "csc.exe")).find(path => existsSync(path));
   if (!compiler) throw Error("Missing .NET Framework C# compiler. Use --web-only for a static distribution.");
-  const icon = join(web, "spellweft.ico");
-  writeFileSync(icon, iconFromPng(readFileSync(join(web, "assets/art/library/icons/mage-avatar.png"))), { flag: "wx" });
   const compiled = spawnSync(compiler, [
     "/nologo", "/target:winexe", "/platform:anycpu", "/optimize+", "/codepage:65001", "/utf8output",
     "/reference:System.Drawing.dll", "/reference:System.Windows.Forms.dll",
