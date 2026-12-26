@@ -1,0 +1,589 @@
+{
+  "version": "characters-0.2",
+  "cell": 160,
+  "contentHeight": 0.78,
+  "baseline": 0.95,
+  "columns": 12,
+  "characters": {
+    "wizard": {
+      "file": "wizard-atlas.png",
+      "height": 2.0,
+      "width": 1920,
+      "heightPx": 3840,
+      "clips": {
+        "idle": {
+          "frameMs": 180,
+          "loop": true,
+          "views": {
+            "front": {
+              "row": 0,
+              "frames": 4
+            },
+            "side": {
+              "row": 1,
+              "frames": 4
+            },
+            "back": {
+              "row": 2,
+              "frames": 4
+            }
+          }
+        },
+        "move": {
+          "frameMs": 110,
+          "loop": true,
+          "views": {
+            "front": {
+              "row": 3,
+              "frames": 8
+            },
+            "side": {
+              "row": 4,
+              "frames": 8
+            },
+            "back": {
+              "row": 5,
+              "frames": 8
+            }
+          }
+        },
+        "cast": {
+          "frameMs": 120,
+          "loop": false,
+          "views": {
+            "front": {
+              "row": 6,
+              "frames": 8
+            },
+            "side": {
+              "row": 7,
+              "frames": 8
+            },
+            "back": {
+              "row": 8,
+              "frames": 8
+            }
+          }
+        },
+        "castQ": {
+          "frameMs": 80,
+          "loop": false,
+          "views": {
+            "front": {
+              "row": 9,
+              "frames": 11
+            },
+            "side": {
+              "row": 10,
+              "frames": 11
+            },
+            "back": {
+              "row": 11,
+              "frames": 11
+            }
+          }
+        },
+        "hurt": {
+          "frameMs": 90,
+          "loop": false,
+          "views": {
+            "front": {
+              "row": 12,
+              "frames": 4
+            },
+            "side": {
+              "row": 13,
+              "frames": 4
+            },
+            "back": {
+              "row": 14,
+              "frames": 4
+            }
+          }
+        },
+        "dash": {
+          "frameMs": 60,
+          "loop": false,
+          "views": {
+            "front": {
+              "row": 15,
+              "frames": 5
+            },
+            "side": {
+              "row": 16,
+              "frames": 5
+            },
+            "back": {
+              "row": 17,
+              "frames": 5
+            }
+          }
+        },
+        "death": {
+          "frameMs": 110,
+          "loop": false,
+          "views": {
+            "front": {
+              "row": 18,
+              "frames": 6
+            },
+            "side": {
+              "row": 19,
+              "frames": 6
+            },
+            "back": {
+              "row": 20,
+              "frames": 6
+            }
+          }
+        },
+        "victory": {
+          "frameMs": 120,
+          "loop": false,
+          "views": {
+            "front": {
+              "row": 21,
+              "frames": 6
+            },
+            "side": {
+              "row": 22,
+              "frames": 6
+            },
+            "back": {
+              "row": 23,
+              "frames": 6
+            }
+          }
+        }
+      }
+    },
+    "slime": {
+      "file": "slime-atlas.png",
+      "height": 1.05,
+      "width": 1920,
+      "heightPx": 2400,
+      "clips": {
+        "idle": {
+          "frameMs": 180,
+          "loop": true,
+          "views": {
+            "front": {
+              "row": 0,
+              "frames": 4
+            },
+            "side": {
+              "row": 1,
+              "frames": 4
+            },
+            "back": {
+              "row": 2,
+              "frames": 4
+            }
+          }
+        },
+        "move": {
+          "frameMs": 110,
+          "loop": true,
+          "views": {
+            "front": {
+              "row": 3,
+              "frames": 5
+            },
+            "side": {
+              "row": 4,
+              "frames": 5
+            },
+            "back": {
+              "row": 5,
+              "frames": 5
+            }
+          }
+        },
+        "attack": {
+          "frameMs": 90,
+          "loop": false,
+          "views": {
+            "front": {
+              "row": 6,
+              "frames": 5
+            },
+            "side": {
+              "row": 7,
+              "frames": 5
+            },
+            "back": {
+              "row": 8,
+              "frames": 5
+            }
+          }
+        },
+        "hurt": {
+          "frameMs": 90,
+          "loop": false,
+          "views": {
+            "front": {
+              "row": 9,
+              "frames": 3
+            },
+            "side": {
+              "row": 10,
+              "frames": 3
+            },
+            "back": {
+              "row": 11,
+              "frames": 3
+            }
+          }
+        },
+        "death": {
+          "frameMs": 110,
+          "loop": false,
+          "views": {
+            "front": {
+              "row": 12,
+              "frames": 4
+            },
+            "side": {
+              "row": 13,
+              "frames": 4
+            },
+            "back": {
+              "row": 14,
+              "frames": 4
+            }
+          }
+        }
+      }
+    },
+    "skeleton": {
+      "file": "skeleton-atlas.png",
+      "height": 2.0,
+      "width": 1920,
+      "heightPx": 2880,
+      "clips": {
+        "idle": {
+          "frameMs": 180,
+          "loop": true,
+          "views": {
+            "front": {
+              "row": 0,
+              "frames": 4
+            },
+            "side": {
+              "row": 1,
+              "frames": 4
+            },
+            "back": {
+              "row": 2,
+              "frames": 4
+            }
+          }
+        },
+        "move": {
+          "frameMs": 110,
+          "loop": true,
+          "views": {
+            "front": {
+              "row": 3,
+              "frames": 6
+            },
+            "side": {
+              "row": 4,
+              "frames": 6
+            },
+            "back": {
+              "row": 5,
+              "frames": 6
+            }
+          }
+        },
+        "attack": {
+          "frameMs": 90,
+          "loop": false,
+          "views": {
+            "front": {
+              "row": 6,
+              "frames": 6
+            },
+            "side": {
+              "row": 7,
+              "frames": 6
+            },
+            "back": {
+              "row": 8,
+              "frames": 6
+            }
+          }
+        },
+        "cast": {
+          "frameMs": 120,
+          "loop": false,
+          "views": {
+            "front": {
+              "row": 9,
+              "frames": 6
+            },
+            "side": {
+              "row": 10,
+              "frames": 6
+            },
+            "back": {
+              "row": 11,
+              "frames": 6
+            }
+          }
+        },
+        "hurt": {
+          "frameMs": 90,
+          "loop": false,
+          "views": {
+            "front": {
+              "row": 12,
+              "frames": 3
+            },
+            "side": {
+              "row": 13,
+              "frames": 3
+            },
+            "back": {
+              "row": 14,
+              "frames": 3
+            }
+          }
+        },
+        "death": {
+          "frameMs": 110,
+          "loop": false,
+          "views": {
+            "front": {
+              "row": 15,
+              "frames": 4
+            },
+            "side": {
+              "row": 16,
+              "frames": 4
+            },
+            "back": {
+              "row": 17,
+              "frames": 4
+            }
+          }
+        }
+      }
+    },
+    "mage": {
+      "file": "mage-atlas.png",
+      "height": 1.75,
+      "width": 1920,
+      "heightPx": 2400,
+      "clips": {
+        "idle": {
+          "frameMs": 180,
+          "loop": true,
+          "views": {
+            "front": {
+              "row": 0,
+              "frames": 4
+            },
+            "side": {
+              "row": 1,
+              "frames": 4
+            },
+            "back": {
+              "row": 2,
+              "frames": 4
+            }
+          }
+        },
+        "move": {
+          "frameMs": 110,
+          "loop": true,
+          "views": {
+            "front": {
+              "row": 3,
+              "frames": 5
+            },
+            "side": {
+              "row": 4,
+              "frames": 5
+            },
+            "back": {
+              "row": 5,
+              "frames": 5
+            }
+          }
+        },
+        "cast": {
+          "frameMs": 120,
+          "loop": false,
+          "views": {
+            "front": {
+              "row": 6,
+              "frames": 7
+            },
+            "side": {
+              "row": 7,
+              "frames": 7
+            },
+            "back": {
+              "row": 8,
+              "frames": 7
+            }
+          }
+        },
+        "hurt": {
+          "frameMs": 90,
+          "loop": false,
+          "views": {
+            "front": {
+              "row": 9,
+              "frames": 3
+            },
+            "side": {
+              "row": 10,
+              "frames": 3
+            },
+            "back": {
+              "row": 11,
+              "frames": 3
+            }
+          }
+        },
+        "death": {
+          "frameMs": 110,
+          "loop": false,
+          "views": {
+            "front": {
+              "row": 12,
+              "frames": 4
+            },
+            "side": {
+              "row": 13,
+              "frames": 4
+            },
+            "back": {
+              "row": 14,
+              "frames": 4
+            }
+          }
+        }
+      }
+    },
+    "guardian": {
+      "file": "guardian-atlas.png",
+      "height": 6.8,
+      "width": 1920,
+      "heightPx": 2880,
+      "clips": {
+        "idle": {
+          "frameMs": 180,
+          "loop": true,
+          "views": {
+            "front": {
+              "row": 0,
+              "frames": 4
+            },
+            "side": {
+              "row": 1,
+              "frames": 4
+            },
+            "back": {
+              "row": 2,
+              "frames": 4
+            }
+          }
+        },
+        "move": {
+          "frameMs": 110,
+          "loop": true,
+          "views": {
+            "front": {
+              "row": 3,
+              "frames": 4
+            },
+            "side": {
+              "row": 4,
+              "frames": 4
+            },
+            "back": {
+              "row": 5,
+              "frames": 4
+            }
+          }
+        },
+        "attack": {
+          "frameMs": 90,
+          "loop": false,
+          "views": {
+            "front": {
+              "row": 6,
+              "frames": 3
+            },
+            "side": {
+              "row": 7,
+              "frames": 3
+            },
+            "back": {
+              "row": 8,
+              "frames": 3
+            }
+          }
+        },
+        "cast": {
+          "frameMs": 120,
+          "loop": false,
+          "views": {
+            "front": {
+              "row": 9,
+              "frames": 3
+            },
+            "side": {
+              "row": 10,
+              "frames": 3
+            },
+            "back": {
+              "row": 11,
+              "frames": 3
+            }
+          }
+        },
+        "hurt": {
+          "frameMs": 90,
+          "loop": false,
+          "views": {
+            "front": {
+              "row": 12,
+              "frames": 3
+            },
+            "side": {
+              "row": 13,
+              "frames": 3
+            },
+            "back": {
+              "row": 14,
+              "frames": 3
+            }
+          }
+        },
+        "death": {
+          "frameMs": 110,
+          "loop": false,
+          "views": {
+            "front": {
+              "row": 15,
+              "frames": 5
+            },
+            "side": {
+              "row": 16,
+              "frames": 5
+            },
+            "back": {
+              "row": 17,
+              "frames": 5
+            }
+          }
+        }
+      }
+    }
+  }
+}
