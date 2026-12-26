@@ -3427,7 +3427,9 @@ export class GameApp {
       this.cameraRig.update(this.characters?.isPlayerReady() ? this.characters.getPlayerPosition() : this.views.getPlayerPosition(),
         boss?.position,effectDt,this.response?.frame(this.combat,effectDt,this.cameraRig.getMode()==="third-person",this.input.isFiring()));
       this.characters?.alignPlayerToCamera();
-      this.wards?.update(wardFrame(this.combat),effectDt,this.surfaceQuality);
+      const guards = wardFrame(this.combat);
+      this.wards?.update(guards, effectDt, this.surfaceQuality);
+      this.audioBinding?.wards?.(guards, effectDt > 0 && !hold && !this.saveGate.capturesState);
       this.air.update(playerPosition, this.explore?.region?.biomeId ?? hud.biomeLabel, this.combat.time, this.surfaceQuality);
     }
     // 杖尖先落到本帧姿势，再用本帧相机朝向写入法术批次。暂停沿用已提交的画面。

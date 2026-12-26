@@ -3,6 +3,8 @@ import type { CombatEvent, RunPhase } from "@spellweft/combat-core";
 import type { GameAudioService } from "./GameAudioService";
 import { ELEMENT_SOUNDS } from "./library";
 import type { SoundId } from "./types";
+import type { WardFrame } from "../game/expedition/wards/types";
+import { WardSoundTracker } from "./wardSound";
 
 /**
  * CombatEvent → 音效 的**唯一**翻译层。
@@ -257,6 +259,7 @@ export class CombatAudioBinding {
   private lastPhase: RunPhase | null = null;
   /** 由 GameApp 每帧写入，作为距离衰减的听者位置 */
   private listener?: Listener;
+  private readonly shields = new WardSoundTracker();
   private nextFootAt = 0;
   private focusUntil = 0;
 
@@ -276,6 +279,15 @@ export class CombatAudioBinding {
   /** 远征只在状态切换时调用一次。每个提示走音效总线，静音或暂停时不排队。 */
   signal(kind: TrailSignal, at: Point): void {
     if (this.audio.playSfx(`trail.${kind}`, { position: at })) this.focusUntil = this.now() + 230;
+  }
+
+  wards(frame: WardFrame, advanced: boolean): void {
+    const audible = advanced && (!this.lastPhase || this.lastPhase === "playing") &&
+      (typeof document === "undefined" || !document.hidden);
+    const change = this.shields.advance(frame, audible);
+    if (change && this.audio.playSfx(change.id, { position: change.position })) {
+      this.focusUntil = this.now() + 210;
+    }
   }
 
   /** 触地来自实际步态。冲刺起跳已经由 player-dash 播放。 */
@@ -353,6 +365,7 @@ export class CombatAudioBinding {
   }
 
   reset(): void {
+    this.shields.reset();
     this.processed = new WeakSet<CombatEvent>();
     this.lastPhase = null;
     this.listener = undefined;

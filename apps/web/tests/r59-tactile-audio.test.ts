@@ -162,7 +162,9 @@ describe("手感 · 远征与脚步", () => {
   });
 
   it("新声全走原音效总线，单声有上限，有独立噪声层且不引入音调或长采样", () => {
-    expect(Object.keys(TACTILE_SOUNDS)).toHaveLength(17);
+    const cues = Object.keys(TACTILE_SOUNDS);
+    expect(cues.filter(id => !id.startsWith("ward."))).toHaveLength(17);
+    expect(cues.filter(id => id.startsWith("ward.")).sort()).toEqual(["ward.active", "ward.broken", "ward.healed"]);
     for (const [id, spec] of Object.entries(TACTILE_SOUNDS)) {
       expect(SOUNDS[spec.id], id).toBe(spec);
       expect(spec.id).toBe(id);

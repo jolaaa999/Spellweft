@@ -48,6 +48,29 @@ export const TACTILE_SOUNDS: Record<TactileSoundId, SoundSpec> = {
   ]),
 
   // 开匣与取物分开。受罚和取物同一步时先听见碰撞，后听见碎响。
+  // 起盾是短促的金属合拢，碎盾有玻璃尾声，回复用相反的收束风声。
+  "ward.active": {
+    ...cue("ward.active", "combat", 6, .64, 280, [
+      { kind: "noise", duration: .19, attack: .04, gain: .24, filter: { type: "bandpass", freq: 320, to: 1750, q: 1.2 } },
+      tap("impact.hit-plate", .38, .8, .132, .055),
+    ]),
+    distance: battlefield,
+  },
+  "ward.broken": {
+    ...cue("ward.broken", "combat", 9, .81, 180, [
+      tap("impact.glass-medium", .59, 1.09, .241),
+      { kind: "noise", duration: .22, gain: .36, attack: .004, filter: { type: "lowpass", freq: 3100, to: 140 } },
+      tap("impact.glass-light", .28, 1.37, .155, .086),
+    ]),
+    distance: battlefield,
+  },
+  "ward.healed": {
+    ...cue("ward.healed", "combat", 7, .66, 320, [
+      tap("folks.cloth", .32, .78, .173),
+      { kind: "noise", duration: .38, attack: .143, gain: .42, filter: { type: "bandpass", freq: 1960, to: 425, q: 1.6 } },
+    ]),
+    distance: battlefield,
+  },
   "trail.cache": cue("trail.cache", "loot", 5, .68, 200, [
     tap("folks.metal-click", .51, .78, .13),
     tap("impact.wood", .25, .77, .096, .045),

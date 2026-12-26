@@ -21,6 +21,7 @@ export type VoiceGroup = "hit" | "combat" | "cast" | "loot" | "ui" | "voice";
 
 /** 音频只依赖触地与远征信号的类型，运行时不加载场景。起跳沿用冲刺声。 */
 export type TactileSoundId =
+  | import("./wardSound").WardSoundId
   | `trail.${import("../game/expedition/feedback").TrailSignal}`
   | `foot.${Exclude<import("../game/expedition/feedback").TrailContact, "launch">}`
   | "critical.strike" | "critical.hurt" | "critical.warning"

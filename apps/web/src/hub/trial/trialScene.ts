@@ -306,8 +306,11 @@ export class TrialScene {
     if (this.cadence.draw(this.paused, now)) {
       // 慢放与暂停期间仍处理图片加载完成或失败，不推进动画时间。
       if (!advanced) this.syncActors(0);
-      if(this.trial.state.player.alive)this.wards?.update(wardFrame(this.trial.state),advanced?STEP:0,this.quality);
-      else this.wards?.reset();
+      if (this.trial.state.player.alive) {
+        const frame = wardFrame(this.trial.state);
+        this.wards?.update(frame, advanced ? STEP : 0, this.quality);
+        this.audio?.wards(frame, advanced);
+      } else this.wards?.reset();
       this.surfaceView.update(this.trial.state.surfaces, this.trial.state.time, this.quality);
       this.scene.render();
     }

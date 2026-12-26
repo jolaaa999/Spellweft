@@ -1,6 +1,7 @@
 import type { CombatEvent } from "@spellweft/combat-core";
 import { CombatAudioBinding } from "../../audio/combatAudio";
 import type { GameAudioService } from "../../audio/GameAudioService";
+import type { WardFrame } from "../../game/expedition/wards/types";
 import type { GameAudioPhase } from "../../audio/types";
 
 /** 试法庭从大厅或暂停面板进入。借用战斗音效，退出时还原进入前的衰减，音乐与音量由原服务管理。 */
@@ -26,6 +27,10 @@ export class TrialAudio {
     if (this.paused || this.disposed) return;
     this.binding.setListener(x, z);
     this.binding.handleEvents(events);
+  }
+
+  wards(frame: WardFrame, advanced: boolean) {
+    if (!this.disposed) this.binding.wards(frame, advanced && !this.paused);
   }
 
   pause(value: boolean) {
