@@ -1,0 +1,1320 @@
+{
+  "atlasVersion": "art-integration-0.1",
+  "generator": "tools/art/slice_art_assets.py",
+  "sourceSheets": {
+    "terrain": "terrain-sheet-draft.png",
+    "character": "character-sheet-draft.png",
+    "vfx": "vfx-ui-sheet-draft.png"
+  },
+  "notes": [
+    "所有图块来自 AI 草稿图集的实测裁切窗口，未直接整张贴图。",
+    "block 模式已做四角补边，避免相邻方块之间露出底色。",
+    "ground 模式内缩 4px 去圆角，运行时用 MIRROR 平铺，避免接缝。",
+    "sprite 模式保留 alpha 并做反预乘去暗边，脚底对齐 cell 底部。"
+  ],
+  "cropList": [
+    {
+      "id": "block.soil",
+      "sheet": "terrain",
+      "sourceRect": [
+        148,
+        558,
+        240,
+        654
+      ],
+      "mode": "block",
+      "note": "泥土方块顶面（森林土壤）"
+    },
+    {
+      "id": "block.soil.dark",
+      "sheet": "terrain",
+      "sourceRect": [
+        31,
+        558,
+        123,
+        654
+      ],
+      "mode": "block",
+      "note": "深色泥土方块顶面"
+    },
+    {
+      "id": "block.stone",
+      "sheet": "terrain",
+      "sourceRect": [
+        736,
+        558,
+        828,
+        654
+      ],
+      "mode": "block",
+      "note": "巨石方块顶面（岩石）"
+    },
+    {
+      "id": "block.stone.rune",
+      "sheet": "terrain",
+      "sourceRect": [
+        31,
+        804,
+        123,
+        898
+      ],
+      "mode": "block",
+      "note": "石砖方块顶面（墙体/遗迹）"
+    },
+    {
+      "id": "block.wood",
+      "sheet": "terrain",
+      "sourceRect": [
+        736,
+        804,
+        828,
+        898
+      ],
+      "mode": "block",
+      "note": "木纹方块顶面（树木/木栅）"
+    },
+    {
+      "id": "block.wood.dark",
+      "sheet": "terrain",
+      "sourceRect": [
+        852,
+        804,
+        944,
+        898
+      ],
+      "mode": "block",
+      "note": "深色木纹方块顶面"
+    },
+    {
+      "id": "block.foliage",
+      "sheet": "terrain",
+      "sourceRect": [
+        148,
+        164,
+        240,
+        253
+      ],
+      "mode": "block",
+      "note": "灌木丛顶面（荆棘墙体）"
+    },
+    {
+      "id": "block.foliage.moss",
+      "sheet": "terrain",
+      "sourceRect": [
+        31,
+        164,
+        123,
+        253
+      ],
+      "mode": "block",
+      "note": "苔草顶面（荆棘/植被）"
+    },
+    {
+      "id": "ground.grass",
+      "sheet": "terrain",
+      "sourceRect": [
+        30,
+        43,
+        124,
+        137
+      ],
+      "mode": "ground",
+      "note": "森林草地主贴图"
+    },
+    {
+      "id": "ground.grass.b",
+      "sheet": "terrain",
+      "sourceRect": [
+        381,
+        43,
+        475,
+        137
+      ],
+      "mode": "ground",
+      "note": "草地变体（打破重复感）"
+    },
+    {
+      "id": "ground.moss",
+      "sheet": "terrain",
+      "sourceRect": [
+        147,
+        163,
+        241,
+        254
+      ],
+      "mode": "ground",
+      "note": "苔藓地面"
+    },
+    {
+      "id": "ground.dirt",
+      "sheet": "terrain",
+      "sourceRect": [
+        735,
+        43,
+        829,
+        137
+      ],
+      "mode": "ground",
+      "note": "泥土地面（小径）"
+    },
+    {
+      "id": "ground.gravel",
+      "sheet": "terrain",
+      "sourceRect": [
+        851,
+        43,
+        945,
+        137
+      ],
+      "mode": "ground",
+      "note": "含碎石的土地"
+    },
+    {
+      "id": "ground.stone",
+      "sheet": "terrain",
+      "sourceRect": [
+        381,
+        163,
+        475,
+        254
+      ],
+      "mode": "ground",
+      "note": "卵石地面"
+    },
+    {
+      "id": "ground.dark",
+      "sheet": "terrain",
+      "sourceRect": [
+        617,
+        163,
+        711,
+        254
+      ],
+      "mode": "ground",
+      "note": "暗岩地面（洞穴）"
+    },
+    {
+      "id": "prop.rock",
+      "sheet": "terrain",
+      "sourceRect": [
+        22,
+        925,
+        132,
+        1038
+      ],
+      "mode": "sprite",
+      "note": "植被装饰"
+    },
+    {
+      "id": "prop.rock.small",
+      "sheet": "terrain",
+      "sourceRect": [
+        139,
+        925,
+        249,
+        1038
+      ],
+      "mode": "sprite",
+      "note": "植被装饰"
+    },
+    {
+      "id": "prop.plant",
+      "sheet": "terrain",
+      "sourceRect": [
+        255,
+        925,
+        365,
+        1038
+      ],
+      "mode": "sprite",
+      "note": "植被装饰"
+    },
+    {
+      "id": "prop.bush",
+      "sheet": "terrain",
+      "sourceRect": [
+        373,
+        925,
+        483,
+        1038
+      ],
+      "mode": "sprite",
+      "note": "植被装饰"
+    },
+    {
+      "id": "prop.bush.leaf",
+      "sheet": "terrain",
+      "sourceRect": [
+        491,
+        925,
+        601,
+        1038
+      ],
+      "mode": "sprite",
+      "note": "植被装饰"
+    },
+    {
+      "id": "prop.bush.flower",
+      "sheet": "terrain",
+      "sourceRect": [
+        609,
+        925,
+        719,
+        1038
+      ],
+      "mode": "sprite",
+      "note": "植被装饰"
+    },
+    {
+      "id": "prop.flower",
+      "sheet": "terrain",
+      "sourceRect": [
+        727,
+        925,
+        837,
+        1038
+      ],
+      "mode": "sprite",
+      "note": "植被装饰"
+    },
+    {
+      "id": "prop.mushroom",
+      "sheet": "terrain",
+      "sourceRect": [
+        962,
+        925,
+        1072,
+        1038
+      ],
+      "mode": "sprite",
+      "note": "植被装饰"
+    },
+    {
+      "id": "prop.stump",
+      "sheet": "terrain",
+      "sourceRect": [
+        1198,
+        925,
+        1308,
+        1038
+      ],
+      "mode": "sprite",
+      "note": "植被装饰"
+    },
+    {
+      "id": "wizard.v0",
+      "sheet": "character",
+      "sourceRect": [
+        20,
+        60,
+        213,
+        253
+      ],
+      "mode": "sprite",
+      "note": "角色朝向/姿态（具体语义见 docs 说明）"
+    },
+    {
+      "id": "wizard.v1",
+      "sheet": "character",
+      "sourceRect": [
+        213,
+        60,
+        388,
+        253
+      ],
+      "mode": "sprite",
+      "note": "角色朝向/姿态（具体语义见 docs 说明）"
+    },
+    {
+      "id": "wizard.v2",
+      "sheet": "character",
+      "sourceRect": [
+        388,
+        60,
+        554,
+        253
+      ],
+      "mode": "sprite",
+      "note": "角色朝向/姿态（具体语义见 docs 说明）"
+    },
+    {
+      "id": "wizard.v3",
+      "sheet": "character",
+      "sourceRect": [
+        554,
+        60,
+        720,
+        253
+      ],
+      "mode": "sprite",
+      "note": "角色朝向/姿态（具体语义见 docs 说明）"
+    },
+    {
+      "id": "slime.v0",
+      "sheet": "character",
+      "sourceRect": [
+        740,
+        60,
+        918,
+        253
+      ],
+      "mode": "sprite",
+      "note": "角色朝向/姿态（具体语义见 docs 说明）"
+    },
+    {
+      "id": "slime.v1",
+      "sheet": "character",
+      "sourceRect": [
+        918,
+        60,
+        1084,
+        253
+      ],
+      "mode": "sprite",
+      "note": "角色朝向/姿态（具体语义见 docs 说明）"
+    },
+    {
+      "id": "slime.v2",
+      "sheet": "character",
+      "sourceRect": [
+        1084,
+        60,
+        1253,
+        253
+      ],
+      "mode": "sprite",
+      "note": "角色朝向/姿态（具体语义见 docs 说明）"
+    },
+    {
+      "id": "slime.v3",
+      "sheet": "character",
+      "sourceRect": [
+        1253,
+        60,
+        1435,
+        253
+      ],
+      "mode": "sprite",
+      "note": "角色朝向/姿态（具体语义见 docs 说明）"
+    },
+    {
+      "id": "shroom.v0",
+      "sheet": "character",
+      "sourceRect": [
+        20,
+        342,
+        213,
+        518
+      ],
+      "mode": "sprite",
+      "note": "角色朝向/姿态（具体语义见 docs 说明）"
+    },
+    {
+      "id": "shroom.v1",
+      "sheet": "character",
+      "sourceRect": [
+        213,
+        342,
+        388,
+        518
+      ],
+      "mode": "sprite",
+      "note": "角色朝向/姿态（具体语义见 docs 说明）"
+    },
+    {
+      "id": "shroom.v2",
+      "sheet": "character",
+      "sourceRect": [
+        388,
+        342,
+        554,
+        518
+      ],
+      "mode": "sprite",
+      "note": "角色朝向/姿态（具体语义见 docs 说明）"
+    },
+    {
+      "id": "shroom.v3",
+      "sheet": "character",
+      "sourceRect": [
+        554,
+        342,
+        720,
+        518
+      ],
+      "mode": "sprite",
+      "note": "角色朝向/姿态（具体语义见 docs 说明）"
+    },
+    {
+      "id": "bat.v0",
+      "sheet": "character",
+      "sourceRect": [
+        740,
+        342,
+        918,
+        518
+      ],
+      "mode": "sprite",
+      "note": "角色朝向/姿态（具体语义见 docs 说明）"
+    },
+    {
+      "id": "bat.v1",
+      "sheet": "character",
+      "sourceRect": [
+        918,
+        342,
+        1084,
+        518
+      ],
+      "mode": "sprite",
+      "note": "角色朝向/姿态（具体语义见 docs 说明）"
+    },
+    {
+      "id": "bat.v2",
+      "sheet": "character",
+      "sourceRect": [
+        1084,
+        342,
+        1253,
+        518
+      ],
+      "mode": "sprite",
+      "note": "角色朝向/姿态（具体语义见 docs 说明）"
+    },
+    {
+      "id": "bat.v3",
+      "sheet": "character",
+      "sourceRect": [
+        1253,
+        342,
+        1435,
+        518
+      ],
+      "mode": "sprite",
+      "note": "角色朝向/姿态（具体语义见 docs 说明）"
+    },
+    {
+      "id": "ui.panel-main",
+      "sheet": "vfx",
+      "sourceRect": [
+        975,
+        18,
+        1436,
+        196
+      ],
+      "mode": "ui",
+      "note": "面板九宫格底图"
+    },
+    {
+      "id": "ui.panel-small",
+      "sheet": "vfx",
+      "sourceRect": [
+        985,
+        201,
+        1436,
+        371
+      ],
+      "mode": "ui",
+      "note": "面板九宫格底图"
+    },
+    {
+      "id": "ui.panel-dialog",
+      "sheet": "vfx",
+      "sourceRect": [
+        967,
+        833,
+        1436,
+        1051
+      ],
+      "mode": "ui",
+      "note": "面板九宫格底图"
+    },
+    {
+      "id": "ui.bar-hp",
+      "sheet": "vfx",
+      "sourceRect": [
+        1004,
+        373,
+        1420,
+        424
+      ],
+      "mode": "ui",
+      "note": "状态条带图标"
+    },
+    {
+      "id": "ui.bar-mana",
+      "sheet": "vfx",
+      "sourceRect": [
+        1004,
+        429,
+        1420,
+        482
+      ],
+      "mode": "ui",
+      "note": "状态条带图标"
+    },
+    {
+      "id": "ui.bar-xp",
+      "sheet": "vfx",
+      "sourceRect": [
+        1004,
+        484,
+        1420,
+        537
+      ],
+      "mode": "ui",
+      "note": "状态条带图标"
+    },
+    {
+      "id": "ui.icon.arcane-swirl",
+      "sheet": "vfx",
+      "sourceRect": [
+        982,
+        574,
+        1090,
+        683
+      ],
+      "mode": "ui",
+      "note": "技能图标"
+    },
+    {
+      "id": "ui.icon.arcane-burst",
+      "sheet": "vfx",
+      "sourceRect": [
+        1094,
+        574,
+        1202,
+        683
+      ],
+      "mode": "ui",
+      "note": "技能图标"
+    },
+    {
+      "id": "ui.icon.flame",
+      "sheet": "vfx",
+      "sourceRect": [
+        1206,
+        574,
+        1314,
+        683
+      ],
+      "mode": "ui",
+      "note": "技能图标"
+    },
+    {
+      "id": "ui.icon.crystal",
+      "sheet": "vfx",
+      "sourceRect": [
+        1318,
+        574,
+        1426,
+        683
+      ],
+      "mode": "ui",
+      "note": "技能图标"
+    },
+    {
+      "id": "ui.icon.lightning",
+      "sheet": "vfx",
+      "sourceRect": [
+        982,
+        689,
+        1090,
+        801
+      ],
+      "mode": "ui",
+      "note": "技能图标"
+    },
+    {
+      "id": "ui.icon.holy-light",
+      "sheet": "vfx",
+      "sourceRect": [
+        1094,
+        689,
+        1202,
+        801
+      ],
+      "mode": "ui",
+      "note": "技能图标"
+    },
+    {
+      "id": "ui.icon.heal",
+      "sheet": "vfx",
+      "sourceRect": [
+        1206,
+        689,
+        1314,
+        801
+      ],
+      "mode": "ui",
+      "note": "技能图标"
+    },
+    {
+      "id": "ui.icon.rune",
+      "sheet": "vfx",
+      "sourceRect": [
+        1318,
+        689,
+        1426,
+        801
+      ],
+      "mode": "ui",
+      "note": "技能图标"
+    },
+    {
+      "id": "groundfile.ground.grass",
+      "sheet": "terrain",
+      "sourceRect": [
+        30,
+        43,
+        124,
+        137
+      ],
+      "mode": "ground-seamless",
+      "note": "2×2 镜像拼合，保证 WRAP 平铺无缝"
+    },
+    {
+      "id": "groundfile.ground.grass.b",
+      "sheet": "terrain",
+      "sourceRect": [
+        381,
+        43,
+        475,
+        137
+      ],
+      "mode": "ground-seamless",
+      "note": "2×2 镜像拼合，保证 WRAP 平铺无缝"
+    },
+    {
+      "id": "groundfile.ground.moss",
+      "sheet": "terrain",
+      "sourceRect": [
+        147,
+        163,
+        241,
+        254
+      ],
+      "mode": "ground-seamless",
+      "note": "2×2 镜像拼合，保证 WRAP 平铺无缝"
+    },
+    {
+      "id": "groundfile.ground.dirt",
+      "sheet": "terrain",
+      "sourceRect": [
+        735,
+        43,
+        829,
+        137
+      ],
+      "mode": "ground-seamless",
+      "note": "2×2 镜像拼合，保证 WRAP 平铺无缝"
+    },
+    {
+      "id": "groundfile.ground.stone",
+      "sheet": "terrain",
+      "sourceRect": [
+        381,
+        163,
+        475,
+        254
+      ],
+      "mode": "ground-seamless",
+      "note": "2×2 镜像拼合，保证 WRAP 平铺无缝"
+    },
+    {
+      "id": "groundfile.ground.dark",
+      "sheet": "terrain",
+      "sourceRect": [
+        617,
+        163,
+        711,
+        254
+      ],
+      "mode": "ground-seamless",
+      "note": "2×2 镜像拼合，保证 WRAP 平铺无缝"
+    },
+    {
+      "id": "groundfile.ground.gravel",
+      "sheet": "terrain",
+      "sourceRect": [
+        851,
+        43,
+        945,
+        137
+      ],
+      "mode": "ground-seamless",
+      "note": "2×2 镜像拼合，保证 WRAP 平铺无缝"
+    }
+  ],
+  "atlases": {
+    "terrain": {
+      "file": "terrain/terrain-atlas.png",
+      "cell": 128,
+      "pad": 4,
+      "pitch": 136,
+      "gridCell": 136,
+      "columns": 5,
+      "rows": 2,
+      "width": 680,
+      "height": 272,
+      "tiles": {
+        "block.soil": {
+          "col": 0,
+          "row": 0,
+          "cell": 128,
+          "pad": 4,
+          "pitch": 136,
+          "contentW": 128,
+          "contentH": 128
+        },
+        "block.soil.dark": {
+          "col": 1,
+          "row": 0,
+          "cell": 128,
+          "pad": 4,
+          "pitch": 136,
+          "contentW": 128,
+          "contentH": 128
+        },
+        "block.stone": {
+          "col": 2,
+          "row": 0,
+          "cell": 128,
+          "pad": 4,
+          "pitch": 136,
+          "contentW": 128,
+          "contentH": 128
+        },
+        "block.stone.rune": {
+          "col": 3,
+          "row": 0,
+          "cell": 128,
+          "pad": 4,
+          "pitch": 136,
+          "contentW": 128,
+          "contentH": 128
+        },
+        "block.wood": {
+          "col": 4,
+          "row": 0,
+          "cell": 128,
+          "pad": 4,
+          "pitch": 136,
+          "contentW": 128,
+          "contentH": 128
+        },
+        "block.wood.dark": {
+          "col": 0,
+          "row": 1,
+          "cell": 128,
+          "pad": 4,
+          "pitch": 136,
+          "contentW": 128,
+          "contentH": 128
+        },
+        "block.foliage": {
+          "col": 1,
+          "row": 1,
+          "cell": 128,
+          "pad": 4,
+          "pitch": 136,
+          "contentW": 128,
+          "contentH": 128
+        },
+        "block.foliage.moss": {
+          "col": 2,
+          "row": 1,
+          "cell": 128,
+          "pad": 4,
+          "pitch": 136,
+          "contentW": 128,
+          "contentH": 128
+        }
+      }
+    },
+    "ground": {
+      "file": "terrain/ground-atlas.png",
+      "cell": 128,
+      "pad": 0,
+      "pitch": 128,
+      "gridCell": 128,
+      "columns": 4,
+      "rows": 2,
+      "width": 512,
+      "height": 256,
+      "tiles": {
+        "ground.grass": {
+          "col": 0,
+          "row": 0,
+          "cell": 128,
+          "pad": 0,
+          "pitch": 128,
+          "contentW": 128,
+          "contentH": 128
+        },
+        "ground.grass.b": {
+          "col": 1,
+          "row": 0,
+          "cell": 128,
+          "pad": 0,
+          "pitch": 128,
+          "contentW": 128,
+          "contentH": 128
+        },
+        "ground.moss": {
+          "col": 2,
+          "row": 0,
+          "cell": 128,
+          "pad": 0,
+          "pitch": 128,
+          "contentW": 128,
+          "contentH": 128
+        },
+        "ground.dirt": {
+          "col": 3,
+          "row": 0,
+          "cell": 128,
+          "pad": 0,
+          "pitch": 128,
+          "contentW": 128,
+          "contentH": 128
+        },
+        "ground.gravel": {
+          "col": 0,
+          "row": 1,
+          "cell": 128,
+          "pad": 0,
+          "pitch": 128,
+          "contentW": 128,
+          "contentH": 128
+        },
+        "ground.stone": {
+          "col": 1,
+          "row": 1,
+          "cell": 128,
+          "pad": 0,
+          "pitch": 128,
+          "contentW": 128,
+          "contentH": 128
+        },
+        "ground.dark": {
+          "col": 2,
+          "row": 1,
+          "cell": 128,
+          "pad": 0,
+          "pitch": 128,
+          "contentW": 128,
+          "contentH": 128
+        }
+      }
+    },
+    "props": {
+      "file": "props/props-atlas.png",
+      "cell": 128,
+      "pad": 2,
+      "pitch": 132,
+      "gridCell": 132,
+      "columns": 5,
+      "rows": 2,
+      "width": 660,
+      "height": 264,
+      "tiles": {
+        "prop.rock": {
+          "col": 0,
+          "row": 0,
+          "cell": 128,
+          "pad": 2,
+          "pitch": 132,
+          "contentW": 122,
+          "contentH": 127
+        },
+        "prop.rock.small": {
+          "col": 1,
+          "row": 0,
+          "cell": 128,
+          "pad": 2,
+          "pitch": 132,
+          "contentW": 128,
+          "contentH": 122
+        },
+        "prop.plant": {
+          "col": 2,
+          "row": 0,
+          "cell": 128,
+          "pad": 2,
+          "pitch": 132,
+          "contentW": 92,
+          "contentH": 128
+        },
+        "prop.bush": {
+          "col": 3,
+          "row": 0,
+          "cell": 128,
+          "pad": 2,
+          "pitch": 132,
+          "contentW": 128,
+          "contentH": 105
+        },
+        "prop.bush.leaf": {
+          "col": 4,
+          "row": 0,
+          "cell": 128,
+          "pad": 2,
+          "pitch": 132,
+          "contentW": 128,
+          "contentH": 109
+        },
+        "prop.bush.flower": {
+          "col": 0,
+          "row": 1,
+          "cell": 128,
+          "pad": 2,
+          "pitch": 132,
+          "contentW": 128,
+          "contentH": 111
+        },
+        "prop.flower": {
+          "col": 1,
+          "row": 1,
+          "cell": 128,
+          "pad": 2,
+          "pitch": 132,
+          "contentW": 128,
+          "contentH": 92
+        },
+        "prop.mushroom": {
+          "col": 2,
+          "row": 1,
+          "cell": 128,
+          "pad": 2,
+          "pitch": 132,
+          "contentW": 128,
+          "contentH": 92
+        },
+        "prop.stump": {
+          "col": 3,
+          "row": 1,
+          "cell": 128,
+          "pad": 2,
+          "pitch": 132,
+          "contentW": 128,
+          "contentH": 100
+        }
+      }
+    },
+    "characters": {
+      "file": "characters/characters-atlas.png",
+      "cell": 192,
+      "pad": 2,
+      "pitch": 196,
+      "gridCell": 196,
+      "columns": 4,
+      "rows": 4,
+      "width": 784,
+      "height": 784,
+      "tiles": {
+        "wizard.v0": {
+          "col": 0,
+          "row": 0,
+          "cell": 192,
+          "pad": 2,
+          "pitch": 196,
+          "contentW": 192,
+          "contentH": 190
+        },
+        "wizard.v1": {
+          "col": 1,
+          "row": 0,
+          "cell": 192,
+          "pad": 2,
+          "pitch": 196,
+          "contentW": 162,
+          "contentH": 192
+        },
+        "wizard.v2": {
+          "col": 2,
+          "row": 0,
+          "cell": 192,
+          "pad": 2,
+          "pitch": 196,
+          "contentW": 170,
+          "contentH": 192
+        },
+        "wizard.v3": {
+          "col": 3,
+          "row": 0,
+          "cell": 192,
+          "pad": 2,
+          "pitch": 196,
+          "contentW": 156,
+          "contentH": 192
+        },
+        "slime.v0": {
+          "col": 0,
+          "row": 1,
+          "cell": 192,
+          "pad": 2,
+          "pitch": 196,
+          "contentW": 192,
+          "contentH": 150
+        },
+        "slime.v1": {
+          "col": 1,
+          "row": 1,
+          "cell": 192,
+          "pad": 2,
+          "pitch": 196,
+          "contentW": 192,
+          "contentH": 160
+        },
+        "slime.v2": {
+          "col": 2,
+          "row": 1,
+          "cell": 192,
+          "pad": 2,
+          "pitch": 196,
+          "contentW": 192,
+          "contentH": 167
+        },
+        "slime.v3": {
+          "col": 3,
+          "row": 1,
+          "cell": 192,
+          "pad": 2,
+          "pitch": 196,
+          "contentW": 192,
+          "contentH": 149
+        },
+        "shroom.v0": {
+          "col": 0,
+          "row": 2,
+          "cell": 192,
+          "pad": 2,
+          "pitch": 196,
+          "contentW": 192,
+          "contentH": 180
+        },
+        "shroom.v1": {
+          "col": 1,
+          "row": 2,
+          "cell": 192,
+          "pad": 2,
+          "pitch": 196,
+          "contentW": 169,
+          "contentH": 192
+        },
+        "shroom.v2": {
+          "col": 2,
+          "row": 2,
+          "cell": 192,
+          "pad": 2,
+          "pitch": 196,
+          "contentW": 156,
+          "contentH": 192
+        },
+        "shroom.v3": {
+          "col": 3,
+          "row": 2,
+          "cell": 192,
+          "pad": 2,
+          "pitch": 196,
+          "contentW": 184,
+          "contentH": 192
+        },
+        "bat.v0": {
+          "col": 0,
+          "row": 3,
+          "cell": 192,
+          "pad": 2,
+          "pitch": 196,
+          "contentW": 192,
+          "contentH": 131
+        },
+        "bat.v1": {
+          "col": 1,
+          "row": 3,
+          "cell": 192,
+          "pad": 2,
+          "pitch": 196,
+          "contentW": 192,
+          "contentH": 148
+        },
+        "bat.v2": {
+          "col": 2,
+          "row": 3,
+          "cell": 192,
+          "pad": 2,
+          "pitch": 196,
+          "contentW": 192,
+          "contentH": 130
+        },
+        "bat.v3": {
+          "col": 3,
+          "row": 3,
+          "cell": 192,
+          "pad": 2,
+          "pitch": 196,
+          "contentW": 192,
+          "contentH": 164
+        }
+      }
+    },
+    "fireball": {
+      "file": "vfx/fireball-atlas.png",
+      "cell": 128,
+      "pad": 2,
+      "pitch": 132,
+      "gridCell": 132,
+      "columns": 6,
+      "rows": 1,
+      "width": 792,
+      "height": 132,
+      "tiles": {
+        "fireball.0": {
+          "col": 0,
+          "row": 0,
+          "cell": 128,
+          "pad": 2,
+          "pitch": 132,
+          "contentW": 128,
+          "contentH": 125
+        },
+        "fireball.1": {
+          "col": 1,
+          "row": 0,
+          "cell": 128,
+          "pad": 2,
+          "pitch": 132,
+          "contentW": 128,
+          "contentH": 126
+        },
+        "fireball.2": {
+          "col": 2,
+          "row": 0,
+          "cell": 128,
+          "pad": 2,
+          "pitch": 132,
+          "contentW": 122,
+          "contentH": 128
+        },
+        "fireball.3": {
+          "col": 3,
+          "row": 0,
+          "cell": 128,
+          "pad": 2,
+          "pitch": 132,
+          "contentW": 128,
+          "contentH": 113
+        },
+        "fireball.4": {
+          "col": 4,
+          "row": 0,
+          "cell": 128,
+          "pad": 2,
+          "pitch": 132,
+          "contentW": 128,
+          "contentH": 128
+        },
+        "fireball.5": {
+          "col": 5,
+          "row": 0,
+          "cell": 128,
+          "pad": 2,
+          "pitch": 132,
+          "contentW": 128,
+          "contentH": 114
+        }
+      }
+    },
+    "explosion": {
+      "file": "vfx/explosion-atlas.png",
+      "cell": 160,
+      "pad": 2,
+      "pitch": 164,
+      "gridCell": 164,
+      "columns": 6,
+      "rows": 1,
+      "width": 984,
+      "height": 164,
+      "tiles": {
+        "explosion.0": {
+          "col": 0,
+          "row": 0,
+          "cell": 160,
+          "pad": 2,
+          "pitch": 164,
+          "contentW": 157,
+          "contentH": 160
+        },
+        "explosion.1": {
+          "col": 1,
+          "row": 0,
+          "cell": 160,
+          "pad": 2,
+          "pitch": 164,
+          "contentW": 160,
+          "contentH": 146
+        },
+        "explosion.2": {
+          "col": 2,
+          "row": 0,
+          "cell": 160,
+          "pad": 2,
+          "pitch": 164,
+          "contentW": 160,
+          "contentH": 139
+        },
+        "explosion.3": {
+          "col": 3,
+          "row": 0,
+          "cell": 160,
+          "pad": 2,
+          "pitch": 164,
+          "contentW": 160,
+          "contentH": 152
+        },
+        "explosion.4": {
+          "col": 4,
+          "row": 0,
+          "cell": 160,
+          "pad": 2,
+          "pitch": 164,
+          "contentW": 160,
+          "contentH": 122
+        },
+        "explosion.5": {
+          "col": 5,
+          "row": 0,
+          "cell": 160,
+          "pad": 2,
+          "pitch": 164,
+          "contentW": 150,
+          "contentH": 160
+        }
+      }
+    }
+  },
+  "ui": {
+    "panel-main": "ui/panel-main.png",
+    "panel-small": "ui/panel-small.png",
+    "panel-dialog": "ui/panel-dialog.png",
+    "bar-hp": "ui/bar-hp.png",
+    "bar-mana": "ui/bar-mana.png",
+    "bar-xp": "ui/bar-xp.png",
+    "icon-arcane-swirl": "ui/icons/icon-arcane-swirl.png",
+    "icon-arcane-burst": "ui/icons/icon-arcane-burst.png",
+    "icon-flame": "ui/icons/icon-flame.png",
+    "icon-crystal": "ui/icons/icon-crystal.png",
+    "icon-lightning": "ui/icons/icon-lightning.png",
+    "icon-holy-light": "ui/icons/icon-holy-light.png",
+    "icon-heal": "ui/icons/icon-heal.png",
+    "icon-rune": "ui/icons/icon-rune.png",
+    "groundfile:ground.grass": "terrain/ground-grass-seamless.png",
+    "groundfile:ground.grass.b": "terrain/ground-grass-b-seamless.png",
+    "groundfile:ground.moss": "terrain/ground-moss-seamless.png",
+    "groundfile:ground.dirt": "terrain/ground-dirt-seamless.png",
+    "groundfile:ground.stone": "terrain/ground-stone-seamless.png",
+    "groundfile:ground.dark": "terrain/ground-dark-seamless.png",
+    "groundfile:ground.gravel": "terrain/ground-gravel-seamless.png"
+  }
+}

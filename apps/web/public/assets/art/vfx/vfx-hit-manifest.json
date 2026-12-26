@@ -1,0 +1,113 @@
+{
+  "pack": "spellweft-vfx-hit-v0.3",
+  "revision": 1,
+  "generatedBy": "tools/art02/build_vfx.py",
+  "note": "命中特效增强层；素材缺失时 VfxManager 的程序化实现必须仍能独立出效果。",
+  "version": "vfx03-1",
+  "effects": [
+    {
+      "effectId": "vfx.hit.fire",
+      "key": "vfx.hit.fire",
+      "file": "hit/fire/fire.png",
+      "atlas": {
+        "columns": 8,
+        "rows": 1,
+        "frameSize": [
+          64,
+          64
+        ],
+        "frameCount": 8
+      },
+      "fps": 24,
+      "loop": false,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "blendMode": "additive",
+      "worldScale": [
+        0.6,
+        1.2
+      ],
+      "source": "程序化绘制（tools/art02/build_vfx.py），无第三方素材"
+    },
+    {
+      "effectId": "vfx.hit.frost",
+      "key": "vfx.hit.frost",
+      "file": "hit/frost/frost.png",
+      "atlas": {
+        "columns": 8,
+        "rows": 1,
+        "frameSize": [
+          64,
+          64
+        ],
+        "frameCount": 7
+      },
+      "fps": 20,
+      "loop": false,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "blendMode": "additive",
+      "worldScale": [
+        0.6,
+        1.2
+      ],
+      "source": "程序化绘制（tools/art02/build_vfx.py），无第三方素材"
+    },
+    {
+      "effectId": "vfx.hit.lightning",
+      "key": "vfx.hit.lightning",
+      "file": "hit/lightning/lightning.png",
+      "atlas": {
+        "columns": 8,
+        "rows": 1,
+        "frameSize": [
+          64,
+          64
+        ],
+        "frameCount": 6
+      },
+      "fps": 26,
+      "loop": false,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "blendMode": "additive",
+      "worldScale": [
+        0.6,
+        1.2
+      ],
+      "source": "程序化绘制（tools/art02/build_vfx.py），无第三方素材"
+    },
+    {
+      "effectId": "vfx.hit.explosion",
+      "key": "vfx.hit.explosion",
+      "file": "hit/explosion/explosion.png",
+      "atlas": {
+        "columns": 8,
+        "rows": 1,
+        "frameSize": [
+          64,
+          64
+        ],
+        "frameCount": 8
+      },
+      "fps": 18,
+      "loop": false,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "blendMode": "normal",
+      "worldScale": [
+        0.6,
+        1.2
+      ],
+      "source": "程序化绘制（tools/art02/build_vfx.py），无第三方素材"
+    }
+  ]
+}
