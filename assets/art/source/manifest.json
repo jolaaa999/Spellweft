@@ -1,0 +1,33 @@
+{
+  "packVersion": "0.1",
+  "licenseNote": "Original images generated for this Spellweft chat; do not include third-party game resources.",
+  "assets": [
+    {
+      "file": "assets/art/source/terrain-sheet-draft.png",
+      "sourceOriginal": "奇幻地牢世界拼接图集.png",
+      "width": 1448,
+      "height": 1086,
+      "mode": "RGBA",
+      "sha256": "e184fd3afcc75e9c7dbafbe4892db3ebeaf710ed711fc7452b698c46d88d6890",
+      "status": "draft source sheet: requires slicing and QA"
+    },
+    {
+      "file": "assets/art/source/character-sheet-draft.png",
+      "sourceOriginal": "奇幻地城角色精灵图集.png",
+      "width": 1448,
+      "height": 1086,
+      "mode": "RGBA",
+      "sha256": "4e8a8a2e6202c25e4048a02e701ecb42d8f1e9c8f8290f4d887a858e6dedc35c",
+      "status": "draft source sheet: requires slicing and QA"
+    },
+    {
+      "file": "assets/art/source/vfx-ui-sheet-draft.png",
+      "sourceOriginal": "霓虹魔法特效与界面素材图集.png",
+      "width": 1448,
+      "height": 1086,
+      "mode": "RGBA",
+      "sha256": "0b19aeee0075dc30c7a79470c9b8029c046de5224ec2a665849bc7ad2328ab7c",
+      "status": "draft source sheet: requires slicing and QA"
+    }
+  ]
+}
