@@ -34,6 +34,8 @@ export class ParticleField {
   private deaths = 0;
   private remainder = 0;
   private fresh = 0;
+  private freshRock = 0;
+  private freshDeath = 0;
   private cursor = 0;
   private quality = 1;
 
@@ -103,22 +105,34 @@ export class ParticleField {
   }
 
   /** 击杀只在倒下的位置发一次。外层锐片短促放射，内层亮尘继续随热流、重力和涡流运动。 */
-  dissolve(x: number, y: number, z: number, element: string, quality: number, elite: boolean, mark?: Signature["shape"]): void {
+  dissolve(x: number, y: number, z: number, element: string, quality: number, elite: boolean,
+           mark?: Signature["shape"], heading?: number, critical?: boolean): void {
     const q = clampQuality(quality);
     if (!q || !Number.isFinite(x + y + z)) return;
-    // 飞行和击杀合用小额度。满档至少留出 88 个新生位给直击，再保留原来 32 个地形位。
-    const count = Math.min(Math.ceil((elite ? 32 : 15) * q / (1 + this.count / 420)),
-      Math.floor(104 * q) - this.fresh, Math.floor(416 * q) - this.count);
+    // 按整批剩余量递减平分，让后到的死点也能亮起。前 32 个地形位不占非地形预算。
+    const room = Math.min(Math.floor(104 * q) - this.freshDeath,
+      Math.floor(192 * q) + Math.min(Math.floor(32 * q), this.freshRock) - this.fresh,
+      Math.ceil(128 + 512 * q) - this.count) - (elite ? 0 : Math.ceil(14 * q));
+    const share = elite ? room : Math.max(1, Math.floor(room * .17));
+    const count = Math.min(room, share, Math.ceil((elite ? 32 : 15) * q / (1 + this.count / 420)));
     if (count <= 0) return;
     this.seed = (Math.imul(++this.deaths, 1597334677) ^ Math.imul(x * 64, 9173) ^ Math.imul(z * 64, 21703)) >>> 0;
+    this.freshDeath += count;
     const phase = this.roll() * TURN;
+    const directed = heading !== undefined && Number.isFinite(heading);
+    const impulse = (elite ? 1.19 : 1) * (critical ? 1.18 : 1) * (q <= .45 ? .78 : 1);
     for (let i = 0; i < count; i++) {
       const fast = i % 3 !== 1;
       const mat = fallProfile(element, i, fast,mark);
-      const angle = phase + GOLDEN_ANGLE * i + .39 * this.roll();
+      // 每组三粒依次贯穿、上浮、向侧方解体；没有真实来向时保留放射。
+      const through = directed && i % 3 === 0;
+      const angle = through
+        ? heading + (this.roll() - .5) * (i ? 1.41 : .18)
+        : phase + GOLDEN_ANGLE * i + .39 * this.roll();
       const ux = Math.cos(angle), uz = Math.sin(angle);
       const reach = (.048 + this.roll() * .17) * (elite ? 1.63 : 1);
-      const speed = (fast ? 4.6 + this.roll() * 5.8 : .58 + this.roll() * 1.77) * (elite ? 1.23 : 1);
+      const speed = (through ? 9.4 + this.roll() * 2.7 : fast ? 4.6 + this.roll() * 4.2 : .58 + this.roll() * 1.77)
+        * impulse * (mat === frost ? .77 : electric(mat) ? 1.13 : 1);
       const g = this.grains[this.count++];
       this.fresh++;
       this.total++;
@@ -126,15 +140,19 @@ export class ParticleField {
       g.y = Math.max(FLOOR + .045, y + (.28 + .4 * this.roll()) * (elite ? 1.41 : 1));
       g.z = z + uz * reach;
       g.vx = ux * speed;
-      g.vy = (fast ? -.87 + this.roll() * 4.2 : 1.25 + this.roll() * 2.31) * (elite ? 1.21 : 1);
+      g.vy = mat === frost && fast ? -1.35 - this.roll() * 2.8
+        : (fast ? -.87 + this.roll() * 4.2 : 1.25 + this.roll() * 2.31) * (elite ? 1.21 : 1);
       g.vz = uz * speed;
       g.profile = mat;
-      g.order = 1;
+      g.order = i === 0 ? -1 : 1;
       g.age = g.bounce = 0;
       g.angle = angle;
       g.spin = (this.roll() < .5 ? 1 : -1) * (4.1 + 7.14 * this.roll());
-      g.size = mat.size * (.82 + .54 * this.roll()) * (elite ? 1.24 : 1.03);
-      g.life = (fast ? .17 + this.roll() * .134 : .55 + this.roll() * .37) * (q <= .45 ? .6 : 1);
+      g.size = mat.size * (.87 + .45 * this.roll()) * (elite ? 1.22 : 1)
+        * (i === 0 ? critical ? 1.66 : 1.31 : 1);
+      // 冰片留出第一次弹跳的时间，雷光切得短，热屑继续上浮。
+      const duration = mat === frost ? .54 : fast ? electric(mat) ? .145 : .21 : .53;
+      g.life = (duration + this.roll() * (fast ? .102 : .34)) * (q <= .45 ? .6 : 1);
     }
   }
 
@@ -144,7 +162,8 @@ export class ParticleField {
     if (event.type !== "cast" && event.type !== "trigger-activated" && event.type !== "projectile-hit" &&
         event.type !== "explosion" && event.type !== "terrain-hit" && event.type !== "terrain-explosion") return;
     // 空施法和持续扣血既不重复播放直击，也不推进该层的随机序列。
-    if (event.type === "projectile-hit" && event.source !== "direct" && event.source !== "chain") return;
+    if (event.type === "projectile-hit" && ((event.source !== "direct" && event.source !== "chain")
+      || !Number.isFinite(event.damage) || event.damage <= 0)) return;
     if ((event.type === "cast" || event.type === "trigger-activated") && !(event.projectileCount > 0)) return;
     const origin = event.position;
     if (!origin || !Number.isFinite(origin.x) || !Number.isFinite(origin.z) || !Number.isFinite(origin.y)) return;
@@ -183,11 +202,11 @@ export class ParticleField {
         const from = chain ? event.from : undefined;
         const angle = from && Number.isFinite(from.x) && Number.isFinite(from.z)
           ? Math.atan2(origin.z - from.z, origin.x - from.x) : heading;
-        const energy = Number.isFinite(event.damage) ? Math.min(1, Math.sqrt(Math.max(0, event.damage)) / 8) : 0;
+        const energy = Math.min(1, Math.sqrt(event.damage) / 8);
         const mark = chain ? undefined : signature(event.spellId,event.element)?.shape;
         this.scatter(origin, profileFor(event.element,mark), q, chain ? 4 : 8 + Math.floor(8 * energy),
-          .72 + .51 * energy, angle, direction === undefined && !from ? Math.PI : 1.35,
-          chain ? CHAIN_CONTACT_Y : 0);
+          .72 + .51 * energy, angle, !Number.isFinite(direction) && !from ? Math.PI : 1.35,
+          chain ? CHAIN_CONTACT_Y : 0, !chain && Number.isFinite(direction) ? (event.critical ? 1.26 : 1) : 0);
         return;
       }
       case "explosion": {
@@ -210,29 +229,35 @@ export class ParticleField {
   }
 
   private scatter(p: VfxVec3, profile: GrainProfile, q: number, amount: number, power: number,
-                  axis: number, spread: number, minHeight = 0): void {
+                  axis: number, spread: number, minHeight = 0, punch = 0): void {
     const rock = profile === stone;
-    // 高密度时优先留下可读的墙面反馈。压低单次发射量，避免闪光压住预警。
-    const room = Math.floor((rock ? 224 : 192) * q) - this.fresh;
-    const available = Math.min(room, LIMIT - this.count, Math.ceil(128 + 512 * q) - this.count);
+    // 原上限 224 新生、640 存量中为稍后统一处理的死亡留 64 / 80，仍有 32 个地形位。
+    const reserve = Math.max(0, Math.ceil(64 * q) - this.freshDeath);
+    const room = Math.floor((rock ? 224 : 192) * q) - this.fresh - reserve;
+    const held = Math.max(0, Math.ceil(80 * q) - this.freshDeath);
+    const available = Math.min(room, Math.ceil(128 + 512 * q) - held - this.count);
     const n = Math.min(available, Math.ceil(amount * q / (1 + this.count / 224)));
     const start = this.roll() * TURN;
     for (let i = 0; i < n; i++) {
       const g = this.grains[this.count++];
       this.fresh++;
       this.total++;
-      const mat = rock ? (i % 5 === 4 ? silt : i % 2 ? shale : stone) : profile;
+      if (rock) this.freshRock++;
+      const jet = punch > 0 && i % 3 === 0;
+      const mat = rock ? (i % 5 === 4 ? silt : i % 2 ? shale : stone)
+        : jet && profile === cinder ? amber : profile;
       const angle = spread === Math.PI
         ? start + GOLDEN_ANGLE * i + this.roll() * .21
-        : axis + spread * (this.roll() + this.roll() - 1);
-      const force = power * (.43 + .57 * this.roll());
+        : axis + (jet ? .32 : spread) * (this.roll() + this.roll() - 1);
+      const force = power * (jet ? (1.07 + .26 * this.roll()) * punch : .43 + .57 * this.roll());
       const speed = force * (mat === ion || mat === fork ? 10.6 : mat === amber ? 7.8 : mat === silt ? 2.5 : mat === venom ? 4.1 : 6);
       g.x = p.x;
       g.y = Math.max(FLOOR + .02, p.y, minHeight);
       g.z = p.z;
       g.vx = Math.cos(angle) * speed;
       g.vz = Math.sin(angle) * speed;
-      g.vy = (this.roll() * (rock ? 5.1 : 3.5) + (mat === cinder ? .6 : mat === silt ? .3 : -.75)) * force;
+      g.vy = jet && mat === frost ? -2.8 * force
+        : (this.roll() * (rock ? 5.1 : 3.5) + (mat === cinder ? .6 : mat === silt ? .3 : -.75)) * force;
       g.profile = mat;
       g.order = 0;
       g.age = g.bounce = 0;
@@ -271,7 +296,7 @@ export class ParticleField {
     this.quality = clampQuality(quality);
     let budget = 32 + Math.floor(128 * this.quality);
     if (solid) budget = this.expose(solid, budget);
-    this.fresh = this.faceEnd = 0;
+    this.fresh = this.freshRock = this.freshDeath = this.faceEnd = 0;
     // 最长寿命不足一秒；大步跳转时直接清场，不能补出穿屏的长线。
     if (!this.quality || seconds >= 1 || !this.count) {
       if (!this.quality || seconds >= 1) this.meter.reset();
@@ -289,6 +314,7 @@ export class ParticleField {
       for (let i = span - 1; i >= 0; i--) {
         const g = this.grains[i];
         g.age += STEP;
+        if (g.order === -1 && g.age > .14) g.order = 1;
         if (g.age >= g.life || (step===0 && g.order===2 && !this.meter.opacity(g.wakeId,g.x,g.y,g.z))) {
           this.grains[i] = this.grains[--this.count];
           this.grains[this.count] = g;
@@ -374,9 +400,9 @@ export class ParticleField {
     const stop = ink.quads + room;
     const clarity = 1 / Math.sqrt(1 + this.count * .006);
     let painted = 0;
-    // 顶点吃紧时先保留碰撞和直击。充足时先铺轻尘，再把命中亮芯画在最前。
-    for (let pass = 0; pass < 3 && painted < n; pass++) {
-      const priority = n < this.count ? pass : 2 - pass;
+    // 每个新死点先保住一片；余量给直击、碎屑与尾流。充足时反序绘制，让亮芯在上。
+    for (let pass = 0; pass < 4 && painted < n; pass++) {
+      const priority = n < this.count ? pass - 1 : 2 - pass;
       for (let i = this.count - 1; i >= 0 && painted < n; i--) {
         const grain = this.grains[i];
         if (grain.order !== priority) continue;
@@ -392,7 +418,7 @@ export class ParticleField {
 
   reset(): void {
     this.meter.reset();
-    this.count = this.faceEnd = this.fresh = this.cursor = 0;
+    this.count = this.faceEnd = this.fresh = this.freshRock = this.freshDeath = this.cursor = 0;
     this.total = this.reflected = this.serial = this.deaths = this.remainder = 0;
     this.quality = this.seed = 1;
   }

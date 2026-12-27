@@ -140,10 +140,11 @@ export function fallProfile(element: string, n: number, fast: boolean, mark?: Ma
   if (mark === Shape.Sunburst) return fast ? amber : sun;
   if (mark === Shape.Thunderhead) return fast ? fork : volt;
   switch (element) {
-    case "fire": return fast ? (n % 2 ? flare : coal) : n % 2 ? cinder : coal;
+    case "fire": return fast ? (n % 3 === 0 ? amber : flare) : n % 2 ? coal : cinder;
     case "ice": return fast || n % 2 === 0 ? frost : flake;
-    case "lightning": return fast ? (n % 2 ? arc : charge) : n % 2 ? charge : ion;
-    case "poison": case "nature": case "mend": return fast ? leaf : pollen;
+    case "lightning": return fast ? (n % 3 === 0 ? arc : volt) : n % 2 ? charge : ion;
+    case "poison": return fast ? (n % 3 === 0 ? venom : leaf) : pollen;
+    case "nature": case "mend": return fast ? leaf : pollen;
     default: return fast ? (n % 2 ? moon : glint) : aster;
   }
 }
@@ -170,7 +171,7 @@ function temper(a: number, b: number, t: number): number {
 
 /** 一个实例只保存一粒的运动状态。池内交换引用，清场和重开不重新分配。 */
 export class Grain {
-  /** 直击、击杀和飞行的绘制优先级，槽位再次分配时重设。 */
+  /** -1 是新击杀首片，随后按直击、击杀和飞行排序，复用时重置。 */
   order = 0;
   wakeId = 0;
   profile = cinder;
@@ -199,7 +200,10 @@ export class Grain {
     const flicker = b.reduced ? 1 : charged ? .79 + .21 * Math.cos(age * 91 + angle)
       : fire || star || p === pollen ? .87 + .13 * Math.cos(age * 23 + angle) : 1;
     const fade = Math.min(1, (1 - t) * 2.9);
-    const alpha = clarity * flicker * fade * (p === rime ? .51 : mist ? .6 : p === veil ? .31 : .95);
+    // 死亡首片只在最初几十毫秒穿透亮度衰减，禁止随本帧死亡数量叠加。
+    const core = this.order < 0 && !b.reduced ? Math.max(0, 1 - age / .14) : 0;
+    const alpha = (clarity + (1 - clarity) * core) * flicker * fade
+      * (p === rime ? .51 : mist ? .6 : p === veil ? .31 : .95);
     if (alpha < .008) return;
     const color = temper(p.hot, p.cold, fire || p === charge ? t * (1.48 - .48 * t) : t * (2 - t));
     const scale = p === ion ? 2.18 : p === cinder || p === glint ? 1.54 : p === frost || p === venom ? 1.29 : 1;
@@ -207,29 +211,32 @@ export class Grain {
     // clarity 同时含当前粒子密度和离开尾流的衰减，满屏时先收回细屑。
     const magic = !mist && p !== stone && p !== shale && p !== veil;
     const spread = magic ? 1 + (.31 + .073 * (b.stage ?? 0)) * clarity : 1;
+    // 碎冰翻面有厚薄变化，撞地后逆向翻转。强亮片拉长但不增大片数或光晕。
+    const facet = p === frost && !b.reduced ? .54 + .46 * Math.abs(Math.cos(angle)) : 1;
     const radius = size * scale * spread * (mist ? 1 + t : 1 - .37 * t);
     const projected = vy * b.upY + vz * b.upZ;
     const speed = Math.sqrt(vx * vx + projected * projected);
     const hot = fire || charged || p === charge || p === amber;
     const along = p === venom || hot;
     const rotation = along ? Math.atan2(projected, vx) : angle;
-    const aspect = mist ? 1.26 : p === flake || p === aster ? 1 : p === frost ? 1.67
-      : along ? Math.min(1.99, 1.16 + speed * .087) : 1.31;
+    const aspect = mist ? 1.26 : p === flake || p === aster ? 1 : p === frost ? 1.74
+      : along ? Math.min(1.99 + core * .64, 1.16 + speed * .098 + core * .42) : 1.31;
     const width = p === leaf ? .31 + .41 * Math.abs(Math.sin(angle * 1.36))
       : p === flare || p === arc || p === fork ? .66 : shard ? .58 : 1;
     if (trail && !mist && b.quads + 1 < b.capacity) {
       // 每颗最多一片附加几何。疾飞先画窄尾，慢速余烬用柔和色晕衬起亮芯。
       if (age > .006 && speed > 2.4 && (hot || p === frost || p === glint || p === aster)) {
-        const tail = Math.min(age, (hot ? .071 : .045) * spread);
+        const tail = Math.min(age, (hot ? .066 + .014 * core : .045) * spread,
+          (this.bounce ? .28 : .94) / speed);
         b.line(x, y, z, x - vx * tail, Math.max(.07, y - vy * tail), z - vz * tail,
           Math.min(.042 * spread, radius * .48), .002, color, alpha * .8, p.cold, 0);
       } else if (fire || star || p === pollen || p === glint) {
-        const glow = radius * (star ? 1.69 : 2.86);
+        const glow = radius * (star ? 1.69 : 2.21);
         // 独立星屑只带细芒，避免在其他弹体的命中中心叠出第二个大光晕。
         if (p === glint || star) b.stamp(Shape.Flare, x,y,z,glow,glow*.81,angle,p.hot,alpha*.53,false,t);
         else b.stamp(Shape.Glow, x, y, z, glow, glow, angle, p.cold, alpha * .46);
       }
     }
-    b.stamp(p.shape, x, y, z, radius * aspect, radius * width, rotation, color, alpha);
+    b.stamp(p.shape, x, y, z, radius * aspect, radius * width * facet, rotation, color, alpha);
   }
 }
