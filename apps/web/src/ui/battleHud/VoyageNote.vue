@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { hud } from "../hud";
-import { TIERS, OATHS, SIGILS, oathProgress } from "../../game/expedition/ascent";
+import { TIERS, OATHS, ALL_SIGILS, oathProgress } from "../../game/expedition/ascent";
 import { enduranceNote } from "../../game/expedition/endurance";
 import { studyEntries, studyTotal } from "../../hub/growth/study";
 const rules = computed(() => hud.voyage && TIERS[hud.voyage.tier]);
-const sigil = computed(() => SIGILS.find(s => s.id === hud.voyage?.sigil));
+const sigil = computed(() => ALL_SIGILS.find(s => s.id === hud.voyage?.sigil));
 const pledge = computed(() => OATHS.find(s => s.id === hud.voyage?.oath));
 const study = computed(() => studyEntries(hud.kills, "gameover", hud.voyage, false));
 </script>
@@ -21,8 +21,11 @@ const study = computed(() => studyEntries(hud.kills, "gameover", hud.voyage, fal
     <p v-if="hud.voyage.dual" class="pledge"><b>双猎 {{ hud.voyage.duets }}/2</b>
       第二、三站各有一道上域残影。击败两名精英获得一枚猎印和额外材料。
     </p>
+    <p v-if="hud.voyage.vigil" class="pledge"><b>星冕远征 · 守印 {{ hud.voyage.vigilBeats }}/9</b>
+      每站击败精英后，回到猎场的青金阵圈。守满三拍后开门，离阵可躲招，已蓄进度保留。
+    </p>
     <p v-if="pledge" class="pledge"><b>{{ pledge.name }}</b>
-      {{ oathProgress(hud.voyage, hud.elapsedSeconds) }}　{{ pledge.detail }}
+      {{ oathProgress(hud.voyage, hud.elapsedSeconds) }}　{{ hud.voyage.vigil && pledge.id === "haste" ? "在 7 分 30 秒内通关，暂停与选牌不计时。" : pledge.detail }}
     </p>
     <div class="study"><span>已积累研究点</span>
       <strong>{{ studyTotal(study) }}</strong>

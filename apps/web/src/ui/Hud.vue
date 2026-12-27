@@ -20,18 +20,19 @@
       </div>
       <DuetStrip v-if="hud.journey?.duelPair && !hud.boss" />
       <EncounterBar v-else-if="hud.boss || hud.keeper" />
-      <EclipseTell v-if="hud.eclipse && !hud.entering && hud.phase==='playing'" />
-      <div v-if="hud.saveStatus && (!hud.eclipse || hud.saveStatus.includes('失败'))" class="save-status" role="status" aria-live="polite">
+      <VigilMeter v-if="hud.journey?.vigil && !hud.entering && hud.phase==='playing'" :frame="hud.journey.vigil" />
+      <EclipseTell v-else-if="hud.eclipse && !hud.entering && hud.phase==='playing'" />
+      <div v-if="hud.saveStatus && ((!hud.eclipse && !hud.journey?.vigil) || hud.saveStatus.includes('失败'))" class="save-status" role="status" aria-live="polite">
         {{ hud.perfVisible ? hud.saveStatus : hud.saveStatus.replace(/\s*·\s*Tick\s*\d+$/, '') }}
       </div>
-      <div v-if="hud.toast && !hud.eclipse" class="toast" role="status">{{ hud.toast }}</div>
+      <div v-if="hud.toast && !hud.eclipse && !hud.journey?.vigil?.omens.length" class="toast" role="status">{{ hud.toast }}</div>
     </div>
 
     <div class="hud-right-col">
       <div class="hud-region-info">
         <div class="region-name">
           <small v-if="hud.voyage?.tier" class="eclipse-tier" :data-eclipse-tier="hud.voyage.tier">
-            {{ TIERS[hud.voyage.tier].name }}
+            {{ hud.voyage.vigil ? "星冕 VI" : TIERS[hud.voyage.tier].name }}
           </small>
           <HudMark icon="compass" /> {{ hud.regionLabel }}
         </div>
@@ -186,6 +187,7 @@ import { formatTime, hud, type HudMapPoi } from "./hud";
 const oathLabel = computed(() => OATHS.find(o => o.id === hud.voyage?.oath)?.name);
 import EncounterBar from "./battleHud/EncounterBar.vue";
 import EclipseTell from "./battleHud/EclipseTell.vue";
+import VigilMeter from "./battleHud/VigilMeter.vue";
 import RelicCharge from "./battleHud/RelicCharge.vue";
 import DuetStrip from "./battleHud/DuetStrip.vue";
 import { TIERS, OATHS, oathProgress } from "../game/expedition/ascent";

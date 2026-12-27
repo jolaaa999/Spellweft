@@ -33,6 +33,7 @@ function point(id: string) {
       </span>
       <span>猎印 {{ j.seals }}/{{ j.required }}</span>
     </header>
+    <p v-if="full && hud.voyage?.vigil">星冕远征　守印 {{ hud.voyage.vigilBeats }}/9 拍。各站夺印后回到猎场，留在青金阵圈蓄满三拍。离开可躲招，进度保留。</p>
     <div v-if="j.mode==='trail'" class="trail-charge">
       <span>寻踪</span>
       <span class="track"><i :style="{width:100*j.count/j.goal+'%'}"></i></span>
@@ -50,11 +51,12 @@ function point(id: string) {
     <template v-if="full">
       <p>{{ j.itinerary.join("　→　") }}</p>
       <p v-if="j.mode==='trail'">清群、踏盘和宝箱会加快寻踪。踪迹集齐后，在猎场按 G 挑战{{ j.foe }}。</p>
+      <p v-else-if="j.mode==='travel' && hud.voyage?.vigil">罗盘优先指向未点亮的地域。选择中继门可以改道，过门后无法折返。</p>
       <p v-else-if="j.mode==='travel'">从两扇中继门里选一扇，走近按 G。进入下一站后无法返回，先拿好想带走的宝物。</p>
       <p v-else>{{ j.hint }}</p>
       <ul class="stops">
         <li v-for="entry in stops" :key="entry.id">
-          <button type="button" :data-stop="entry.id" :data-state="entry.state" :aria-pressed="entry.id === j.tracker"
+          <button type="button" :data-stop="entry.id" :data-state="entry.state" :data-star="entry.star" :aria-pressed="entry.id === j.tracker"
                   :class="{ auto: j.targetId === entry.id && !j.tracker && !hud.map.trackedId }"
                   :title="(entry.id === j.tracker ? '取消追踪' : '追踪') + entry.label"
                   :disabled="entry.distance == null" @click="point(entry.id)">
@@ -157,4 +159,6 @@ p { margin: .32em 0 0; }
 .recap{font-size:.95em}.itinerary .recap{color:var(--foam)}
 @media(max-width:900px),(max-height:630px){.itinerary:not(.expanded){font-size:11px}.itinerary:not(.expanded) header{padding:2px 0}.dots{gap:1px}}
 @media(max-width:590px),(max-height:470px){.itinerary:not(.expanded) .hint{display:none}.itinerary .goal strong{font-size:1em}}
+.stops button[data-star="unlit"] small { color:var(--foam); font-weight:600; }
+.stops button[data-star="unlit"] b::before { content:"✧ "; color:var(--sun); }
 </style>
