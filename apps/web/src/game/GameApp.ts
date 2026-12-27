@@ -33,7 +33,14 @@ import { creatureKey, noteSightings, type EncounterNotes } from "./encounterNote
 import { biomeEnemyLabels, enemyDrops, keeperForBiome, rosterForBiome, stagesForBiome } from "./biomeContent";
 import { registerSpawnHook, runSpawnHooks } from "./r43Hooks";
 import { bossSpawnHook } from "./boss/index";
-import { beginExpedition, expedition } from "./expedition/progress";
+import { beginExpedition, expedition, recordedVoyage } from "./expedition/progress";
+import { ordinary, type AscentChoice, type VoyageFacts } from "./expedition/ascent";
+import { enduranceDescription } from "./expedition/endurance";
+import { refineDrops } from "./expedition/salvage";
+import { startSigil } from "./expedition/startSigil";
+import { resumeEclipse, eclipseStatus } from "./expedition/eclipse";
+import { EclipseView } from "./expedition/eclipse/view";
+import { AscentMarks } from "./expedition/ascentMarks";
 import { reserveSites } from "./expedition/reservations";
 import { hasOpenChest, nearSite, beforeJourneyStep, recordHunt, useSite, type JourneyPort } from "./expedition/runtime";
 import { readJourney, routePois, sceneFrame } from "./expedition/readout";
@@ -55,7 +62,6 @@ import {
   RUN_SETTINGS,
   SPAWN_CONFIG,
   SPELL_ENGINE_BUILDS,
-  STARTING_SLOTS,
   WAND_PRESETS,
   WAND_VARIANTS,
   WANDS,
@@ -74,8 +80,11 @@ import {
 import { createWandState, diffPreviews, previewWandCycle, type ProjectileDiff, type WandBuild, type WandDefinition, type WandPreview, type WandRuntimeState } from "@spellweft/spell-core";
 import { freezeCharacter, treeForWeaver } from "./characterSnapshot";
 import { upgradeForecast } from "./rewards";
-import { attachAdventure, castAdventureSkill, stepAdventure, traitsFor } from "./draft/adventure";
-import { ADVENTURE_REWARDS, gifts } from "./draft/gifts";
+import { castAdventureSkill, onRewardInterruption, stepAdventure, traitsFor } from "./draft/adventure";
+import { gifts } from "./draft/gifts";
+import { knownSpells, licensedLoot, licensedWand, STARTER_SPELL_IDS } from "./draft/known";
+import { adventureRewards, limitOldRun } from "./draft/library";
+import { battleRecord, COMBO_WINDOW, liveCombo, recordLoot, recordStep, startLedger } from "./records/ledger";
 import { fired } from "./draft/resonance/beat";
 import { currentScore, forecastLinks, latestCue, paintResonance, resonanceView } from "./draft/resonance/score";
 import { PLAY_SPELLS } from "./draft/pacedSpells";
@@ -197,8 +206,7 @@ const STREAM_BUDGET_PER_FRAME = 1;
 const EVICT_RADIUS_CHUNKS = 6;
 /** 常驻区块硬上限：超过它就按最远优先逐出（内存兜底，防止玩家绕圈探索时无上限增长） */
 const MAX_RESIDENT_CHUNKS = 96;
-/** 刷怪环形采样半径：世界是几百单位见方，必须有上界，否则敌人会刷在视野外 */
-const STREAK_SECONDS = 1.25;
+const STREAK_SECONDS = COMBO_WINDOW;
 
 /**
  * 数字键切换的调试构筑。
@@ -261,6 +269,8 @@ export type GameQuality = "low" | "medium" | "high";
 const SPELL_QUALITY = { low: 0.3, medium: 0.65, high: 1 } as const;
 
 export interface GameBootOptions {
+  ascent?: AscentChoice;
+  acceptAscent?: (value: AscentChoice) => boolean;
   /** 会话结算 id 不等于由地图种子派生的存档槽 id。 */
   adventureRunId?: string;
   profileKey?: string;
@@ -272,6 +282,7 @@ export interface GameBootOptions {
   characterId?: string;
   startingWandId?: string;
   startingSlots?: readonly (string | null)[];
+  availableSpells?: readonly string[];
   /** 全局天赋等永久成长带来的生命上限加成 */
   maxHealthBonus?: number;
   /** 永久成长带来的法杖法力上限加成 */
@@ -310,6 +321,8 @@ export interface GameBootOptions {
 
 /** 一局结束/返回大厅时交给大厅的真实结算数据（只读汇总，不参与规则） */
 export interface RunSummary {
+  battle?: import("../hub/records").BattleRecord;
+  voyage?: VoyageFacts;
   sightings?: EncounterNotes;
   adventureRunId?: string;
   startingWand?: WandBootSnapshot;
@@ -429,6 +442,8 @@ export class GameApp {
   private readonly expeditionScenery: ExpeditionScenery;
   private readonly trailFeedback: TrailFeedback;
   private readonly wards: WardView;
+  private readonly eclipse: EclipseView;
+  private readonly ascentMarks: AscentMarks;
   private readonly response=new BattleResponse();
   /** Boss 专属形象：不依赖美术资源，素材缺失时也有清晰轮廓 */
   private readonly bossView: BossView;
@@ -631,6 +646,7 @@ export class GameApp {
     this.wandRun = {
       runId: boot.adventureRunId ?? "run." + crypto.randomUUID(),
       start: boot.startingWand,
+      library: knownSpells(boot.availableSpells),
       pickups: [],
     };
     // 第 43 轮：Boss 阶段战斗钩子。只注册一次（registerSpawnHook 按 id 去重），
@@ -677,6 +693,8 @@ export class GameApp {
     this.expeditionScenery=new ExpeditionScenery(this.scene);
     this.trailFeedback=new TrailFeedback(this.scene);
     this.wards=new WardView(this.scene);
+    this.eclipse=new EclipseView(this.scene);
+    this.ascentMarks=new AscentMarks(this.scene);
     this.bossView = new BossView(this.scene);
     if (!import.meta.env.DEV || new URLSearchParams(window.location.search).get("actors") !== "sprites") {
       try {
@@ -1018,10 +1036,12 @@ export class GameApp {
     catalog: WeaponContext["catalog"] = PLAY_SPELLS,
   ): WeaponContext {
     // 局内编辑与升级只能修改自己的工作副本，禁止回写永久模板或出发快照。
-    const definition = snapshot?.definition ?? WANDS[wandId] ?? APPRENTICE_WAND;
+    const library = this.wandRun.library ?? knownSpells(this.boot.availableSpells);
+    const definition = licensedWand(snapshot?.definition ?? WANDS[wandId] ?? APPRENTICE_WAND, library);
     const wand = { ...definition, alwaysCast: definition.alwaysCast ? [...definition.alwaysCast] : undefined };
     // 槽位数组长度必须等于容量：否则「扩容」得到的槽位既看不见也点不到
-    const padded: (string | null)[] = [...slots.slice(0, wand.capacity)];
+    const padded = slots.slice(0, wand.capacity).map(id => id && library.includes(id) ? id : null);
+    if (!padded.some(Boolean)) padded.splice(0, wand.capacity, ...STARTER_SPELL_IDS.slice(0, wand.capacity));
     while (padded.length < wand.capacity) padded.push(null);
     const build = { wandId: wand.id, slots: padded };
     return { catalog, wand, build, state: createWandState(wand) };
@@ -1216,7 +1236,7 @@ export class GameApp {
     const spawn = this.world.findSpawnPoint();
     const state = createCombatState({
       weapon: this.createWeapon(
-        this.wandRun.start?.slots ?? this.boot.startingSlots ?? STARTING_SLOTS,
+        this.wandRun.start?.slots ?? this.boot.startingSlots ?? STARTER_SPELL_IDS,
         this.boot.startingWandId ?? APPRENTICE_WAND.id,
         this.wandRun.start,
       ),
@@ -1231,7 +1251,7 @@ export class GameApp {
       // 刷怪必须围着玩家：世界有几百单位见方，沿用「全场均匀采样」会刷到视野外
       // 显式开发样本独立验证守卫；正式新局由下方远征开启终战。
       spawn: bossDevApplySpawn(adventureSpawn()),
-      upgradePool: ADVENTURE_REWARDS,
+      upgradePool: adventureRewards(this.wandRun.library ?? knownSpells(this.boot.availableSpells)),
       critical: true,
       terrain: this.world.terrain,
     });
@@ -1240,8 +1260,10 @@ export class GameApp {
     this.crowdBand = -1;
     this.streak = 0; this.lastClear = -Infinity; this.traitFrame = -1;
     hud.pauseTarget = undefined;
-    attachAdventure(state, [], this.skillTree.characterId);
-    if (!bossDevEnabled()) reserveSites(this.world,beginExpedition(state,this.world).camp);
+    const choice = bossDevEnabled() ? ordinary() : this.boot.ascent ?? ordinary();
+    if (this.boot.acceptAscent && !this.boot.acceptAscent(choice)) throw Error("当前档案尚未取得所选星印或阶位");
+    startSigil(state, this.skillTree.characterId, choice);
+    if (!bossDevEnabled()) reserveSites(this.world,beginExpedition(state,this.world,choice).camp);
     const hpBonus = Math.max(0, Math.floor(this.boot.maxHealthBonus ?? 0));
     if (hpBonus > 0) {
       state.player.maxHp += hpBonus;
@@ -1264,6 +1286,7 @@ export class GameApp {
     }
     const regenBonus = Math.max(0, this.boot.manaRegenBonus ?? 0);
     if (regenBonus > 0) state.weapon.wand.manaRegen += regenBonus;
+    if (!bossDevEnabled()) startLedger(state, this.wandRun);
     return state;
   }
 
@@ -1657,6 +1680,10 @@ export class GameApp {
    * 再换运行时，最后整体重置表现层与 HUD 缓存。
    */
   private adoptRestored(restored: RestoredRuntime): void {
+    const choice = expedition(restored.combat)?.ascent;
+    if (choice && this.boot.acceptAscent && !this.boot.acceptAscent(choice)) {
+      throw Error("这份存档的星蚀进度与当前档案不匹配");
+    }
     // 与 restart 同理：进行中的加载不需要作废，applyArt 会挂到当前世界
     this.terrainView.dispose();
     this.world = restored.world;
@@ -1696,6 +1723,7 @@ export class GameApp {
     this.refreshObjectives();
     this.explore.restore(restored.exploration ?? null, restored.combat.enemies);
     this.combat = restored.combat;
+    resumeEclipse(expedition(this.combat)?.eclipse);
     this.expeditionScenery?.reset();
     hud.pauseTarget = undefined;
     this.spawnBiomeId = null;
@@ -1717,6 +1745,9 @@ export class GameApp {
     this.wandOffer = null;
     this.wandMeta.clear();
     this.wandRun = restored.wandRun ?? this.restoreLegacyWandRun();
+    this.wandRun.library ??= knownSpells(this.boot.availableSpells);
+    limitOldRun(this.combat, this.wandRun.library);
+    startLedger(this.combat, this.wandRun);
     this.controlMode = restored.controlMode;
     this.wandVariantIndex = restored.wandVariantIndex;
     this.presetIndex = restored.presetIndex;
@@ -1892,7 +1923,8 @@ export class GameApp {
     this.expeditionScenery?.reset();
     this.wandOffer = null;
     this.wandMeta.clear();
-    this.wandRun = { runId: "run." + crypto.randomUUID(), start: this.wandRun.start, pickups: [] };
+    this.wandRun = { runId: "run." + crypto.randomUUID(), start: this.wandRun.start, pickups: [],
+      library: knownSpells(this.boot.availableSpells) };
     // 先清掉上一局可能在响的冲刺/爆炸余音与节流记录，再重开模拟
     this.audio.restartRun();
     this.audioBinding.reset();
@@ -2200,12 +2232,13 @@ export class GameApp {
     if (key) this.sightings[key] = (this.sightings[key] ?? 0) + 1;
     const explore = this.explore;
     if (!explore) return;
-    const grants = enemyDrops(
+    const rolled = enemyDrops(
       definitionId,
       explore.region?.biomeId ?? null,
       this.combat.run.seed,
       enemyId,
     );
+    const grants = refineDrops(expedition(this.combat)?.salvage, definitionId, rolled);
     if (grants.length === 0) return;
     explore.grantHarvestDirect(grants);
     // 只有稀有材料才弹提示：普通掉落每只都弹会把屏幕刷满
@@ -2319,6 +2352,16 @@ export class GameApp {
     hud.biomeLabel = region?.biomeId ?? (fringe ? "frontier" : "-");
     // 本轮先发布地图，地点编号和发现数与新目标在同一帧生效。
     hud.journey=readJourney(this.combat,this.world);
+    const active = expedition(this.combat);
+    const prior = hud.voyage;
+    if (!active) hud.voyage = undefined;
+    else if (!prior || prior.tier !== (active.ascent?.tier ?? 0) || prior.oath !== (active.ascent?.oath ?? null) ||
+        prior.sigil !== (active.ascent?.sigil ?? null) || prior.seals !== hud.journey?.seals ||
+        prior.trials !== active.trials || prior.opened !== active.opened || prior.risks !== active.risks ||
+        prior.route.length !== active.route.length || prior.route.at(-1) !== active.camp.biome) {
+      hud.voyage = recordedVoyage(this.combat);
+    }
+    hud.eclipse = active?.eclipse ? eclipseStatus(active.eclipse) : undefined;
     this.syncRegionMap(region?.regionId ?? null);
     hud.nearbyTerrain = readNearbyTerrain(this.world,
       { ...player, yaw: this.combat.player.yaw }, hud.nearbyTerrain);
@@ -2644,6 +2687,7 @@ export class GameApp {
     if(this.routePort?.world===this.world && this.routePort)return this.routePort;
     return this.routePort={
       world:this.world,
+      interacting: () => !!(this.pendingAltar || this.wandOffer || hud.entering),
       loot:g=>this.explore?.grantHarvestDirect(g),
       message:note=>this.notify(note),
       effect:(kind,at)=>{
@@ -2680,16 +2724,21 @@ export class GameApp {
 
   private journeyStep(input:Parameters<typeof stepAdventure>[1]):void {
     const s=this.combat;
-    if(!expedition(s)){stepAdventure(s,input,FIXED_DT);return}
+    if(!expedition(s)){stepAdventure(s,input,FIXED_DT);recordStep(s);return}
     const before=s.events.length;
     beforeJourneyStep(s,FIXED_DT,this.journeyPort());
     // 机关可以在本步结束本局或触发升级。进入选择界面后不得继续推进。
-    if(s.run.phase!=="playing")return;
-    stepAdventure(s,input,FIXED_DT);
+    if (s.run.phase !== "playing") {
+      onRewardInterruption(s, before);
+      recordStep(s);
+      return;
+    }
+    stepAdventure(s,input,FIXED_DT,undefined,before);
     for(let i=before;i<s.events.length;i++){
       const event=s.events[i];
       if(event.type==="enemy-died")recordHunt(s,event,this.journeyPort());
     }
+    recordStep(s);
   }
 
   private routeInput(action:"use"|"risk"|"safe"){
@@ -2706,7 +2755,7 @@ export class GameApp {
       return true;
     }
     const taken=useSite(this.combat,action,this.journeyPort());
-    if(taken)this.syncExplorationHud();
+    if(taken){recordStep(this.combat);this.syncExplorationHud();}
     return taken;
   }
 
@@ -2975,8 +3024,10 @@ export class GameApp {
           break;
         }
         case "enemy-died": {
-          this.streak = this.combat.time - this.lastClear < STREAK_SECONDS ? this.streak+1 : 1;
-          this.lastClear = this.combat.time;
+          if (!liveCombo(this.combat)) {
+            this.streak = this.combat.time - this.lastClear < STREAK_SECONDS ? this.streak+1 : 1;
+            this.lastClear = this.combat.time;
+          }
           if (!this.vfx) this.effects.spawnBurst({ x: event.position.x, y: 0.8, z: event.position.z }, "#f97316", 2.6, 0.36);
           this.grantEnemyDrops(event.enemyId, event.definitionId);
           // 背包外主动技能也可能在两次固定步间直接击杀猎物。已领取会在此处早退。
@@ -3001,7 +3052,8 @@ export class GameApp {
           break;
         }
         case "boss-phase": {
-          this.notify("遗迹守卫进入第 " + String(event.phase) + " 阶段：出手间隔缩短");
+          this.notify(event.phase === 3 ? "长夜星冠 · 冲锋后穿过扇形弹隙" :
+            "遗迹守卫进入第 " + String(event.phase) + " 阶段：出手间隔缩短");
           this.effects.spawnBurst({ x: event.position.x, y: 1.6, z: event.position.z }, "#f43f5e", 5.6, 0.45);
           this.effects.spawnShockwave({ x: event.position.x, y: 0, z: event.position.z }, 6, "#f43f5e", 0.4);
           break;
@@ -3149,12 +3201,19 @@ export class GameApp {
         : this.lastIntent.aimSource === "auto"
           ? "自动目标"
           : "鼠标";
+    // 暂停面板只在打开或改变装配时读取快照，不把高频计数器放进 Vue 的依赖图。
+    if (run.phase !== "paused") hud.battle = undefined;
+    else if (!hud.battle || hud.battle.tick !== state.tick) {
+      const record = battleRecord(state);
+      if (record) hud.battle = { tick: state.tick, record };
+    }
     hud.wandName = state.weapon.wand.name;
     Object.assign(hud,equipmentDisplay(state));
     hud.wandStash = this.describeWandStash();
     hud.wandOffer = this.describeWandOffer();
-    const span = Math.max(0, 1 - (state.time - this.lastClear) / STREAK_SECONDS);
-    hud.streak = span > 0 ? this.streak : 0;
+    const chain = liveCombo(state);
+    const span = Math.max(0, 1 - (state.time - (chain?.lastKill ?? this.lastClear)) / STREAK_SECONDS);
+    hud.streak = span > 0 ? (chain?.streak ?? this.streak) : 0;
     hud.streakLife = span;
     const traitFrame = Math.floor(state.time * 4);
     const cue=latestCue(state);
@@ -3170,7 +3229,8 @@ export class GameApp {
     hud.offer = (run.offer ?? []).map((upgrade) => {
       const gift = gifts.get(upgrade.id);
       return {
-        id: upgrade.id, name: upgrade.name, description: upgrade.description,
+        id: upgrade.id, name: upgrade.name,
+        description: enduranceDescription(expedition(state)?.ascent?.tier ?? 0, upgrade.id, upgrade.description),
         forecast: gift?.forecast ?? upgradeForecast(state.weapon, upgrade),
         ...forecastLinks(state,upgrade),
         ...(gift && { trait: gift.face }),
@@ -3270,6 +3330,10 @@ export class GameApp {
     this.response?.reset();
     this.trailFeedback?.reset();
     this.wards?.reset();
+    this.eclipse?.reset();
+    this.ascentMarks?.reset();
+    hud.eclipse = undefined;
+    hud.voyage = undefined;
     hud.enemyGuard=undefined;
     this.cameraRig?.resetFraming();
     if (this.delayedInputs) this.delayedInputs.length = 0;
@@ -3421,7 +3485,7 @@ export class GameApp {
       this.familiarView?.update(playerPosition, effectDt);
       // 手动单步和载入时允许位置同步，静止菜单保留动作与预警。
       this.characters?.update(this.combat, hold || this.saveGate.capturesState ? 0 : delta);
-      this.views.update(this.combat, hold ? 0 : delta, this.vfx !== null, this.characters);
+      this.views.update(this.combat, hold ? 0 : delta, this.vfx !== null, this.characters, this.surfaceQuality);
       this.contactShadows.update(this.shadowTargets());
       const boss = this.combat.enemies.find(enemy => enemy.isBoss && enemy.alive);
       this.cameraRig.update(this.characters?.isPlayerReady() ? this.characters.getPlayerPosition() : this.views.getPlayerPosition(),
@@ -3429,6 +3493,8 @@ export class GameApp {
       this.characters?.alignPlayerToCamera();
       const guards = wardFrame(this.combat);
       this.wards?.update(guards, effectDt, this.surfaceQuality);
+      this.ascentMarks?.update(this.combat, effectDt);
+      this.eclipse?.update(expedition(this.combat)?.eclipse, this.combat, effectDt, this.surfaceQuality);
       this.audioBinding?.wards?.(guards, effectDt > 0 && !hold && !this.saveGate.capturesState);
       this.air.update(playerPosition, this.explore?.region?.biomeId ?? hud.biomeLabel, this.combat.time, this.surfaceQuality);
     }
@@ -3538,6 +3604,8 @@ export class GameApp {
     const run = this.combat.run;
     return {
       adventureRunId: this.wandRun.runId,
+      battle: battleRecord(this.combat),
+      voyage: recordedVoyage(this.combat),
       sightings: { ...this.sightings },
       startingWand: this.wandRun.start,
       wandRewards: runWandRewards(this.wandRun, [this.combat.weapon, ...(this.combat.wandStash ?? [])]),
@@ -3736,7 +3804,7 @@ export class GameApp {
       biome: location.biomeId,
       danger: location.dangerLevel,
     };
-    const loot = generateWandLoot(recipe);
+    const loot = licensedLoot(generateWandLoot(recipe), this.wandRun.library ?? knownSpells(this.boot.availableSpells));
     this.wandOffer = { loot, instance: this.makeWandInstance(loot), locationId, recipe };
     this.notify(
       "发现法杖：" + loot.name + "（" + rarityLabel(loot.rarity) + " · " + archetypeLabel(loot.archetype) + "）按 G 拾取",
@@ -3767,6 +3835,7 @@ export class GameApp {
       templateId: offer.loot.id, runWandId: offer.instance.id, recipe: offer.recipe,
     });
     this.wandOffer = null;
+    recordLoot(this.combat, offer.instance);
     this.notify("拾取 " + offer.loot.name + "，暂停（Esc）后可在法杖列表切换");
     this.syncHud(0);
   }
@@ -3891,6 +3960,10 @@ export class GameApp {
     this.expeditionScenery?.dispose();
     this.trailFeedback?.dispose();
     this.wards?.dispose();
+    this.eclipse?.dispose();
+    this.ascentMarks?.dispose();
+    hud.eclipse = undefined;
+    hud.voyage = undefined;
     hud.enemyGuard=undefined;
     hud.journey=undefined;
     this.crossing=undefined;hud.transfer=undefined;

@@ -6,7 +6,7 @@ const direct={
 const sections={
   workshop:["research","spells","storage","facilities"],
   grimoire:["spells","modifiers","triggers","wands"],
-  journal:["quests","achievements","history","exploration","bestiary"],
+  journal:["daily","records","quests","achievements","history","exploration","bestiary"],
 } as const;
 export type ScreenKey = typeof direct[keyof typeof direct] | keyof typeof sections | "skills";
 export interface HubRoute {

@@ -100,7 +100,12 @@ export function createSpellWandProvider(target: SaveTarget): SnapshotProvider<Sp
     restore(snapshot: ComponentSnapshot<SpellWandSnapshot>, context: RestoreContext): void {
       const data = snapshot.data;
       if (data.wandRun) {
-        const { runId, pickups, start } = data.wandRun;
+        const { runId, pickups, start, library } = data.wandRun;
+        if (library !== undefined && (!Array.isArray(library) ||
+            new Set(library).size !== library.length ||
+            library.some(id => typeof id !== "string" || !Object.hasOwn(SPELLS, id)))) {
+          throw new Error("本局法术准入记录无效");
+        }
         if (typeof runId !== "string" || !/^run\.[\w.-]+$/.test(runId) || !Array.isArray(pickups) ||
             pickups.some((pickup) => !pickup || typeof pickup.templateId !== "string" ||
               pickup.runWandId !== runId + ":" + pickup.templateId) ||

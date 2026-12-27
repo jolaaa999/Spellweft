@@ -17,6 +17,7 @@ import {
 } from "@spellweft/save-core";
 import { SAVE_VERSIONS } from "../../game/save/version";
 import type { HubProfile } from "../data/content";
+import { ProfileStorage } from "./profileStorage";
 import { ProfileAccessError } from "./profileAccess";
 
 export const HUB_COMPONENT_ID = "hub.profile";
@@ -124,8 +125,9 @@ export async function createSaveAdapter(
   };
 
   const storage = new IndexedDbSaveAdapter();
+  const guarded = new ProfileStorage(storage);
   const manager = new SaveManager({
-    storage,
+    storage: guarded,
     versions: VERSIONS,
     gate: {
       // 大厅不是模拟世界：Tick 恒为 0，采集期间不会推进
@@ -149,7 +151,10 @@ export async function createSaveAdapter(
           const outcome = await manager.load(runId, { requireComplete: true });
           if (!outcome.ok) {
             const code = outcome.report.code;
-            if (code === "not-found") return null;
+            if (code === "not-found") {
+              guarded.acceptLoad();
+              return null;
+            }
             if (code === "incompatible" || code === "migration-failed") throw new ProfileAccessError("version");
             throw new ProfileAccessError("invalid");
           }
@@ -163,6 +168,7 @@ export async function createSaveAdapter(
               throw new ProfileAccessError("version");
             }
           }
+          guarded.acceptLoad();
           return restored;
         } catch (error) {
           if (error instanceof ProfileAccessError) throw error;

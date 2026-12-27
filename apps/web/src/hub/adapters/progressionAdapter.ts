@@ -1,4 +1,10 @@
 import { addEncounterNotes, type EncounterNotes } from "../../game/encounterNotes";
+import type { VoyageFacts } from "../../game/expedition/ascent";
+import { scoreVoyage } from "../growth/campaign";
+import { unlockStudy } from "../growth/grants";
+import { addRecord, totalsOf, type BattleRecord } from "../records";
+import { advanceDailies } from "../daily/book";
+import { dayKey } from "../daily/tasks";
 /**
  * 成长适配层：把 progression-core 的纯函数接到遗迹大厅的状态上。
  *
@@ -32,7 +38,6 @@ import {
   removeItem,
   settleRun,
   unlockSkillNode,
-  unlockSpell,
   type ResourceWallet,
   type SettlementReceipt,
 } from "@spellweft/progression-core";
@@ -182,7 +187,8 @@ function canAfford(profile: HubProfile, project: ResearchProject): { ok: boolean
 }
 
 export function researchCheck(profile: HubProfile, project: ResearchProject): ResearchCheck {
-  const completed = profile.research.completed.includes(project.id);
+  const completed = profile.research.completed.includes(project.id) ||
+    profile.meta.library.unlocked.includes(project.spellId);
   const missingPrereqs = project.requires.filter((id) => !profile.research.completed.includes(id));
   const afford = canAfford(profile, project);
   return {
@@ -208,13 +214,11 @@ function spend(profile: HubProfile, project: ResearchProject): HubProfile {
     ...profile.meta.library,
     researchPoints: Math.max(0, profile.meta.library.researchPoints - project.cost.researchPoints),
   };
-  const unlocked = unlockSpell(charged, project.spellId, 0);
   return {
     ...profile,
     meta: {
       ...profile.meta,
-      // 已解锁时 unlockSpell 返回 ok:false 且不改状态，这里保留扣费后的库
-      library: unlocked.ok ? unlocked.library : charged,
+      library: charged,
       resources: { ...profile.meta.resources, wallet },
     },
   };
@@ -227,14 +231,9 @@ export function completeResearch(profile: HubProfile, projectId: string): Mutati
   if (check.completed) return { ok: false, message: "该项目已经完成" };
   if (!check.prereqMet) return { ok: false, message: "前置研究尚未完成" };
   if (!check.affordable) return { ok: false, message: "材料或研究点不足" };
-  const next = spend(profile, project);
-  return {
-    ok: true,
-    profile: {
-      ...next,
-      research: { completed: [...next.research.completed, project.id] },
-    },
-  };
+  const unlocked = unlockStudy(profile, project.id);
+  if (unlocked === profile) return { ok: false, message: "未能将法术写入永久库" };
+  return { ok: true, profile: spend(unlocked, project) };
 }
 
 // ---------------------------------------------------------------------------
@@ -273,6 +272,8 @@ export function expandStash(profile: HubProfile): MutationResult {
 // ---------------------------------------------------------------------------
 
 export interface AdventureResultInput {
+  battle?: BattleRecord;
+  voyage?: VoyageFacts;
   sightings?: EncounterNotes;
   runId: string;
   outcome: "victory" | "gameover" | "abandoned";
@@ -302,16 +303,15 @@ export interface AdventureSettlement {
 
 /**
  * 本层奖励换算（progression-core 未定义「击杀 → 战利品」的映射）：
- * - 优先使用采集账；仅无采集记录时每 2 次击杀折算 1 矿石；
+ * - 新远征只使用采集账，老对局无采集记录时按原规则换算矿石；
  * - 局内等级每级折算 1 魔晶；
  * - 胜利额外 1 特殊结晶；
- * - 研究点 = 1 + 击杀/8，胜利再 +2。
- * 这些数字**只影响结算产出**，不改变任何战斗数值；最终报告列为待上游确认的规则。
+ * - 研究点来自战斗里程碑、猎印、探索、守卫和进阶。材料保留率仍由核心决定。
  */
 function haulFor(input: AdventureResultInput): { itemId: string; count: number }[] {
   const haul: { itemId: string; count: number }[] = [];
   // 掉落、矿脉和事件已经在同一份采集账中，即使只采到魔晶也不能补发矿石。
-  const ore = input.harvested?.length ? 0 : Math.floor(input.kills / 2);
+  const ore = input.voyage || input.harvested?.length ? 0 : Math.floor(input.kills / 2);
   if (ore > 0) haul.push({ itemId: "item.ore", count: ore });
   const crystals = Math.max(0, input.level - 1);
   if (crystals > 0) haul.push({ itemId: "item.mana-crystal", count: crystals });
@@ -322,11 +322,6 @@ function haulFor(input: AdventureResultInput): { itemId: string; count: number }
   }
   if (input.outcome === "victory") haul.push({ itemId: "item.special-crystal", count: 1 });
   return haul;
-}
-
-function researchPointsFor(input: AdventureResultInput): number {
-  if (input.outcome === "abandoned") return 0;
-  return 1 + Math.floor(input.kills / 8) + (input.outcome === "victory" ? 2 : 0);
 }
 
 function achievementsAfter(profile: HubProfile, now: number): Record<string, number> {
@@ -361,6 +356,7 @@ export function settleAdventure(profile: HubProfile, input: AdventureResultInput
     };
   }
 
+  const score = scoreVoyage(profile, input);
   let next = normalizeCharacterFields(profile);
   let receipt: SettlementReceipt | null = null;
 
@@ -379,7 +375,7 @@ export function settleAdventure(profile: HubProfile, input: AdventureResultInput
     next = { ...next, meta: { ...next.meta, resources: claim.state } };
   }
 
-  const gainedResearch = researchPointsFor(input);
+  const gainedResearch = score.researchPoints;
   if (gainedResearch > 0) {
     next = {
       ...next,
@@ -423,9 +419,20 @@ export function settleAdventure(profile: HubProfile, input: AdventureResultInput
   }
 
   const record = buildRecord(profile, input, receipt ?? { granted: emptyWalletValue(), lost: emptyWalletValue() }, gainedResearch, now);
+  if (score.voyage) record.voyage = score.voyage;
+  if (input.battle) {
+    record.battle = totalsOf(input.battle);
+    if (input.outcome !== "abandoned") {
+      for (const day of Object.keys(input.battle.days).sort()) {
+        next = advanceDailies(next, day, input.battle.days[day], dayKey(now));
+      }
+    }
+  }
 
   next = {
     ...next,
+    ...(input.outcome === "victory" && { campaign: score.campaign }),
+    records: addRecord(profile, input, input.battle),
     history: [record, ...next.history].slice(0, 50),
     ...(input.sightings && { bestiary: addEncounterNotes(next.bestiary, input.sightings, input.kills) }),
     stats: {
@@ -475,7 +482,7 @@ function buildRecord(
         ? "击败遗迹守护者，完整带回本局材料。"
         : input.outcome === "gameover"
           ? "在遗迹中倒下，半数材料遗失。"
-          : "主动放弃冒险，未进行结算。",
+          : "主动放弃，只记录实战数据。",
   };
 }
 

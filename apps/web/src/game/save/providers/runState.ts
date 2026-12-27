@@ -1,3 +1,4 @@
+import { captureLedger, startLedger, type LedgerSnapshot } from "../../records/ledger";
 import { savedRests, type WandRest } from "../../draft/resonance/beat";
 import { captureExpedition, restoreExpedition, type Expedition } from "../../expedition/progress";
 import { captureGifts, restoreAdventure, type ClockEntry } from "../../draft/adventure";
@@ -17,6 +18,7 @@ import { COMPONENT, type AdventureKit, type SaveTarget } from "../types.ts";
  * 分开之后任何一边的结构调整都不会牵动另一边的版本号。
  */
 export interface RunStateSnapshot {
+  ledger?: LedgerSnapshot;
   kit?: AdventureKit;
   runId: string;
   phase: RunPhase;
@@ -66,6 +68,7 @@ export function createRunStateProvider(target: SaveTarget): SnapshotProvider<Run
     requires: [COMPONENT.combat],
     capture(context: SnapshotContext): RunStateSnapshot {
       const run = target.combat.run;
+      const ledger = captureLedger(target.combat);
       const journey = captureExpedition(target.combat);
       const gifts = captureGifts(target.combat);
       const wandRests=savedRests(target.combat);
@@ -88,6 +91,7 @@ export function createRunStateProvider(target: SaveTarget): SnapshotProvider<Run
         inventory: [...run.inventory],
         takenUpgrades: [...run.takenUpgrades],
         ...(journey && { expedition:journey }),
+        ...(ledger && { ledger }),
         ...(gifts && { gifts }),
         ...(wandRests && { wandRests }),
         stats: run.stats ? { ...run.stats, finalWand: [...run.stats.finalWand] } : null,
@@ -129,6 +133,10 @@ export function createRunStateProvider(target: SaveTarget): SnapshotProvider<Run
       run.takenUpgrades = [...data.takenUpgrades];
       restoreAdventure(combat, data.gifts, data.kit?.character?.characterId, data.wandRests);
       restoreExpedition(combat,data.expedition,target.scratch.world,data.kit?.sightings);
+      if (data.ledger !== undefined) {
+        if (!target.scratch.wandRun || !combat.run.progressionEnabled) throw Error("本局战绩缺少冒险来源");
+        startLedger(combat, target.scratch.wandRun, data.ledger);
+      }
       run.stats = data.stats ? { ...data.stats, finalWand: [...data.stats.finalWand] } : null;
       target.controlMode = data.controlMode;
       target.wandVariantIndex = data.wandVariantIndex;

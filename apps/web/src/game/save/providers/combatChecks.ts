@@ -6,6 +6,7 @@ import {
   DEFAULT_CAST_BUDGET, SPELL_MEDIA, type PlannedProjectile, type PlannedTriggerPayload, type ProjectileWeave,
 } from "@spellweft/spell-core";
 import type { CombatSnapshot } from "./combatEntities";
+import { LAST_LIGHT } from "../../expedition/wards/crown";
 import { assertActorsAndQueues, assertEnemy, isFiniteVec } from "./combatActors";
 
 const motions = new Set(["wave", "helix", "return", "orbit", "accelerate", "mine", "beam"]);
@@ -99,16 +100,23 @@ export function readBoss(data: CombatSnapshot): BossRuntime {
   const boss = data.boss === undefined ? {
     spawned: !!guardian, defeated: false, enemyId: guardian?.id ?? null, phase: guardian?.ai.phase ?? 1,
   } : data.boss;
+  const final = data.wards?.ascent?.tier === 6 && data.wards.route?.length === 3;
+  const phaseOk = (phase: number) => phase === 1 || phase === 2 || (final && phase === 3);
   if (!boss || typeof boss.spawned !== "boolean" || typeof boss.defeated !== "boolean" ||
-      (boss.phase !== 1 && boss.phase !== 2) ||
+      !phaseOk(boss.phase) ||
       (boss.spawned && (!positiveId(boss.enemyId!) || boss.enemyId! >= data.nextEnemyId)) ||
       (!boss.spawned && (boss.defeated || boss.enemyId !== null)) ||
       (boss.spawned && !boss.defeated ? boss.enemyId !== guardian?.id : !!guardian)) {
     throw Error("守卫状态与存活实体不符");
   }
   const snap = data.encounter;
+  if (boss.phase === 3 || snap?.phase === 3 || guardian?.ai.phase === 3) {
+    if (!final || !boss.spawned || boss.phase !== 3 || snap?.phase !== 3 || !snap.injected ||
+        (guardian && (guardian.ai.phase !== 3 || guardian.params.enrageAt !== 1 ||
+          guardian.hp > guardian.maxHp * LAST_LIGHT + 1e-5))) throw Error("星冠阶段与终战记录不符");
+  }
   if (snap !== undefined) {
-    if (!snap || !boss.spawned || (snap.phase !== 1 && snap.phase !== 2) ||
+    if (!snap || !boss.spawned || !phaseOk(snap.phase) ||
         typeof snap.injected !== "boolean" || !count(snap.carves) || !count(snap.cellsRemoved) ||
         !Number.isFinite(snap.lastElapsed) || snap.lastElapsed < 0 || snap.lastElapsed > data.time + 1e-6) {
       throw Error("守卫阶段快照非法");

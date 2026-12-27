@@ -14,6 +14,7 @@ import {
 } from "@spellweft/combat-core";
 import { SPELLS } from "@spellweft/game-data";
 import { REWARD_BY_ID } from "../../draft/gifts";
+import { savedRewards } from "../../draft/library";
 import type { ComponentSnapshot, RestoreContext, SnapshotContext, SnapshotProvider } from "@spellweft/save-core";
 import { COMPONENT, type SaveTarget } from "../types.ts";
 import { adoptRestoredWands } from "../wandStashAdopt";
@@ -124,7 +125,7 @@ export function createCombatProvider(target: SaveTarget): SnapshotProvider<Comba
         maxExplosionsPerStep: state.maxExplosionsPerStep,
         arenaHalfSize: state.arenaHalfSize,
         spawn: state.spawn ? (structuredClone(state.spawn) as SpawnConfig) : null,
-        upgradePool: state.upgradePool.map((upgrade) => upgrade.id),
+        upgradePool: savedRewards(state),
         wandId: state.weapon.wand.id,
       };
     },

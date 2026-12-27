@@ -126,6 +126,7 @@ function assertEvent(event: CombatEvent) {
       if (event.type === "weave-beam" && !isFiniteVec(event.from)) break;
       if (event.type === "element-reaction" && !Array.isArray(event.enemyIds)) break;
       if (event.type === "cast" && !count(event.projectileCount)) break;
+      if (event.type === "xp-picked" && (!finite(event.amount) || event.amount < 0)) break;
       if ("radius" in event && !finite(event.radius)) break;
       return;
   }
@@ -149,7 +150,10 @@ export function assertActorsAndQueues(data: CombatSnapshot) {
   const used = new Set<number>();
   for (const orb of data.pickups) {
     if (!orb || !count(orb.id) || !orb.id || orb.id >= data.nextOrbId || used.has(orb.id) || !isFiniteVec(orb.position) ||
-        typeof orb.alive !== "boolean" || !finite(orb.value) || !finite(orb.age) || orb.age < 0) throw Error("经验球快照非法");
+        (orb.vx !== undefined && (!finite(orb.vx) || Math.abs(orb.vx) > 81)) ||
+        (orb.vz !== undefined && (!finite(orb.vz) || Math.abs(orb.vz) > 81)) ||
+        (orb.magnet !== undefined && typeof orb.magnet !== "boolean") ||
+        typeof orb.alive !== "boolean" || !finite(orb.value) || orb.value < 0 || !finite(orb.age) || orb.age < 0) throw Error("经验球快照非法");
     used.add(orb.id);
   }
 }

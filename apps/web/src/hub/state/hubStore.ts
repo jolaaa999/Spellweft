@@ -1,5 +1,8 @@
 import { activeFamiliar, isFamiliarUnlocked, type FamiliarId } from "../data/familiars";
 import { RUN_SETTINGS } from "@spellweft/game-data";
+import { normalizeDailyBook } from "../daily/book";
+import { claimDailyReward, dailyBoard } from "../daily";
+import { recordsOf } from "../records";
 import { isLegacyAdventureSlot, runIdFor } from "../../game/save/types";
 /**
  * 遗迹大厅的状态中枢。
@@ -9,7 +12,6 @@ import { isLegacyAdventureSlot, runIdFor } from "../../game/save/types";
  * 不在组件里各自维护一套状态。
  */
 import { nextTick, reactive, watch } from "vue";
-import { STARTING_SLOTS } from "@spellweft/game-data";
 import {
   countItem,
   createCharacterProgress,
@@ -18,6 +20,8 @@ import {
 import type { GameApp, GameBootOptions, RunSummary } from "../../game/GameApp";
 import { bridge } from "../../game/bridge";
 import { hud } from "../../ui/hud";
+import { copyChoice, ordinary, type AscentChoice, type VoyageResult } from "../../game/expedition/ascent";
+import { choiceAllowed } from "../growth/campaign";
 import { playHubSound, setHubVolume } from "./hubAudio";
 import { confirmAction, navigateTo, openModal } from "./navigation";
 import { isRunSettled, markRunSettled, probeAdventureSave, resolveSettledRunId } from "../adapters/adventureProbe";
@@ -116,6 +120,9 @@ export interface SessionView {
 }
 
 export interface SettlementView {
+  battle?: import("../records").BattleTotals;
+  readyDailies?: number;
+  voyage?: VoyageResult;
   /** 本次结算实际新增的收藏实例，包含战绩解锁和胜利带出的掉落。 */
   newWandNames?: string[];
   outcome: "victory" | "gameover" | "abandoned";
@@ -129,6 +136,7 @@ export interface SettlementView {
 }
 
 export interface AdventureLoadout {
+  ascent?: AscentChoice;
   wandInstanceId?: string;
   characterId: string;
   wandId: string;
@@ -137,6 +145,7 @@ export interface AdventureLoadout {
 }
 
 export interface SaveStatus {
+  conflict?: boolean;
   state: "idle" | "saving" | "saved" | "error";
   message: string;
   at: number;
@@ -314,6 +323,7 @@ export const hub = reactive({
     error: null,
   } as AccountView,
   profile: null as HubProfile | null,
+  recordingReward: false,
   loginBusy: false,
   loginError: "",
   profileFault: null as ReturnType<typeof describeProfileAccess> | null,
@@ -411,19 +421,24 @@ async function persistNow(profile: HubProfile | null = hub.profile): Promise<boo
   const destination = adapter;
   if (!destination || !profile) return false;
   const seq = ++saveSequence;
+  let conflict = false;
   hub.save = { state: "saving", message: "正在记录…", at: Date.now() };
   try {
     if (destination.durable === false) throw new Error("本地存储不可用");
     const outcome = await destination.save(profile);
     if (destination !== adapter) return false;
-    if (!outcome.ok) throw new Error(outcome.message);
+    if (!outcome.ok) {
+      conflict = outcome.code === "revision-conflict";
+      throw new Error(outcome.message);
+    }
     if (seq === saveSequence) hub.save = { state: "saved", message: "已保存", at: Date.now() };
     return true;
   } catch (error) {
     if (destination === adapter && seq === saveSequence) {
       const message = describeThrown(error);
-      hub.save = { state: "error", message, at: Date.now() };
-      setNotice("档案保存失败，" + message, "error");
+      hub.save = { state: "error", message, at: Date.now(), ...(conflict && { conflict: true }) };
+      // 结算遇到版本冲突会先重算一次，失败提示由重算的最终结果决定。
+      if (!(hub.closing && conflict)) setNotice("档案保存失败，" + message, "error");
     }
     return false;
   }
@@ -432,14 +447,20 @@ async function persistNow(profile: HubProfile | null = hub.profile): Promise<boo
 function queueSave(): void {
   if (hub.closing) return;
   if (saveTimer !== null) window.clearTimeout(saveTimer);
+  // 防抖期间也属于尚未写入；更早的异步成功回调不得覆盖它。
+  saveSequence++;
+  hub.save = { state: "saving", message: "正在记录…", at: Date.now() };
   saveTimer = window.setTimeout(() => {
     saveTimer = null;
     void persistNow();
   }, 260);
 }
 
-export function mutateProfile(mutator: (profile: HubProfile) => MutationResult): boolean {
-  if (hub.closing) return false;
+export function mutateProfile(
+  mutator: (profile: HubProfile) => MutationResult,
+  onRecorded?: () => void,
+): boolean {
+  if (hub.closing || hub.recordingReward) return false;
   const profile = hub.profile;
   if (!profile) return false;
   const result = mutator(profile);
@@ -448,7 +469,16 @@ export function mutateProfile(mutator: (profile: HubProfile) => MutationResult):
     return false;
   }
   setProfile(result.profile);
-  queueSave();
+  if (onRecorded) {
+    if (saveTimer !== null) window.clearTimeout(saveTimer);
+    saveTimer = null;
+    const submitted = hub.profile;
+    void persistNow(submitted).then(written => {
+      if (hub.profile !== submitted) return;
+      if (written && hub.save.state === "saved") onRecorded();
+      else if (!written && hub.save.state === "error") setProfile(profile);
+    });
+  } else queueSave();
   return true;
 }
 
@@ -506,6 +536,12 @@ async function openProfile(accountId: string | null, nickname: string | undefine
 
     const source = restored ?? createInitialProfile(nickname!, accountId, mode);
     const normalized = normalizeProfile(source);
+    if (source.daily !== undefined) {
+      const daily = normalizeDailyBook(source.daily);
+      if (daily) normalized.daily = daily;
+      else delete normalized.daily;
+    }
+    if (source.records !== undefined) normalized.records = recordsOf(source);
     const profile = { ...normalized, accountId, accountMode: mode,
       nickname: mode === "local" && nickname !== undefined ? nickname : normalized.nickname };
     const changed = !restored || nickname !== undefined || !restored.wandCollection ||
@@ -630,7 +666,7 @@ export async function loginWithNickname(rawNickname: string): Promise<void> {
 }
 
 export async function logout(): Promise<void> {
-  if (hub.closing || (hub.session.active && !(await abandonCurrentGame(false)))) return;
+  if (hub.recordingReward || hub.closing || (hub.session.active && !(await abandonCurrentGame(false)))) return;
   if (saveTimer !== null) {
     window.clearTimeout(saveTimer);
     saveTimer = null;
@@ -682,7 +718,7 @@ export function requestLogout(): void {
 // ---------------------------------------------------------------------------
 
 export function updateSettings(patch: Partial<HubProfile["settings"]>): void {
-  if (hub.closing) return;
+  if (hub.closing || hub.recordingReward) return;
   const profile = hub.profile;
   if (!profile) return;
   const next: HubProfile = { ...profile, settings: { ...profile.settings, ...patch } };
@@ -691,7 +727,7 @@ export function updateSettings(patch: Partial<HubProfile["settings"]>): void {
 }
 
 export function selectCharacter(characterId: string): void {
-  if (hub.closing) return;
+  if (hub.closing || hub.recordingReward) return;
   const profile = hub.profile;
   if (!profile) return;
   if (!isPlayableCharacter(characterId) || !profile.meta.characters[characterId] || profile.selectedCharacterId === characterId) return;
@@ -715,13 +751,65 @@ export function unlockSkill(nodeId: string, characterId?: string): boolean {
   return ok;
 }
 
-export function researchProject(projectId: string): boolean {
-  const ok = mutateProfile((profile) => completeResearch(profile, projectId));
-  if (ok) {
-    playHubSound("confirm");
-    setNotice("研究完成，法术已写入永久法术库", "success");
-  }
+/** 研究目标是档案中的书签。不会预扣资源，也不会自动购买前置。 */
+export function setResearchTarget(projectId: string | null): boolean {
+  const ok = mutateProfile(profile => {
+    const research = { ...profile.research };
+    if (projectId === null) delete research.target;
+    else {
+      if (!RESEARCH_PROJECTS.some(project => project.id === projectId) ||
+          research.completed.includes(projectId)) return { ok: false, message: "请选择尚未完成的研究" };
+      research.target = projectId;
+    }
+    return { ok: true, profile: { ...profile, research } };
+  }, () => setNotice(projectId ? "研究目标已标记" : "已取消研究目标", "success"));
+  if (ok) playHubSound("confirm");
   return ok;
+}
+
+/** 先完成持久化，再公开余额、研究与领取状态。旧档案的队列写入先行。 */
+async function commitProfileChange(source: HubProfile, candidate: HubProfile, message?: string): Promise<boolean> {
+  if (hub.closing || hub.recordingReward || source !== hub.profile ||
+      (game && hub.phase === "game" && !hub.session.suspended)) return false;
+  hub.recordingReward = true;
+  try {
+    if (saveTimer !== null) {
+      window.clearTimeout(saveTimer);
+      saveTimer = null;
+      void persistNow(source);
+    }
+    if (!await persistNow(candidate) || hub.profile !== source) return false;
+    setProfile(candidate);
+    if (message) {
+      setNotice(message, "success");
+      playHubSound("confirm");
+    }
+    return true;
+  } finally {
+    hub.recordingReward = false;
+  }
+}
+
+export async function researchProject(projectId: string): Promise<boolean> {
+  const source = hub.profile;
+  if (!source || hub.closing || hub.recordingReward || hub.phase === "game") return false;
+  const result = completeResearch(source, projectId);
+  if (!result.ok || !result.profile) {
+    setNotice(result.message ?? "未能研究这项法术", "error");
+    return false;
+  }
+  return commitProfileChange(source, result.profile, "研究完成，法术已写入永久法术库");
+}
+
+export async function claimDaily(day: string, id: string): Promise<boolean> {
+  const source = hub.profile;
+  if (!source || hub.closing || hub.recordingReward || hub.phase === "game") return false;
+  const result = claimDailyReward(source, day, id);
+  if (!result.ok) {
+    setNotice(result.message, "error");
+    return false;
+  }
+  return commitProfileChange(source, result.profile, result.message);
 }
 
 export function upgradeStash(): boolean {
@@ -925,6 +1013,7 @@ function finishRestore(): void {
     hub.session.potions = summary.potionsLeft;
   }
   if (summary?.adventureRunId) hub.session.runId = summary.adventureRunId;
+  if (summary && bootOptions) bootOptions.ascent = summary.voyage ? copyChoice(summary.voyage) : ordinary();
   const legacySlot = bootOptions?.legacySlot;
   if (legacySlot && hub.profile && !hub.profile.adoptedAdventureSlots?.includes(legacySlot)) {
     setProfile({ ...hub.profile, adoptedAdventureSlots: [...(hub.profile.adoptedAdventureSlots ?? []), legacySlot] });
@@ -1035,30 +1124,26 @@ export function wandInstanceById(id: string): WandInstance | null {
   return listWandInstances().find((item) => item.instanceId === id) ?? null;
 }
 
-export function saveWandLoadout(instanceId: string, slots: (string | null)[]): LoadoutResult {
-  if (hub.closing) return { ok: false, reason: "unknown-instance" };
+export async function saveWandLoadout(instanceId: string, slots: (string | null)[]):
+    Promise<LoadoutResult | { ok: false; reason: "storage" }> {
+  if (hub.closing || hub.recordingReward) return { ok: false, reason: "unknown-instance" };
   const profile = hub.profile;
   const collection = profile?.wandCollection;
   const item = collection?.instances.find((entry) => entry.instanceId === instanceId);
   if (!profile || !collection || !item) return { ok: false, reason: "unknown-instance" };
   const result = validateLoadout(item, slots, profile.meta.library.unlocked);
   if (!result.ok) return result;
-  if (item.slots.every((id, i) => id === slots[i])) {
-    if (hub.save.state !== "error") return result;
-  } else {
-    const updated = { ...item, slots: [...slots], updatedAt: Date.now() };
-    const instances = collection.instances.map((entry) => entry.instanceId === instanceId ? updated : entry);
-    setProfile({ ...profile, wandCollection: { ...collection, instances } });
-  }
-  // 显式保存装配不等下一轮设置防抖；连同刚选中的实例一起捕获。
-  if (saveTimer !== null) window.clearTimeout(saveTimer);
-  saveTimer = null;
-  void persistNow();
-  return result;
+  const same = item.slots.every((id, i) => id === slots[i]);
+  if (same && hub.save.state === "saved") return result;
+  const updated = { ...item, slots: [...slots], updatedAt: Date.now() };
+  const instances = collection.instances.map((entry) => entry.instanceId === instanceId ? updated : entry);
+  const candidate = same ? profile : { ...profile, wandCollection: { ...collection, instances } };
+  const saved = await commitProfileChange(profile, candidate);
+  return saved ? result : { ok: false, reason: "storage" };
 }
 
 export function selectWandInstance(instanceId: string): void {
-  if (hub.closing) return;
+  if (hub.closing || hub.recordingReward) return;
   const profile = hub.profile;
   const item = wandInstanceById(instanceId);
   if (!profile || !item || profile.selectedWandInstanceId === instanceId) return;
@@ -1100,6 +1185,11 @@ export function requestStartAdventure(request: AdventureLoadout): void {
     setNotice("请选择可出战的织者", "error");
     return;
   }
+  const choice = request.ascent ?? ordinary();
+  if (!choiceAllowed(profile, choice)) {
+    setNotice("所选阶位或星印尚未解锁，请重新选择", "error");
+    return;
+  }
   // 必须在确认框显示前取快照。稍后再改永久装配只影响下一次出发。
   const item = request.wandInstanceId !== undefined
     ? wandInstanceById(request.wandInstanceId)
@@ -1110,7 +1200,8 @@ export function requestStartAdventure(request: AdventureLoadout): void {
   }
   const snapshot = freezeWandBoot(item, wandById(item.templateId, profile));
   const loadout: FrozenLoadout = {
-    ...request, wandInstanceId: item.instanceId, wandId: item.templateId, slots: [...snapshot.slots], snapshot,
+    ...request, ascent: copyChoice(choice),
+    wandInstanceId: item.instanceId, wandId: item.templateId, slots: [...snapshot.slots], snapshot,
     skillProgress: characterProgressOf(profile, request.characterId),
   };
   if (hub.session.active && !hub.session.finalized) {
@@ -1134,12 +1225,16 @@ async function startAdventure(loadout: FrozenLoadout, force: boolean, resume = f
     setNotice("角色档案不可用，请重新选择织者", "error");
     return;
   }
+  if (!resume && !choiceAllowed(hub.profile, loadout.ascent ?? ordinary())) {
+    setNotice("远征条件已变化，请重新准备", "error");
+    return;
+  }
   if (!resume && needsAdventureIndex()) {
     // 等待重新读取时不能扣药、放弃当前局或用默认的首局 seed 占用未知槽。
     await retryAdventureIndex();
     return;
   }
-  if (hub.closing || (force && hub.session.active && !(await abandonCurrentGame(false)))) return;
+  if (hub.recordingReward || hub.closing || (force && hub.session.active && !(await abandonCurrentGame(false)))) return;
   if (hub.session.active) return;
   if (!resume && needsAdventureIndex()) {
     setNotice("重新读取冒险记录后才能出发，原冒险已保留。", "error");
@@ -1175,6 +1270,9 @@ async function startAdventure(loadout: FrozenLoadout, force: boolean, resume = f
   const runId = nowRunId();
   bootOptions = {
     adventureRunId: runId,
+    availableSpells: [...hub.profile.meta.library.unlocked],
+    ascent: resume ? ordinary() : copyChoice(loadout.ascent ?? ordinary()),
+    acceptAscent: choice => !!hub.profile && choiceAllowed(hub.profile, choice),
     profileKey: adapter?.runId,
     legacySlot: resume && hub.restorable.runId && isLegacyAdventureSlot(hub.restorable.runId)
       ? hub.restorable.runId : undefined,
@@ -1457,7 +1555,7 @@ export function suspendCurrentGame(): void {
 }
 
 export async function resumeCurrentGame(): Promise<void> {
-  if (!game || hub.session.finalized) return;
+  if (!game || hub.session.finalized || hub.recordingReward) return;
   navigateTo("/game");
   hub.phase = "game";
   hub.session.suspended = false;
@@ -1486,7 +1584,7 @@ export function continueFromSave(): RestoreStartResult {
   }
   // 真实防重复：恢复进行中（且不是失败态）时再次点击直接忽略。
   // 遮罩只是视觉层，防重入必须落在状态机上。
-  if (!canStartRestore(hub.restore)) {
+  if (hub.recordingReward || !canStartRestore(hub.restore)) {
     return {
       ok: false,
       kind: "already-restoring",
@@ -1809,13 +1907,13 @@ function releaseFinishedRun(): void {
  * 为什么需要它：读档局（`continueFromSave()`）用占位 loadout（`slots: []`）构造会话，
  * 第 44 轮前的冒险档没有出发快照，无法回填到 `session.startingSlots`。
  * 若直接把空数组传给新局，玩家会拿到一根**没法术的法杖**（第 41 轮复审 P1）。
- * 因此空槽时回落到 `game-data` 的默认开局槽，与大厅正常开局保持一致。
+ * 因此旧档空槽回落到大厅的三张基础法术。
  * 抽成纯函数是为了能被单测直接覆盖（不依赖引擎）。
  */
 export function resolveResultRestartSlots(
   current: readonly (string | null)[] | undefined,
 ): (string | null)[] {
-  return current && current.length > 0 ? [...current] : [...STARTING_SLOTS];
+  return current?.some(Boolean) ? [...current] : [...STARTER_SPELL_IDS, null, null];
 }
 
 export async function startNewRunFromResult(): Promise<void> {
@@ -1827,6 +1925,7 @@ export async function startNewRunFromResult(): Promise<void> {
   // 先取出上一局的出装：releaseFinishedRun() 会把 session 清掉
   const loadout: FrozenLoadout = {
     snapshot: bootOptions?.startingWand,
+    ascent: bootOptions?.ascent && copyChoice(bootOptions.ascent),
     characterId: hub.session.characterId,
     wandId: hub.session.wandId,
     // 读档局的 startingSlots 可能为空：continueFromSave() 用占位 loadout（slots: []）构造会话，
@@ -1861,7 +1960,7 @@ export function returnToHub(): void {
 export function requestAbandon(): void {
   confirmAction(
     "放弃当前冒险",
-    "这一局尚未结束。放弃后不会获得战利品，已携带的药剂会放回仓库。",
+    "放弃会保留实战统计并归还剩余药剂。本局不发材料、研究点或等级，也不推进每日委托。",
     "放弃冒险",
     () => {
       void abandonCurrentGame(false);
@@ -1871,7 +1970,7 @@ export function requestAbandon(): void {
 }
 
 export async function abandonCurrentGame(silent: boolean): Promise<boolean> {
-  if (!game || !hub.session.active || hub.closing) return false;
+  if (!game || !hub.session.active || hub.closing || hub.recordingReward) return false;
   const active = game;
   if (!hub.session.finalized && !(await commitAdventure(true))) return false;
   if (active !== game) return false;
@@ -1903,6 +2002,9 @@ export function closeResultAndReturn(): void {
 
 function toSettlementView(settlement: AdventureSettlement): SettlementView {
   return {
+    ...(settlement.record.voyage && { voyage: settlement.record.voyage }),
+    ...(settlement.record.battle && { battle: settlement.record.battle }),
+    readyDailies: dailyBoard(settlement.profile).ready,
     outcome: settlement.record.outcome,
     grants: settlement.record.granted,
     lost: settlement.record.lost,
@@ -1919,6 +2021,30 @@ function toSettlementView(settlement: AdventureSettlement): SettlementView {
  * 才发布新进度、封存当前槽、尝试物理清理；失败时旧档和原战绩都仍在。
  */
 let closingTask: Promise<boolean> | null = null;
+
+async function refreshSettlementProfile(previous: HubProfile, runId: string, live: () => boolean) {
+  const original = adapter;
+  if (!original || !live()) return;
+  // 使用独立连接读取，拒收时不得推进原连接的写入基线，防止下次重试偷偷覆盖新档。
+  const reader = await createSaveAdapter(original.runId, () => hub.profile);
+  try {
+    const fresh = await reader.load();
+    if (!fresh || !live() || original !== adapter || reader.runId !== original.runId ||
+        reader.durable === false || !Number.isFinite(fresh.createdAt) || fresh.createdAt !== previous.createdAt ||
+        fresh.accountId !== previous.accountId || fresh.accountMode !== previous.accountMode) return;
+    const replay = !!fresh.meta.resources.receipts[runId] || wasAbandoned(fresh, runId);
+    // 只有能确认补给已按相同数量扣除时才能再归还余药。
+    if (!replay && countItem(fresh.meta.stash, "item.heal-potion") !==
+        countItem(previous.meta.stash, "item.heal-potion")) return;
+    const next = normalizeProfile(fresh);
+    // 只接管已核验且确实来自磁盘的版本。重算失败时档案也保持这一基线。
+    bindProfileStorage(reader);
+    setProfile(next);
+    return hub.profile;
+  } finally {
+    if (adapter !== reader) await reader.close?.().catch(() => undefined);
+  }
+}
 
 function commitAdventure(abandon: boolean): Promise<boolean> {
   if (closingTask) return closingTask;
@@ -1937,25 +2063,44 @@ function commitAdventure(abandon: boolean): Promise<boolean> {
   saveTimer = null;
   closingTask = Promise.resolve().then(async () => {
     const slot = resolveSettledRunId(await source.getSaveRunId?.().catch(() => null) ?? null, runId);
-    if (source !== game || session !== hub.session || profile !== hub.profile) throw new Error("冒险或档案已经切换");
-    const replay = Boolean(profile.meta.resources.receipts[runId]) || wasAbandoned(profile, runId);
-    const owned = new Set(profile.wandCollection?.instances.map(item => item.instanceId));
-    const settlement = settleAdventure(profile, {
-      runId, outcome, survivedSeconds: summary.survivedSeconds, kills: summary.kills,
-      level: summary.level, characterId: session.characterId, startedAt: session.startedAt,
-      sightings: summary.sightings,
-      unusedPotions: summary.potionsLeft, harvested: abandon ? [] : summary.harvest ?? [],
-    });
-    const victory = !replay && outcome === "victory" && settlement.receipt?.outcome === "extracted";
-    const earned = abandon || replay ? settlement.profile : withWandUnlocks(settlement.profile);
-    const rewarded = victory ? grantRunWands(earned, runId, summary.wandRewards ?? []) : earned;
-    const candidate = normalizeProfile({
-      ...rewarded,
-      closedAdventureSlots: [...new Set([...(rewarded.closedAdventureSlots ?? []), slot])],
-    });
-    const saved = await persistNow(candidate);
-    if (!saved) throw new Error("档案未写入，请检查浏览器存储空间后重试。原冒险记录已保留。");
-    if (source !== game || session !== hub.session || profile !== hub.profile) return false;
+    let expected = profile;
+    const live = () => source === game && session === hub.session && expected === hub.profile;
+    if (!live()) throw new Error("冒险或档案已经切换");
+    const prepare = (base: HubProfile) => {
+      const replay = Boolean(base.meta.resources.receipts[runId]) || wasAbandoned(base, runId);
+      const owned = new Set(base.wandCollection?.instances.map(item => item.instanceId));
+      const settlement = settleAdventure(base, {
+        runId, outcome, survivedSeconds: summary.survivedSeconds, kills: summary.kills,
+        level: summary.level, characterId: session.characterId, startedAt: session.startedAt,
+        sightings: summary.sightings, voyage: summary.voyage, battle: summary.battle,
+        unusedPotions: summary.potionsLeft, harvested: abandon ? [] : summary.harvest ?? [],
+      });
+      const victory = !replay && outcome === "victory" && settlement.receipt?.outcome === "extracted";
+      const earned = abandon || replay ? settlement.profile : withWandUnlocks(settlement.profile);
+      const rewarded = victory ? grantRunWands(earned, runId, summary.wandRewards ?? []) : earned;
+      const candidate = normalizeProfile({
+        ...rewarded,
+        closedAdventureSlots: [...new Set([...(rewarded.closedAdventureSlots ?? []), slot])],
+      });
+      return { settlement, candidate, owned, victory };
+    };
+    let result = prepare(expected);
+    let saved = await persistNow(result.candidate);
+    if (!saved && hub.save.conflict && live()) {
+      // 同一原始 runId 重算一次。已结算凭据会让重复记录早退。
+      const current = await refreshSettlementProfile(expected, runId, live);
+      if (current) {
+        expected = current;
+        result = prepare(expected);
+        saved = await persistNow(result.candidate);
+      }
+    }
+    if (!saved) {
+      const help = hub.save.conflict ? "请关闭其他窗口并刷新后重试。" : "请检查存储空间后重试。";
+      throw new Error("档案未写入。" + hub.save.message + " " + help + "原冒险记录已保留。");
+    }
+    if (!live()) return false;
+    const { settlement, candidate, owned, victory } = result;
     setProfile(candidate);
     forgetSave(slot);
     const deleted = await source.discardRunSave().catch(() => false);
