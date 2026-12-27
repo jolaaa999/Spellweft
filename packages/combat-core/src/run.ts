@@ -1,4 +1,5 @@
 import { MAX_ALWAYS_CAST_SLOTS } from "@spellweft/spell-core";
+import { observations } from "./observations";
 import { weightedIndex } from "./random";
 import type {
   CombatState,
@@ -146,6 +147,7 @@ export function grantXp(state: CombatState, amount: number): void {
   if (!run.progressionEnabled || amount <= 0) return;
 
   run.xp += amount;
+  observations(state)?.experience(amount);
   let leveled = false;
   while (run.xp >= run.xpToNext) {
     run.xp -= run.xpToNext;
@@ -230,6 +232,7 @@ export function applyUpgrade(state: CombatState, upgradeId: string): ActionResul
   // 升级顺带恢复少量生命，避免整局都在残血边缘挣扎
   state.player.hp = Math.min(state.player.maxHp, state.player.hp + Math.round(state.player.maxHp * 0.18));
   state.events.push({ type: "upgrade-applied", upgradeId: upgrade.id });
+  observations(state)?.upgrade(upgrade);
 
   if (run.pendingLevelUps > 0) {
     const offer = buildOffer(state);

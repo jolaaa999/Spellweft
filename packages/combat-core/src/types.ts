@@ -211,6 +211,10 @@ export interface PendingTrigger {
 
 /** 经验球：拾取后进入玩家经验池 */
 export interface XpOrbState {
+  /** 旧档首次更新从静止启动。拾光者只牵引，不跳过拾取。 */
+  vx?: number;
+  vz?: number;
+  magnet?: boolean;
   id: number;
   position: Vec3;
   value: number;

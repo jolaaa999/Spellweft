@@ -42,16 +42,10 @@ import type {
   WeaponContext,
 } from "./types";
 
-/** 经验球磁吸与拾取半径 */
-const PICKUP_MAGNET_RADIUS = 4.5;
+import { observations } from "./observations";
+import { moveXpOrb } from "./xpMotion";
+
 const PICKUP_RADIUS = 1.0;
-const PICKUP_MAGNET_SPEED = 9;
-/**
- * 远处经验球的缓慢漂移速度。
- * 完全不漂移会让「边跑边打」的玩法一直漏经验（击杀点往往在 10 个单位外），
- * 有漂移后仍然需要走位靠近才能更快吃到，兼顾拾取感与不掉经验。
- */
-const PICKUP_DRIFT_SPEED = 2.4;
 const PICKUP_ORB_HEIGHT = 0.75;
 
 /** 场上同时存在的玩家投射物上限：触发器 + 多重施法也撞不破这个数 */
@@ -201,6 +195,7 @@ function spawnPlannedProjectiles(
    * 自动模式下保持原有行为：每发重新找最近目标，多重施法各打各的预瞄。
    */
   lockToFallback = false,
+  parentId?: number,
 ): number {
   let spawned = 0;
   for (const item of planned) {
@@ -228,6 +223,7 @@ function spawnPlannedProjectiles(
       chain: item.onHit?.chain ?? 0,
       explosion: item.explosion ?? null,
     });
+    observations(state)?.launch(state.nextProjectileId - 1, item.spellId, parentId);
     spawned += 1;
   }
   return spawned;
@@ -284,6 +280,7 @@ function processPendingTriggers(state: CombatState): void {
       activation.payload.projectiles,
       activation.position,
       activation.fallbackDirection,
+      false, activation.sourceProjectileId,
     );
     state.events.push({
       type: "trigger-activated",
@@ -379,6 +376,7 @@ function tryCast(state: CombatState, intent: CastIntent): void {
   }
 
   weapon.state = evaluation.state;
+  observations(state)?.cast(evaluation.plan.manaBill);
 
   const origin = castOriginOf(state, PLAYER_DEFAULTS.castOriginHeight);
   const firstSpeed = evaluation.plan.projectiles[0]?.speed ?? 30;
@@ -452,6 +450,7 @@ function killEnemy(state: CombatState, enemy: EnemyState): void {
   enemy.alive = false;
   enemy.ai.behavior = "dead";
   state.run.kills += 1;
+  observations(state)?.defeat();
   state.events.push({
     type: "enemy-died",
     enemyId: enemy.id,
@@ -509,9 +508,10 @@ function strikeSpell(
   const factor=playerCriticalFactor(state,source.id,enemy.id,base,!("owner" in source));
   const taken=base*factor;
   const dealt = Math.max(0, Math.min(enemy.hp, taken));
+  observations(state)?.damage(enemy.id, enemy.hp, taken, source.id, factor > 1);
   enemy.hp -= taken;
   // 元素状态、连锁衰减、击退始终使用原强度，避免子伤害再次放大倍数。
-  applyElementHit(state, enemy, source.element, damage, "surface" in source);
+  applyElementHit(state, enemy, source.element, damage, source.id, "surface" in source);
   if (direct) {
     const hitDirection = vec3Normalize(vec3(source.velocity.x, 0, source.velocity.z));
     applyEnemyHit(enemy, hitDirection.x, hitDirection.z, damage * 0.4 + (source.weave?.push ?? 0) * 5);
@@ -737,6 +737,7 @@ function resolveExplosion(state: CombatState, projectile: ProjectileState, origi
 
     const base=guardedDamage(state,enemy,damage,projectile.element,origin);
     const factor=playerCriticalFactor(state,projectile.id,enemy.id,base);
+    observations(state)?.damage(enemy.id, enemy.hp, base * factor, projectile.id, factor > 1);
     enemy.hp -= base*factor;
     if (distance > 1e-6) applyEnemyHit(enemy, dx / distance, dz / distance, damage * 0.3);
     affected += 1;
@@ -1240,16 +1241,7 @@ function updatePickups(state: CombatState, dt: number): void {
       continue;
     }
 
-    // 磁吸范围内吸得更快，范围外缓慢漂移，避免长期漏经验
-    const inMagnet = distance <= PICKUP_MAGNET_RADIUS;
-    const direction = vec3Normalize(vec3Sub(state.player.position, orb.position));
-    const speed = inMagnet ? PICKUP_MAGNET_SPEED + orb.age * 6 : PICKUP_DRIFT_SPEED + orb.age * 1.5;
-    const step = Math.min(distance, speed * dt);
-    orb.position = {
-      x: orb.position.x + direction.x * step,
-      y: orb.position.y,
-      z: orb.position.z + direction.z * step,
-    };
+    moveXpOrb(orb, state, distance, dt);
   }
 
   state.pickups = state.pickups.filter((orb) => orb.alive);
@@ -1284,6 +1276,7 @@ function tickEnemyStatuses(state: CombatState, dt: number): void {
     if (!enemy.status) continue; // 没有状态的敌人不分配对象，避免无意义的内存抖动
     const damage = tickStatus(enemy.status, dt);
     if (damage <= 0) continue;
+    observations(state)?.damage(enemy.id, enemy.hp, damage);
     enemy.hp -= damage;
     if (enemy.hp <= 0) killEnemy(state, enemy);
   }
@@ -1303,6 +1296,7 @@ function applyElementHit(
   enemy: EnemyState,
   element: ElementId,
   damage: number,
+  sourceId: number,
   surface = false,
 ): void {
   if (!enemy.alive) return;
@@ -1327,6 +1321,7 @@ function applyElementHit(
     let total = 0;
     for (const hit of plan.targets) {
       if (!hit.enemy.alive) continue;
+      observations(state)?.damage(hit.enemy.id, hit.enemy.hp, hit.amount, sourceId);
       hit.enemy.hp -= hit.amount;
       total += hit.amount;
       if (hit.enemy.hp <= 0) killEnemy(state, hit.enemy);
@@ -1345,9 +1340,13 @@ function applyElementHit(
 
   // 没有反应（或在冷却中/超出预算）：只施加本元素的状态
   switch (element) {
-    case "fire":
+    case "fire": {
+      const oldPower = status.burnDps;
       applyBurn(status, damage);
+      // 弱火只刷新持续时间，保留原强火的伤害归属。
+      if (status.burnDps > oldPower) observations(state)?.burn(enemy.id, sourceId);
       break;
+    }
     case "ice":
       applyWet(status);
       break;

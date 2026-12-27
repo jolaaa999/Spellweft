@@ -1,3 +1,4 @@
+import { observations } from "./observations";
 import type { PlannedProjectile } from "@spellweft/spell-core";
 import { clamp, vec3, vec3Scale, type Vec3 } from "./math";
 import type { CombatState, EnemyState, ProjectileState } from "./types";
@@ -163,5 +164,6 @@ export function scatterFragments(state: CombatState, p: ProjectileState, availab
       // 碎片从命中表面向外离开，不能刚生成就全部回灌母弹已经击中的目标。
       struckEnemyIds: p.struckEnemyIds?.slice(),
     });
+    observations(state)?.launch(state.nextProjectileId - 1, p.spellId, p.id);
   }
 }

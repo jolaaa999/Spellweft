@@ -1,5 +1,6 @@
 export * from "./math";
 export * from "./critical";
+export { bindCombatObserver, type CombatObserver } from "./observations";
 export { bindSpellDefence, type SpellDefence } from "./defence";
 export * from "./ai";
 export * from "./types";
