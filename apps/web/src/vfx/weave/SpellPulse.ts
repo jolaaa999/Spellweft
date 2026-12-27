@@ -144,16 +144,22 @@ export class SpellPulse {
     const accentScale = this.accentScale(b);
     const spray = 1+.62*(accentScale-1);
     // 短促点亮，避免连续普攻在受击目标上长期叠白。后段只亮外围碎片。
-    b.stamp(Shape.Glow,x,y,z,(heavy ? 1.48 : 1.12)*spray,.91*spray,facing,c.ink,.62*flash);
-    if (quality>.45 && t<.38) b.stamp(Shape.Glow,x,.051,z,.81,.81,0,c.ink,.29*flash,true);
+    b.stamp(Shape.Glow,x,y,z,(heavy ? 1.24 : .91)*spray,.76*spray,facing,c.ink,.44*flash);
     const entry = heavy ? facing+Math.PI*.5 : solar ? facing+.33 : facing;
     // 先给方向明确的硬切，再散开。只保护一条短促的亮脊，不提高周围光晕或碎片的饱和度。
     const gain = b.gain;
     if (this.leading && !b.reduced && age < .114)
       b.gain = Math.max(gain,.87*Math.min(1,(.114-age)/.044));
     const snap = b.reduced ? flash : flash*(1+.52*Math.min(1,age/.046));
-    b.stamp(Shape.Flare,x,y,z,(needle ? 1.52 : heavy ? 1.64 : 1.21)*accentScale,(needle ? .51 : .69)*spray,
-      entry+.12,whiteHeat,(b.reduced ? .56 : .97)*snap,false,seed/TAU+t);
+    // 用原来脚下的一片圆晕换掉落点上的均匀反光。近距离齐射仅最近一次产生穿出扇。
+    if (this.leading && !b.reduced && age<.169) {
+      const sweep=age/.169;
+      const stretch = (needle ? 1.96 : heavy ? 1.82 : 1.51)*accentScale;
+      b.stamp(Shape.ImpactFan,x,y,z,stretch,(heavy ? 1.59 : needle ? .94 : 1.12)*spray,
+        facing,solar || fire ? 0xffd34d : c.light,(1-sweep*sweep)*(quality>.45 ? .95 : .73),false,sweep);
+    }
+    b.stamp(Shape.Flare,x,y,z,(needle ? 1.62 : heavy ? 1.74 : 1.24)*accentScale,(needle ? .39 : .62)*spray,
+      entry+.08,whiteHeat,(b.reduced ? .51 : .89)*snap,false,seed/TAU+t);
     b.gain = gain;
     if (heavy || spinCut) {
       // 前方短促弧痕强调重击方向。轮刃的两道切口沿圆周收束。
@@ -215,10 +221,13 @@ export class SpellPulse {
       const fade = 1-phase;
       const travel = 1-fade*fade*fade;
       const twist = solar ? 1.24*phase : spinCut ? phase*2.64 : leaf ? phase*.94 : astral ? phase*1.71 : fire ? .18*Math.sin(6*phase+spin*TAU) : .09*phase;
-      const theta = heading + i*2.39996 + .46*(spin-.5) + twist;
+      // 首簇随入射向前穿出，两侧碎片和反向剥落保留明确的接触点。
+      const cone = this.heading !== undefined && !b.reduced && !spinCut && i<3;
+      const sector = cone ? (i===0 ? 0 : i===1 ? .54 : -.43) : i*2.39996;
+      const theta = heading + sector + (cone ? .29 : .46)*(spin-.5) + twist;
       // 非对称扇面。以击中点为原点，前向偏移不能用于修改命中中心或范畴。
       const push = travel*(solar ? .483 : fork ? .26 : needle ? .943 : ice ? .65 : .46)*this.throwScale;
-      const d = (.52+.73*energy)*travel*(heavy ? 1.25 : solar ? .983 : needle ? .52 : 1)*this.throwScale;
+      const d = (.52+.73*energy)*travel*(heavy ? 1.25 : solar ? .983 : needle ? .52 : 1)*this.throwScale*(cone ? 1.28 : 1);
       const dx = d*Math.cos(theta)+push*Math.cos(heading), dz = d*Math.sin(theta)+push*Math.sin(heading);
       const elapsed = phase*lifetime.hit;
       const lift = elapsed*((fire ? 2.31 : 1.53)+spin*2.3-elapsed*(fire ? 2.6 : ice ? 10.8 : 6));
@@ -236,7 +245,7 @@ export class SpellPulse {
         b.stamp(Shape.Glow,px,py,pz,size*2,size*2,0,c.ink,.48*fade);
       }
       if (i%2 && phase>.02 && phase<.62 && quality>.45) {
-        const streak = Math.min(.38,(1-phase)*.31*spray);
+        const streak = Math.min(.44,(1-phase)*(cone ? .415 : .28)*spray);
         b.line(px,py,pz,px-streak*dx,py-streak*lift,pz-streak*dz,
           size*.45,.003,c.light,.72*fade,c.tail,.1*fade);
       }

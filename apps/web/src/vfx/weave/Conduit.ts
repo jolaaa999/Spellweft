@@ -13,6 +13,7 @@ export interface Gesture {
 interface Afterglow {
   x: number; y: number; z: number;
   age: number; size: number; pen: ReturnType<typeof inkFor>;
+  heading?: number; critical?: boolean;
 }
 
 /** 所有坐标来自当前关节或已经存在的弹丸。没有模拟伤害或预测落点。 */
@@ -57,11 +58,13 @@ export class Conduit {
     }
   }
 
-  collapse(p: VfxVec3, element: string, elite: boolean, pen = inkFor(element)) {
+  collapse(p: VfxVec3, element: string, elite: boolean, pen = inkFor(element), heading?:number, critical=false) {
     const shade = this.sparks[this.cursor];
     this.cursor = (this.cursor + 1) % this.sparks.length;
     shade.x = p.x; shade.z = p.z; shade.y = p.y;
-    shade.size = elite ? 1.55 : .91;
+    shade.size = elite ? 1.55 : critical ? 1.14 : .91;
+    shade.heading = Number.isFinite(heading) ? heading : undefined;
+    shade.critical = critical;
     shade.age = 0;
     shade.pen = pen;
   }
@@ -116,24 +119,37 @@ export class Conduit {
       const t = mark.age, pen = mark.pen;
       const r = mark.size*(.21+1.14*(1-(1-t)**3));
       const v = 1-t, z = mark.z, x = mark.x, y = mark.y;
-      const bright = ink.vivid ? .84 : ink.reduced ? .39 : .67;
-      ink.stamp(Shape.Bloom,x,y+.5,z,r*.6,r*.53,x,pen.light,bright*v*v,false,t);
-      ink.stamp(Shape.Circle,x,y+.09,z,r,r,z,pen.ink,bright*v*v,true);
+      const bright = ink.vivid ? .89 : ink.reduced ? .39 : .75;
+      const aim = mark.heading;
+      const angle = aim === undefined ? x*2.26+z*.71 : Math.atan2(Math.sin(aim)*ink.upZ,Math.cos(aim));
+      const center = y+.57;
+      // 一簇最多六个面。先在击杀位置迸出短芒，再向穿出侧甩出细碎亮屑。
+      ink.stamp(Shape.Bloom,x,center,z,r*.55,r*.44,angle,pen.light,bright*v*v,false,t);
+      if (ink.reduced) continue;
+      if (t<.59) {
+        const phase=t/.59, long=mark.size*(mark.critical ? 2.55 : 2.15);
+        ink.stamp(Shape.BreakFan,x,center,z,long,long*.83,angle,pen.glint,
+          (1-phase*phase)*bright,false,phase);
+      }
       if (!detail) continue;
-      for (let i=0; i<4; i++) {
-        const a = x+z+TAU*i*.25+t*.42;
-        if (ink.vivid && i%2 === 0) {
-          // 两簇轻尘换作错层回卷的半弧，沿原位置抬升，仍只用四个附加片位。
-          const sweep = r*(.39+.41*v);
-          const dx = sweep*(i ? -1 : 1)*.58;
-          ink.stamp(Shape.AirCut,x+dx,y+.34+t*(i ? 1.23 : .92),z,
-            sweep*.59,sweep*.81,(i ? Math.PI : 0)+t*.54,i ? pen.ink : pen.light,
-            .83*Math.sin(Math.PI*Math.sqrt(t))*v,false,t);
-          continue;
+      const sweep = 1-v*v*v;
+      const count = ink.vivid || mark.critical ? 4 : 3;
+      for (let i=0; i<count; i++) {
+        const bend = (i===0 ? -.36 : i===1 ? .41 : i===2 ? 2.65 : -2.35);
+        const a = angle+(aim===undefined ? TAU*i/count : bend)+.14*Math.sin(x+i*5+z);
+        const travel = mark.size*(i<2 ? 1.25 : .81)*sweep;
+        const lift = t*(1.55+.25*i-1.8*t);
+        const width = (.035+.056*v)*(i<2 ? 1 : .72);
+        const along = Math.cos(a), across = Math.sin(a);
+        const u = x+along*travel, h=center+lift+across*travel*ink.upY, w=z+across*travel*ink.upZ;
+        if (t < .39) {
+          const span = travel*(.71-t);
+          ink.line(u,h,w,u-along*span,h-across*span*ink.upY,w-across*span*ink.upZ,
+            width,.002,pen.glint,.93*v,pen.ink,.28*v);
+        } else {
+          ink.stamp(pen.speck,u,h,w,width*1.66,width*.69,a+t*1.7,
+            i%2 ? pen.light : pen.ink,.84*v);
         }
-        const q = .048 + v*.059;
-        ink.stamp(pen.speck,x+Math.cos(a)*r*.7,y+.31+t*(.83+i*.17),z+Math.sin(a)*r*.7,
-          q,q*1.46,a,pen.glint,v*.93);
       }
     }
   }

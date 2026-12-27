@@ -13,6 +13,22 @@ import { COST, silhouette, SpellFlight } from "./SpellFlight";
 import { signature, type Signature } from "./SpellInk";
 import { fieldSeal, SpellPulse, type PulseKind } from "./SpellPulse";
 
+type Defeat = Extract<VfxEvent,{type:"enemy-died"}>;
+const prized = (e:Defeat) => e.definitionId?.endsWith(".elite") || e.definitionId === "enemy.guardian" || isKeeper(e.definitionId);
+
+interface LastContact {
+  stroke: string | Signature;
+  batch: number;
+  heading?: number;
+  critical: boolean;
+  burst?: number;
+}
+
+function direction(from: VfxVec3 | undefined, to: VfxVec3): number | undefined {
+  if (!from) return;
+  const x = to.x - from.x, z = to.z - from.z;
+  if (Number.isFinite(x+z) && x*x+z*z > .0025) return Math.atan2(z,x);
+}
 const valid = (p: VfxVec3) => Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z);
 
 /** 以当前相机的投影计算局部重叠。每对只计算一次，远处独立的闪光不受影响。 */
@@ -54,8 +70,11 @@ export class SpellLayer {
   private finales=0;
   private highlights=0;
   readonly conduit = new Conduit();
-  private readonly strikes = new Map<number, string | Signature>();
-  private readonly fading: Extract<VfxEvent,{type:"enemy-died"}>[] = [];
+  private readonly strikes = new Map<number, LastContact>();
+  // 爆炸中心在伤害和死亡之后才到达。它与方向、暴击一样，只能用于同一批次。
+  private readonly origins = new Map<number, VfxVec3>();
+  private batch = 0;
+  private readonly fading: Defeat[] = [];
   private drawnGrains = 0;
   private lastFrame = 0;
   private readonly pulseBudget: VfxBudgetConfig;
@@ -185,15 +204,30 @@ export class SpellLayer {
 
   event(e: VfxEvent, quality = 1): void {
     // 命中与触发事件先于本帧投射物同步，母弹此时还有上一采样的入射方向。
+    if (e.type==="projectile-hit" && (!(e.damage>0) || !Number.isFinite(e.damage) || !valid(e.position))) return;
+    const incoming = e.type==="projectile-hit" && e.source==="chain" ? direction(e.from,e.position)
+      : "projectileId" in e ? this.paths.get(e.projectileId)?.heading : undefined;
     if (this.budget.particleBudget > 0) {
-      const incoming = "projectileId" in e ? this.paths.get(e.projectileId)?.heading : undefined;
       this.grains.emit(e, incoming, this.decoration(quality), this.burstLimit);
     }
     switch (e.type) {
       case "enemy-died": {
         // 元素反应可能先送出死亡，再送出同一步的致命击中。待整批事件到齐后再确定颜色。
-        if (this.budget.particleBudget > 0 && valid(e.position) && this.fading.length < 12) this.fading.push(e);
-        else this.strikes.delete(e.enemyId);
+        if (this.fading.some(item=>item.enemyId===e.enemyId)) break;
+        if (!this.budget.particleBudget || !valid(e.position)) {
+          this.strikes.delete(e.enemyId);
+          break;
+        }
+        if (this.fading.length < 12) this.fading.push(e);
+        else {
+          // 角色击杀同一批怪时，尾部精英不能被前面的杂兵遮掉。保持 12 个槽的上限。
+          const slot = prized(e) ? this.fading.findIndex(item=>!prized(item)) : -1;
+          if (slot<0) this.strikes.delete(e.enemyId);
+          else {
+            this.strikes.delete(this.fading[slot].enemyId);
+            this.fading[slot]=e;
+          }
+        }
         break;
       }
       case "weave-beam":
@@ -213,12 +247,25 @@ export class SpellLayer {
           this.critical.push(e.targetPosition ?? e.position,e.element,false,e.damage);
           this.golden++;
         }
-        if (this.strikes.size >= 160) this.strikes.delete(this.strikes.keys().next().value!);
-        this.strikes.set(e.enemyId,e.source === "direct" ? signature(e.spellId,e.element) ?? e.element : e.element);
+        if (this.budget.particleBudget>0) {
+          let contact=this.strikes.get(e.enemyId);
+          if (!contact) {
+            if (this.strikes.size >= 160) this.strikes.delete(this.strikes.keys().next().value!);
+            contact={stroke:e.element,batch:this.batch,critical:false};
+            this.strikes.set(e.enemyId,contact);
+          }
+          contact.stroke=e.source==="direct" ? signature(e.spellId,e.element) ?? e.element : e.element;
+          contact.batch=this.batch;
+          contact.critical=!!e.critical;
+          contact.heading=e.source==="direct" || e.source==="chain" ? incoming : undefined;
+          contact.burst=e.source==="explosion" ? e.projectileId : undefined;
+        }
         if (e.source === "direct") this.pulse("hit",e.position,e.element,1.24,undefined,this.paths.get(e.projectileId),e.spellId);
         else if (e.source === "chain") this.pulse(e.from ? "chain" : "hit",e.position,e.element,.8,e.from);
         break;
       case "explosion":
+        if (this.budget.particleBudget>0 && valid(e.position) && this.origins.size<32)
+          this.origins.set(e.projectileId,e.position);
         this.pulse("explosion",e.position,e.element ?? this.paths.get(e.projectileId)?.element,
           e.radius,undefined,this.paths.get(e.projectileId));
         break;
@@ -228,14 +275,20 @@ export class SpellLayer {
   finishEvents(quality: number) {
     quality = this.decoration(quality);
     for (const e of this.fading) {
-      const stroke = this.strikes.get(e.enemyId) ?? "arcane";
+      const contact = this.strikes.get(e.enemyId);
+      const stroke = contact?.stroke ?? "arcane";
+      const last = contact?.batch === this.batch ? contact : undefined;
+      const heading = last?.burst !== undefined
+        ? direction(this.origins.get(last.burst),e.position) : last?.heading;
       const element = typeof stroke === "string" ? stroke : stroke.element;
       const art = typeof stroke === "string" ? undefined : stroke;
       this.strikes.delete(e.enemyId);
-      const elite = e.definitionId?.endsWith(".elite") || e.definitionId === "enemy.guardian" || isKeeper(e.definitionId);
-      this.grains.dissolve(e.position.x,e.position.y,e.position.z,element,quality,elite,art?.shape);
-      this.conduit.collapse(e.position,element,elite,art?.pen);
+      const elite = prized(e);
+      this.grains.dissolve(e.position.x,e.position.y,e.position.z,element,quality,elite,art?.shape,heading,last?.critical);
+      this.conduit.collapse(e.position,element,elite,art?.pen,heading,last?.critical);
     }
+    this.origins.clear();
+    this.batch++;
     this.fading.length = 0;
   }
 
@@ -272,7 +325,8 @@ export class SpellLayer {
   }
 
   update(now: number, quality: number, dt = Math.max(0, now - this.lastFrame), solid?: (x: number, z: number) => boolean): void {
-    if (this.fading.length) this.finishEvents(quality);
+    if (this.fading.length || this.origins.size) this.finishEvents(quality);
+    else this.batch++; // 逐个投递事件的预览台也不能继承上一帧的暴击方向。
     this.lastFrame = now;
     const deco = this.decoration(quality);
     const actor = this.chords.frame?.at;
@@ -369,7 +423,8 @@ export class SpellLayer {
     this.ink.onWand=false;
     const available = Math.max(0, Math.min(this.budget.particleBudget, this.ink.capacity - 1 - this.ink.quads));
     this.ink.cover = actor ? .8 : 0;
-    this.ink.gain = (this.ink.reduced ? .64 : 1)*(1-.27*pressure);
+    // 拥挤时先缩短弹道尾饰。短命碎片优先着色，场上飞弹的实色层不参与这里的衰减。
+    this.ink.gain = (this.ink.reduced ? .64 : 1)*(1-.13*pressure);
     this.drawnGrains = this.grains.draw(this.ink, available);
     this.ink.flush();
   }
@@ -408,6 +463,8 @@ export class SpellLayer {
     this.ink.stage=0;
     this.burstCount=this.finales=this.highlights=0;
     this.strikes.clear();
+    this.origins.clear();
+    this.batch=0;
     this.fading.length = 0;
     this.drawnGrains = this.lastFrame = 0;
     this.paths.clear();
