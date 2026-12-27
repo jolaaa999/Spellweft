@@ -12,6 +12,7 @@ import { SurfaceView } from "../../game/visual/surfaces/SurfaceView";
 import type { GameAudioService } from "../../audio/GameAudioService";
 import { TrialAudio } from "./TrialAudio";
 import { VfxManager } from "../../vfx/VfxManager";
+import { spellFlair, spellLight, type SpellFlair } from "../../game/fieldPreferences";
 import { paintResonance } from "../../game/draft/resonance/score";
 import { nearest } from "../../game/draft/shot";
 import type { TrialAction } from "./trial";
@@ -74,6 +75,7 @@ export class TrialScene {
     characterId?: string,
     audio?: GameAudioService,
     private readonly prepared?:(success:boolean)=>void,
+    flair?: SpellFlair,
   ) {
     this.engine = new Engine(canvas, true, { alpha: true, stencil: true, preserveDrawingBuffer: false });
     try {
@@ -86,6 +88,7 @@ export class TrialScene {
       this.scene.activeCamera = this.camera;
       try {
         this.actors = new FolioActors(this.scene, characterId);
+        this.actors.setSpellLight(spellLight(flair));
         this.actors.setQuality({ low: .3, medium: .65, high: 1 }[quality]);
       } catch {
         this.actors = actors ? new CharacterVisuals(this.scene, actors, characterId) : null;
@@ -99,6 +102,7 @@ export class TrialScene {
         quality: this.quality,
         solid: (x, z) => this.trial.terrain.solidityAt(x, z) !== "empty",
       });
+      this.vfx.setFlair(spellFlair(flair));
       this.threats=new EnemyTelegraphView(this.scene);
       this.foot=new TrailFeedback(this.scene);
       this.wards=new WardView(this.scene);

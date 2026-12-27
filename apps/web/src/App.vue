@@ -11,6 +11,7 @@
       <component :is="view" v-if="view" :key="nav.path" v-bind="viewProps" />
       <GameViewport v-if="hub.gameVisible" />
       <SpellCourt v-if="trialSession && canTrySpells" :session="trialSession" :quality="hub.profile.settings.quality"
+                  :flair="hub.profile.settings.spellFlair"
                   :character-id="hub.profile?.selectedCharacterId" :load-audio="loadCourtAudio" />
     </template>
 

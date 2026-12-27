@@ -406,6 +406,7 @@ function applySettingsToDom(): void {
   setHubVolume(settings.masterVolume);
   if (game) {
     game.applyQuality(settings.quality);
+    game.applyVisuals?.(profile?.settings.guideMode, profile?.settings.spellFlair);
   }
   bridge.actions?.setVolume(settings.masterVolume);
 }
@@ -1311,6 +1312,8 @@ async function startAdventure(loadout: FrozenLoadout, force: boolean, resume = f
     manaRegenBonus: bonuses.manaRegen,
     carryPotions: carried,
     quality: hub.profile.settings.quality,
+    spellFlair: hub.profile.settings.spellFlair,
+    guideMode: hub.profile.settings.guideMode,
     // 刷新后「继续冒险」：新建 GameApp 后自动读档接管真实 RunState
     resumeFromSave: resume,
     // 冷读时仅给无角色字段的老档准备织火者兜底，新档由存档里的出发快照接管。

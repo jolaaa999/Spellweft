@@ -55,6 +55,25 @@
             </div>
 
             <div class="field">
+              <span class="field-label">法术表现</span>
+              <div class="segmented" role="group" aria-label="法术表现">
+                <button v-for="option in flairOptions" :key="option.id" type="button"
+                        :aria-pressed="flair === option.id" :data-flair="option.id"
+                        :class="{ active: flair === option.id }" @click="setFlair(option.id)">{{ option.label }}</button>
+              </div>
+              <span class="field-hint">{{ flairOptions.find(option => option.id === flair)?.hint }}</span>
+            </div>
+            <div class="field">
+              <span class="field-label">引路萤火</span>
+              <div class="segmented" role="group" aria-label="引路萤火">
+                <button v-for="option in guideOptions" :key="option.id" type="button"
+                        :aria-pressed="guide === option.id" :data-guide="option.id"
+                        :class="{ active: guide === option.id }" @click="setGuide(option.id)">{{ option.label }}</button>
+              </div>
+              <span class="field-hint">{{ guideOptions.find(option => option.id === guide)?.hint }}</span>
+            </div>
+
+            <div class="field">
               <span class="field-label"><span>界面缩放</span><span class="field-value">{{ Math.round(profile.settings.uiScale * 100) }}%</span></span>
               <div class="segmented" role="group" aria-label="界面缩放">
                 <button v-for="scale in scaleOptions" :key="scale" type="button" :aria-pressed="isCurrentScale(scale)"
@@ -113,6 +132,7 @@ import HubShell from "../components/HubShell.vue";
 import PageBackdrop from "../components/PageBackdrop.vue";
 import { playHubSound } from "../state/hubAudio";
 import { DEFAULT_SETTINGS } from "../data/content";
+import { guideMode, spellFlair, type GuideMode, type SpellFlair } from "../../game/fieldPreferences";
 import { goBack, navigateTo } from "../state/navigation";
 import { flash, hub, requestLogout, updateSettings } from "../state/hubStore";
 
@@ -127,6 +147,26 @@ const qualityOptions = [
   { id: "medium" as const, label: "中" },
   { id: "high" as const, label: "高" },
 ];
+const flairOptions = [
+  { id: "soft", label: "柔和", hint: "收敛亮闪和碎屑，保留法术形态与敌方预警。" },
+  { id: "full", label: "标准", hint: "弹芯和尾迹保持同等比重，适合长时间游玩。" },
+  { id: "vivid", label: "绚丽", hint: "突出弹芯、弧光和击杀余辉，画质可以单独调整。" },
+] as const;
+const guideOptions = [
+  { id: "none", label: "关闭", hint: "仅保留地图和罗盘指引。" },
+  { id: "tracked", label: "仅追踪", hint: "在地图选中猎场、机关或中继门后显示路标。" },
+  { id: "auto", label: "自动", hint: "按路线照亮下一步，战斗预警时收起。" },
+] as const;
+const flair = computed(() => spellFlair(profile.value.settings.spellFlair));
+const guide = computed(() => guideMode(profile.value.settings.guideMode));
+function setFlair(value: SpellFlair) {
+  playHubSound("click");
+  updateSettings({spellFlair: value});
+}
+function setGuide(value: GuideMode) {
+  playHubSound("click");
+  updateSettings({guideMode: value});
+}
 const scaleOptions = [0.9, 1, 1.1];
 const qualityLabel = computed(() => qualityOptions.find((option) => option.id === profile.value.settings.quality)?.label ?? "高");
 function isCurrentScale(scale: number) {

@@ -161,11 +161,12 @@ import { departureIssue, previewLoadout } from "../components/wand/loadout";
 import { ARRANGEMENTS, PRACTICE_WAND, SpellTrial, TRIAL_PATTERNS, trialSetup, type Arrangement, type TrialReadout, type TrialHunt } from "./trial";
 import type { FloatingText } from "./damageLabels";
 import type { TrialScene } from "./trialScene";
+import type { SpellFlair } from "../../game/fieldPreferences";
 import type { GameAudioService } from "../../audio/GameAudioService";
 import type { TrialAction } from "./trial";
 import { bundles,trialHeroes } from "./ensembles";
 
-const props = defineProps<{ session: TrialSession; characterId?: string; quality: "low" | "medium" | "high"; initialBundle?: string; loadAudio?: () => Promise<GameAudioService> }>();
+const props = defineProps<{ session: TrialSession; characterId?: string; quality: "low" | "medium" | "high"; flair?: SpellFlair; initialBundle?: string; loadAudio?: () => Promise<GameAudioService> }>();
 const portable=import.meta.env.MODE==="court";
 const start = trialSetup(props.session);
 const initialHero=trialHeroes.find(h=>h.id===props.characterId)?.id ?? trialHeroes[0].id;
@@ -499,7 +500,7 @@ async function loadScene() {
         ready.value=true;
         // 只接管默认焦点。载入资源时玩家可能已经在选角色、输入搜索词或编排槽位。
         if (document.activeElement === exitButton.value || document.activeElement === dialog.value) focusArena();
-      });
+      }, props.flair);
     applyControls();
   } catch (error) {
     console.error("试法庭初始化失败", error);

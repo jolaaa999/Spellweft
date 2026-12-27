@@ -362,6 +362,8 @@ export const RESOURCE_META: Record<ResourceId, { name: string; icon: string; des
 // ---------------------------------------------------------------------------
 
 export interface GameSettings {
+  spellFlair?: import("../../game/fieldPreferences").SpellFlair;
+  guideMode?: import("../../game/fieldPreferences").GuideMode;
   masterVolume: number;
   quality: "low" | "medium" | "high";
   uiScale: number;
