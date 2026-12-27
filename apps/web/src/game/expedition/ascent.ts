@@ -7,6 +7,8 @@ export type OathId = "runes" | "risk" | "haste";
 export interface AscentChoice {
   /** 星蚀 III 后可选；老档无此开关。 */
   dual?: true;
+  /** 完成 VI 后可自选。缺省时完全沿用旧规则。 */
+  vigil?: true;
   tier: EclipseTier;
   oath: OathId | null;
   sigil?: string;
@@ -14,6 +16,8 @@ export interface AscentChoice {
 
 export interface VoyageFacts extends AscentChoice {
   duets?: number;
+  /** 三站守印累计拍数，每站 3 拍。 */
+  vigilBeats?: number;
   seals: number;
   trials: number;
   opened: number;
@@ -32,6 +36,8 @@ export interface VoyageResult extends VoyageFacts {
   newBest: boolean;
   unlocked?: EclipseTier;
   study: StudyEntry[];
+  /** 本次首次达成的星冕目标。仅在所属局的正式成绩内。 */
+  honours?: VigilGoal[];
 }
 
 interface Chapter {
@@ -54,6 +60,7 @@ export const TIERS: readonly Chapter[] = [
 export const MAX_TIER: EclipseTier = 6;
 export const DUAL_TIER: EclipseTier = 3;
 export const HASTE_SECONDS = 390;
+export const hasteSeconds = (vigil?: boolean) => vigil ? 450 : HASTE_SECONDS;
 export const OATHS: readonly { id: OathId; name: string; detail: string; bonus: number }[] = [
   { id: "runes", name: "踏遍星轨", detail: "解开三个地域的回响踏盘并通关。", bonus: 1 },
   { id: "risk", name: "险中取宝", detail: "至少两次选择冒险开箱并通关。", bonus: 1 },
@@ -71,6 +78,18 @@ export const SIGILS: readonly { id: string; tier: EclipseTier; name: string; det
   { id: "gift.wand.gilt", tier: 6, name: "金翎杖芯", detail: "暴击率提高 10 个百分点，暴击时放出追敌金翎。" },
 ];
 
+export type VigilGoal = "first" | "regions" | "heroes";
+export type Sigil = typeof SIGILS[number] & { vigilGoal?: VigilGoal };
+export const VIGIL_SIGILS: readonly (Sigil & { vigilGoal: VigilGoal })[] = [
+  { id: "gift.skill.nova", tier: 6, vigilGoal: "first", name: "落日花冠",
+    detail: "施放绝技时，从落点向外放射十二道穿透火矢。" },
+  { id: "gift.wand.prism", tier: 6, vigilGoal: "regions", name: "棱镜双翼",
+    detail: "法杖开火时，两翼各射出一发同系追踪弹。" },
+  { id: "gift.skill.wake", tier: 6, vigilGoal: "heroes", name: "双星卫轨",
+    detail: "施放技能或绝技时，召来一对雷星绕身拦截敌人。" },
+];
+export const ALL_SIGILS: readonly Sigil[] = [...SIGILS, ...VIGIL_SIGILS];
+
 export function isTier(value: unknown): value is EclipseTier {
   return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= MAX_TIER;
 }
@@ -79,13 +98,14 @@ export function validChoice(value: unknown): value is AscentChoice {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const item = value as Partial<AscentChoice>;
   return isTier(item.tier) && (item.dual === undefined || (item.dual === true && item.tier >= DUAL_TIER)) &&
+    (item.vigil === undefined || (item.vigil === true && item.tier === MAX_TIER)) &&
     (item.oath === null || OATHS.some(o => o.id === item.oath)) &&
-    (item.sigil === undefined || SIGILS.some(s => s.id === item.sigil));
+    (item.sigil === undefined || ALL_SIGILS.some(s => s.id === item.sigil));
 }
 
 export function copyChoice(value: AscentChoice): AscentChoice {
   return { tier: value.tier, oath: value.oath, ...(value.sigil && { sigil: value.sigil }),
-    ...(value.dual && { dual: true }) };
+    ...(value.dual && { dual: true }), ...(value.vigil && { vigil: true }) };
 }
 
 export function ordinary(): AscentChoice {
@@ -104,7 +124,7 @@ export function oathFulfilled(facts: VoyageFacts, elapsed: number): boolean {
   switch (facts.oath) {
     case "runes": return facts.trials === 3;
     case "risk": return facts.risks >= 2;
-    case "haste": return elapsed > 0 && elapsed <= HASTE_SECONDS;
+    case "haste": return elapsed > 0 && elapsed <= hasteSeconds(facts.vigil);
     default: return false;
   }
 }
@@ -114,8 +134,9 @@ export function oathProgress(facts: VoyageFacts, elapsed: number): string {
     case "runes": return "踏盘 " + facts.trials + "/3";
     case "risk": return "冒险开箱 " + Math.min(2, facts.risks) + "/2";
     case "haste": {
-      const left = Math.ceil(HASTE_SECONDS - elapsed);
-      if (left <= 0) return elapsed > HASTE_SECONDS ? "逐光超时" : "逐光 0:00";
+      const limit = hasteSeconds(facts.vigil);
+      const left = Math.ceil(limit - elapsed);
+      if (left <= 0) return elapsed > limit ? "逐光超时" : "逐光 0:00";
       return "逐光 " + Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0");
     }
     default: return "";

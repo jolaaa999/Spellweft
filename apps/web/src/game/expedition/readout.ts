@@ -8,7 +8,12 @@ import { areas, distance, walkingMap } from "./layout";
 import { mechanismView } from "./mechanisms";
 import { clues, clueGoal, device, expedition, seals, REQUIRED, type Expedition } from "./progress";
 import { nearSite } from "./runtime";
-import type { ExpeditionView, ExpeditionPoint as Point, SiteView } from "./types";
+import { currentVigil, guarding } from "./vigilJourney";
+import type { VigilFrame } from "./vigil/types";
+import type { ExpeditionBiome, ExpeditionView, ExpeditionPoint as Point, SiteView } from "./types";
+
+/** 出发时只带入已点亮的各域次数，场内无法写入永久战果。 */
+export type VigilChart = Readonly<Partial<Record<ExpeditionBiome, number>>>;
 
 export interface JourneyReadout {
   rank:number;
@@ -17,7 +22,8 @@ export interface JourneyReadout {
   required:number;
   count:number;
   goal:number;
-  mode:"trail"|"summon"|"duel"|"travel"|"altar"|"boss";
+  mode:"trail"|"summon"|"duel"|"vigil"|"travel"|"altar"|"boss";
+  vigil?: VigilFrame;
   foe:string;
   title:string;
   hint:string;
@@ -29,7 +35,7 @@ export interface JourneyReadout {
   angle:number;
   metres:number;
   path:Point[];
-  entries:{id:string;label:string;kind:string;state:string;info:string}[];
+  entries:{id:string;label:string;kind:string;state:string;info:string;star?:"lit"|"unlit"}[];
   trials:number;
   opened:number;
   risks:number;
@@ -38,9 +44,16 @@ export interface JourneyReadout {
 
 function sitesFor(j:Expedition,found:boolean):SiteView[] {
   const paired = isPaired(j);
+  const defending = guarding(j);
   return j.camp.sites.map(site=>{
     const state=device(j,site);
     if (state)return {...site,...mechanismView(site,state)};
+    if (defending && site.kind === "hunt") return {
+      ...site, name: "星冕阵地", status: "active", prompt: "站进青金阵圈守印 · 离阵保留进度",
+    };
+    if (defending && site.kind === "gate") return {
+      ...site, status: "locked", prompt: "星冕封印 · 回猎场守满三拍",
+    };
     if(site.kind==="hunt")return {...site,name:(paired ? "双猎·" : "") + eliteName(site.biome),
       status:j.secured?"cleared":j.eliteId!==null?"active":found?"ready":"locked",
       prompt:found ? paired ? "G 挑战双猎 · 本体与上一站残影" : "G 挑战"+eliteName(site.biome) : "寻踪中 · 清敌、解谜或开箱"};
@@ -90,7 +103,7 @@ function follow(s:CombatState,world:WorldRuntime,target:Point) {
   return route;
 }
 
-export function readJourney(s:CombatState,world:WorldRuntime):JourneyReadout|undefined {
+export function readJourney(s:CombatState,world:WorldRuntime,chart?:VigilChart):JourneyReadout|undefined {
   const j=expedition(s);
   if(!j)return;
   const count=clues(s,j),goal=clueGoal(j),found=count>=goal;
@@ -101,7 +114,8 @@ export function readJourney(s:CombatState,world:WorldRuntime):JourneyReadout|und
   const survivor = duelPair?.some(e => e.beaten) && live;
   const foe = survivor ? survivor.name : eliteName(j.camp.biome) +
     (paired ? "与残影·" + eliteName(j.route.at(-2)!) : "");
-  const mode=j.summoned?"boss":j.secured?(j.camp.rank===3?"altar":"travel"):
+  const vigil = currentVigil(j, s);
+  const mode=j.summoned?"boss":guarding(j)?"vigil":j.secured?(j.camp.rank===3?"altar":"travel"):
     j.eliteId!==null?"duel":found?"summon":"trail";
   const inside=nearSite(s,j);
   const pos=s.player.position;
@@ -112,9 +126,12 @@ export function readJourney(s:CombatState,world:WorldRuntime):JourneyReadout|und
   const nextPad=trial?.pads?.find(p=>p.state==="next");
   const focus=sites.find(t=>t.id===j.tracker&&t.status!=="cleared");
   const priority=sites.filter(t=>t.status==="ready").sort((a,b)=>distance(pos,a)-distance(pos,b));
-  const objective=j.secured?"gate":"hunt";
+  const objective=j.secured && mode!=="vigil"?"gate":"hunt";
   const dualTarget = duelPair && live ? sites.find(t => t.kind === "hunt") : undefined;
-  const target=hazard??(choosing?near:undefined)??trial??dualTarget??focus??
+  const defence = mode==="vigil" ? sites.find(t=>t.kind==="hunt") : undefined;
+  const stars = j.ascent?.vigil ? chart : undefined;
+  const unvisited = stars && mode === "travel" ? priority.find(t => t.destination && !stars[t.destination]) : undefined;
+  const target=hazard??(choosing?near:undefined)??trial??dualTarget??focus??defence??unvisited??
     (mode==="trail"?priority[0]:priority.find(t=>t.kind===objective))??sites.find(t=>t.kind===objective)!;
   const at=live?.position??nextPad??target;
   const path=live||hazard||j.summoned?[]:follow(s,world,at);
@@ -124,20 +141,30 @@ export function readJourney(s:CombatState,world:WorldRuntime):JourneyReadout|und
     eliteTip(eliteBiome(live.definitionId) ?? j.camp.biome):
     mode==="trail"?"清敌寻踪 · 踏盘与宝箱加速":
     mode==="summon" ? paired ? "双猎已就绪 · 在猎场按 G" : "踪迹已齐 · 在猎场按 G" :
+    mode==="vigil" && focus && focus.kind!=="hunt" && !vigil?.omens.length ?
+      "追踪 · "+focus.name+"，守印进度保留" :
+    mode==="vigil" ? vigil?.omens.length ? vigil.hint : vigil?.inside ?
+      "守住青金阵圈 · 危险时可离阵" : "回到青金阵圈 · 离阵保留进度" :
+    mode==="travel" && stars && target.destination ?
+      (stars[target.destination] ? "星图已亮 · M 可换路线" : "尚未点亮 · 本局通关后记录") :
     mode==="travel"?"选择中继门 · M 查看去向":
     mode==="altar"?"抵达祭坛后按 G 唤醒守卫":"击败遗迹守卫");
   const prompt=hazard?.prompt??trial?.hint??near?.prompt??"";
   return {
     rank:j.camp.rank,seals:seals(j),required:REQUIRED,count,goal,mode,foe,
-    ...(duelPair && { duelPair }),
+    ...(duelPair && { duelPair }), ...(vigil && { vigil }),
     title:live?.name??(nextPad?"回响踏盘 "+nextPad.order:target.name),
     hint,prompt,choosing,hazard:hazard?.hazard?.remaining,
     targetId:target.id,tracker:j.tracker,angle,metres:Math.round(distance(pos,at)),path,
     entries:sites.map(t=>({
       id:t.id,label:t.kind==="hunt" && survivor ? survivor.name : t.name,kind:t.kind,state:t.status,
-      info:t.status==="cleared"?"已完成":t.kind==="cache"?"稳取或避险 · +10 / 16":
+      ...(stars && t.destination && { star: stars[t.destination] ? "lit" as const : "unlit" as const }),
+      info:mode==="vigil" && t.kind==="hunt"?"守印中 · 离阵保留进度":
+        mode==="vigil" && t.kind==="gate"?"守满三拍后开放":
+        t.status==="cleared"?"已完成":t.kind==="cache"?"稳取或避险 · +10 / 16":
         t.kind==="trial"?"按序点亮 · +22":t.kind==="hunt"?(
           survivor ? "双猎 · 还余一敌" : paired ? "双猎 · 同获一印" : found?"击败取得猎印":"收集踪迹"):
+        t.destination && stars ? (stars[t.destination] ? "星图已亮 · "+stars[t.destination]+" 胜" : "星图未亮 · 通关点亮") :
         t.destination?"中继门 · 仅此一程":"终战 · 主动开启",
     })),
     trials:j.trials,opened:j.opened,risks:j.risks,itinerary:j.route.map(k=>areas[k]),

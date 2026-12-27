@@ -1,4 +1,8 @@
 import { changeRegion, hasWards, startWards, wardChoice, wardRoute } from "./wards/director";
+import { earnedBeats, vigilSite } from "./vigilJourney";
+import { trailGoal, trailByTime, trailByDevice, validSealTime, validStop, type VigilStop } from "./vigilTime";
+import { newVigil, readVigil, type VigilState } from "./vigil";
+import { VIGIL_BEATS } from "./vigil/types";
 import { captureGifts } from "../draft/adventure";
 import { copyChoice, ordinary, validChoice, type AscentChoice, type EclipseTier, type VoyageFacts } from "./ascent";
 import { newSalvage, readSalvage, type Salvage } from "./salvage";
@@ -26,6 +30,9 @@ export interface Expedition {
   /** 已离开的站点只留完成凭据，本站仍取实际的机关状态。 */
   stops?: FinishedStop[];
   eclipse?: EclipseState;
+  vigil?: VigilState;
+  /** 本站最后一个必需的击杀事件实际入账的战斗秒。 */
+  vigilSealAt?: number;
   route:Biome[];
   camp:Camp;
   tracker:string|null;
@@ -45,19 +52,22 @@ export interface Expedition {
   risks:number;
 }
 
-interface FinishedStop {
+interface FinishedStop extends VigilStop {
   biome: Biome;
   huntId: number;
   trial: boolean;
   chest: "safe" | "risk" | null;
 }
 
-function lastStop(previous: Expedition): FinishedStop {
+function lastStop(previous: Expedition, departedAt: number): FinishedStop {
   const trial = previous.devices.find(d => d.kind === "trial");
   const cache = previous.devices.find(d => d.kind === "cache");
   const huntId = previous.huntIds.at(-1);
   if (!previous.secured || !huntId || !trial || !cache) throw Error("中继门缺少上一站猎印");
-  return { biome: previous.camp.biome, huntId, trial: trial.done, chest: cache.done ? cache.choice : null };
+  if (previous.ascent?.vigil && (previous.vigil?.beats !== VIGIL_BEATS || previous.vigilSealAt === undefined))
+    throw Error("该站尚未完成守印");
+  return { biome: previous.camp.biome, huntId,
+    ...(previous.vigil && { vigilBeats: previous.vigil.beats, vigilSealAt: previous.vigilSealAt, departedAt }), trial: trial.done, chest: cache.done ? cache.choice : null };
 }
 
 const journeys=new WeakMap<CombatState,Expedition>();
@@ -67,6 +77,7 @@ export function voyageFacts(s: CombatState): VoyageFacts | undefined {
   if (!j?.ascent) return;
   return {
     ...copyChoice(j.ascent), route: [...j.route], seals: seals(j),
+    ...(j.ascent.vigil && { vigilBeats: earnedBeats(j) }),
     ...(j.ascent.dual && { duets: j.pairs!.filter(p => p.primaryDown && p.echoDown).length }),
     opened: j.opened, risks: j.risks, trials: j.trials,
   };
@@ -92,13 +103,17 @@ export function captureExpedition(s:CombatState) {
 }
 export function seals(j:Expedition) {return j.camp.rank-1+Number(j.secured);}
 export function device(j:Expedition,site:Site) {return j.devices.find(d=>d.id===site.id);}
-export function clueGoal(j:Expedition) {return 90+20*j.camp.rank;}
+export function clueGoal(j:Expedition) {return trailGoal(j.camp.rank);}
+function siteClues(j: Expedition) {
+  let bonus = 0;
+  for (const item of j.devices) if (item.done) bonus += trailByDevice(item.kind === "trial", item.kind === "cache" && item.choice === "risk");
+  return bonus;
+}
 /** 时间负责基础进度。清群加快辨认足迹，机关和宝箱直接补足一段。 */
 export function clues(s:CombatState,j:Expedition) {
   const seconds=Math.max(0,s.run.elapsed-j.since);
   const caught=Math.max(0,s.run.kills-j.enteredKills);
-  let n=.65*seconds+Math.min(.72*seconds,.12*caught);
-  for(const record of j.devices)if(record.done)n+=record.kind==="trial"?22:record.choice==="risk"?16:10;
+  const n=trailByTime(seconds,caught)+siteClues(j);
   return Math.min(clueGoal(j),Math.floor(n+1e-7));
 }
 export function ready(s:CombatState,j:Expedition){return clues(s,j)>=clueGoal(j);}
@@ -107,9 +122,10 @@ export function installCamp(s:CombatState,camp:Camp,prior?:Expedition,choice = p
     ...(choice && {
       ascent: copyChoice(choice), salvage: newSalvage(),
       ...(choice.dual && { pairs: prior?.pairs?.map(p => ({ ...p })) ?? [] }),
-      stops: prior ? [...(prior.stops ?? []), lastStop(prior)] : [],
+      stops: prior ? [...(prior.stops ?? []), lastStop(prior, s.run.elapsed)] : [],
     }),
     ...(choice && choice.tier > 0 && { eclipse: newEclipse() }),
+    ...(choice?.vigil && { vigil: newVigil() }),
     version:1,...(hasWards(s)&&{tactics:1 as const}),route:[...(prior?.route??[]),camp.biome],camp,tracker:null,
     since:s.run.elapsed,enteredKills:s.run.kills,eliteId:null,huntIds:[...(prior?.huntIds??[])],secured:false,summoned:false,
     devices:camp.sites.filter(k=>k.kind==="trial"||k.kind==="cache").map(newMechanism),
@@ -169,7 +185,7 @@ export function restoreExpedition(s:CombatState,raw:Expedition|undefined,world?:
   if (choice !== undefined) {
     if (!validChoice(choice) || !guard || !frozen ||
         choice.tier !== frozen.tier || choice.sigil !== frozen.sigil || choice.oath !== frozen.oath ||
-        choice.dual !== frozen.dual ||
+        choice.dual !== frozen.dual || choice.vigil !== frozen.vigil ||
         s.spawn.boss?.definition.maxHp !== guardianHealth(choice.tier) ||
         !Number.isFinite(s.run.elapsed) || Math.abs(s.time - s.run.elapsed) > 1e-6 ||
         !Array.isArray(raw.stops) || raw.stops.length !== route.length - 1) return invalid();
@@ -226,12 +242,17 @@ export function restoreExpedition(s:CombatState,raw:Expedition|undefined,world?:
       raw.enteredKills<c.rank-1)return invalid();
   const ids=Array.from(raw.huntIds);
   if (choice) {
+    let since = 0;
     const past = Array.from(raw.stops!, (stop, index): FinishedStop => {
       if (!stop || stop.biome !== route[index] || stop.huntId !== ids[index] ||
+          !validStop(stop, (index + 1) as 1 | 2, stop.trial, stop.chest, since, !!choice.vigil) ||
           typeof stop.trial !== "boolean" ||
           (stop.chest !== null && stop.chest !== "safe" && stop.chest !== "risk")) return invalid();
-      return { biome: stop.biome, huntId: stop.huntId, trial: stop.trial, chest: stop.chest };
+      if (choice.vigil) since = stop.departedAt!;
+      return { biome: stop.biome, huntId: stop.huntId, trial: stop.trial, chest: stop.chest,
+        ...(choice.vigil && { vigilBeats: VIGIL_BEATS, vigilSealAt: stop.vigilSealAt, departedAt: stop.departedAt }) };
     });
+    if (choice.vigil && since !== raw.since) return invalid();
     if (!trial || !chest ||
         raw.trials !== past.filter(r => r.trial).length + Number(trial.done) ||
         raw.opened !== past.filter(r => r.chest !== null).length + Number(chest.done) ||
@@ -247,6 +268,16 @@ export function restoreExpedition(s:CombatState,raw:Expedition|undefined,world?:
       s.boss.spawned&&!j.summoned||j.summoned&&seals(j)!==REQUIRED||
       j.secured&&(j.eliteId!==null||s.run.kills<=j.enteredKills)||
       (j.eliteId!==null||j.secured)&&!ready(s,j))invalid();
+  if (choice?.vigil) {
+    if (j.secured) {
+      if (!validSealTime(raw.vigilSealAt, j.camp.rank, j.since, siteClues(j), s.run.kills - j.enteredKills) ||
+          raw.vigilSealAt > s.run.elapsed) return invalid();
+      j.vigilSealAt = raw.vigilSealAt;
+    } else if (raw.vigilSealAt !== undefined) return invalid();
+    const held = j.vigilSealAt === undefined ? 0 : s.run.elapsed - j.vigilSealAt;
+    j.vigil = readVigil(raw.vigil, vigilSite(j), j.secured, held);
+    if (j.summoned && j.vigil.beats !== VIGIL_BEATS) return invalid();
+  } else if (raw.vigil !== undefined || raw.vigilSealAt !== undefined) return invalid();
   restoreHunts(s, j, raw.pairs, sightings);
   if(!reachableCamp(world,j.camp))throw Error("远征站点或机关道路无法通行");
   journeys.set(s,j);

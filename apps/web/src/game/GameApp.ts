@@ -40,6 +40,9 @@ import { refineDrops } from "./expedition/salvage";
 import { startSigil } from "./expedition/startSigil";
 import { resumeEclipse, eclipseStatus } from "./expedition/eclipse";
 import { EclipseView } from "./expedition/eclipse/view";
+import { currentVigil, earnedBeats, guarding } from "./expedition/vigilJourney";
+import { VigilArt } from "./expedition/vigilArt";
+import { resumeVigil } from "./expedition/vigil";
 import { AscentMarks } from "./expedition/ascentMarks";
 import { canCross, curtainStep, waitingForWorld } from "./passage/route";
 import { RealmClimate } from "./passage/climate";
@@ -49,7 +52,7 @@ import { RelicView } from "./relics/view";
 import type { EquippedRelic } from "./relics/catalog";
 import { reserveSites } from "./expedition/reservations";
 import { hasOpenChest, nearSite, beforeJourneyStep, recordHunt, useSite, type JourneyPort } from "./expedition/runtime";
-import { readJourney, routePois, sceneFrame } from "./expedition/readout";
+import { readJourney, routePois, sceneFrame, type VigilChart } from "./expedition/readout";
 import { expeditionWaves } from "./expedition/waves";
 import { ExpeditionScenery } from "./expedition/scenery";
 import { TrailFeedback } from "./expedition/feedback";
@@ -279,6 +282,7 @@ export interface GameBootOptions {
   acceptRelic?: (gear: EquippedRelic) => boolean;
   ascent?: AscentChoice;
   acceptAscent?: (value: AscentChoice) => boolean;
+  vigilChart?: VigilChart;
   /** 会话结算 id 不等于由地图种子派生的存档槽 id。 */
   adventureRunId?: string;
   profileKey?: string;
@@ -456,6 +460,7 @@ export class GameApp {
   private readonly trailFeedback: TrailFeedback;
   private readonly wards: WardView;
   private readonly eclipse: EclipseView;
+  private vigilArt?: VigilArt;
   private readonly ascentMarks: AscentMarks;
   private readonly relicView: RelicView;
   private initialRelic?: EquippedRelic;
@@ -1760,6 +1765,7 @@ export class GameApp {
     this.combat = restored.combat;
     this.initialRelic = restored.kit?.relic && { ...restored.kit.relic };
     resumeEclipse(expedition(this.combat)?.eclipse);
+    resumeVigil(expedition(this.combat)?.vigil);
     this.expeditionScenery?.reset();
     hud.pauseTarget = undefined;
     this.spawnBiomeId = null;
@@ -2389,13 +2395,14 @@ export class GameApp {
     hud.regionLabel = region?.label ?? (fringe ? "荒野边界" : "未知区域");
     hud.biomeLabel = region?.biomeId ?? (fringe ? "frontier" : "-");
     // 本轮先发布地图，地点编号和发现数与新目标在同一帧生效。
-    this.navigation = readJourney(this.combat,this.world);
+    this.navigation = readJourney(this.combat,this.world,this.boot?.vigilChart);
     hud.journey = this.navigation;
     const active = expedition(this.combat);
     const prior = hud.voyage;
     if (!active) hud.voyage = undefined;
     else if (!prior || prior.tier !== (active.ascent?.tier ?? 0) || prior.oath !== (active.ascent?.oath ?? null) ||
         prior.sigil !== active.ascent?.sigil || prior.dual !== active.ascent?.dual ||
+        prior.vigil !== active.ascent?.vigil || prior.vigilBeats !== earnedBeats(active) ||
         prior.seals !== hud.journey?.seals ||
         prior.trials !== active.trials || prior.opened !== active.opened || prior.risks !== active.risks ||
         prior.route.length !== active.route.length || prior.route.at(-1) !== active.camp.biome) {
@@ -2791,7 +2798,7 @@ export class GameApp {
         hud.entering||this.saveGate?.paused||this.combat.run.phase!=="playing")return false;
     const active=expedition(this.combat)!;
     const gate=nearSite(this.combat,active);
-    if(action==="use"&&gate?.destination&&active.secured&&!active.summoned&&
+    if(action==="use"&&gate?.destination&&active.secured&&!active.summoned&&!guarding(active)&&
        !active.devices.some(d=>d.kind==="cache"&&d.remaining>0)){
       // 等遮罩真正绘制后再同步生成，读写门持有期间既不移动，也不提前算作抵达。
       this.beginEntry();
@@ -3378,6 +3385,7 @@ export class GameApp {
     this.trailFeedback?.reset();
     this.wards?.reset();
     this.eclipse?.reset();
+    this.vigilArt?.reset();
     this.ascentMarks?.reset();
     this.relicView?.reset();
     hud.relic = undefined;
@@ -3561,10 +3569,14 @@ export class GameApp {
       this.wards?.update(guards, effectDt, this.surfaceQuality);
       this.ascentMarks?.update(this.combat, effectDt);
       this.relicView?.update(this.combat, effectDt, this.surfaceQuality);
-      this.eclipse?.update(expedition(this.combat)?.eclipse, this.combat, effectDt, this.surfaceQuality);
+      const expeditionState = expedition(this.combat);
+      this.eclipse?.update(expeditionState?.eclipse, this.combat, effectDt, this.surfaceQuality);
+      const vigil = expeditionState?.vigil && currentVigil(expeditionState, this.combat);
+      if (vigil && !this.vigilArt) this.vigilArt = new VigilArt(this.scene);
+      this.vigilArt?.update(vigil, this.combat.time, this.surfaceQuality);
       this.audioBinding?.wards?.(guards, effectDt > 0 && !hold && !this.saveGate.capturesState);
       this.climate?.update(this.world, playerPosition, effectDt);
-      const obscured = hud.entering || hud.map.open || !!expedition(this.combat)?.eclipse?.pulse || !!this.explore?.trackedId ||
+      const obscured = hud.entering || hud.map.open || !!expeditionState?.eclipse?.pulse || !!vigil?.omens.length || !!this.explore?.trackedId ||
         this.combat.enemies.some(e => e.alive && e.windupTimer > 0 &&
           (e.position.x-playerPosition.x)**2+(e.position.z-playerPosition.z)**2 < 72);
       this.air.update(playerPosition, this.explore?.region?.biomeId ?? hud.biomeLabel, this.combat.time,
@@ -4049,6 +4061,7 @@ export class GameApp {
     this.trailFeedback?.dispose();
     this.wards?.dispose();
     this.eclipse?.dispose();
+    this.vigilArt?.dispose();
     this.ascentMarks?.dispose();
     this.relicView?.dispose();
     hud.relic = undefined;

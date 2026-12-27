@@ -8,6 +8,7 @@ import { challenger } from "./opposition";
 import { echoDefinition, isPaired, openPair, quarry, recordPairDeath, weaveAttacks } from "./duet/bond";
 import { tickEclipse } from "./eclipse";
 import { answerSeal } from "./reprisal";
+import { advanceGuard, guarding } from "./vigilJourney";
 import { areas, distance, surveyDestination, type Camp } from "./layout";
 import { MECHANISM_REACH, interactMechanism, stepMechanism, type MechanismSignal } from "./mechanisms";
 import { clues, clueGoal, configureGuardian, device, expedition, installCamp, ready, seals, REQUIRED, type Expedition } from "./progress";
@@ -127,6 +128,7 @@ export function beforeJourneyStep(s:CombatState,dt:number,port:JourneyPort) {
     advanceWards(s,dt);
   }
   eclipseStep(s, j, port, dt);
+  if (j.vigil && s.run.phase === "playing" && s.player.alive) advanceGuard(s, j, dt, port);
   for(const d of j.devices){
     if(d.done||s.run.phase!=="playing")continue;
     if(d.kind==="cache"?!d.choosing&&d.choice===null:!d.started)continue;
@@ -159,10 +161,12 @@ export function recordHunt(s:CombatState,e:Extract<CombatEvent,{type:"enemy-died
 
   // 无论先后手，三枚猎印只存本站本体编号。先封存，再发出唯一的战利品及升级事件。
   j.huntIds.push(j.eliteId);
+  if (j.vigil) j.vigilSealAt = s.run.elapsed;
   j.eliteId=null;j.secured=true;j.tracker=null;
   port.effect?.("seal",e.position);
   const bonus=award(s,j,"seal",port);
-  port.message("猎印 "+seals(j)+"/"+REQUIRED+" · "+(paired ? "双猎完成" : eliteName(j.camp.biome)+" 已击败")+"　"+bonus);
+  port.message("猎印 "+seals(j)+"/"+REQUIRED+" · "+(paired ? "双猎完成" : eliteName(j.camp.biome)+" 已击败")+"　"+bonus+
+    (j.vigil ? "　回到猎场，守印三拍" : ""));
   return true;
 }
 
@@ -193,6 +197,7 @@ function startHunt(s:CombatState,j:Expedition,site:Site,port:JourneyPort) {
 function goThrough(s:CombatState,j:Expedition,site:Site,port:JourneyPort) {
   if(!j.secured){port.message(isPaired(j) ? "先击败本体与残影，取得猎印" : "先击败本域精英，取得猎印");return}
   if(j.summoned||s.boss.spawned)return;
+  if(guarding(j)){port.message("星冕尚未点亮 · 回猎场守满三拍");return}
   if(j.devices.some(d=>d.kind==="cache"&&d.remaining>0)){port.message("先躲过宝箱机关");return}
   if(!site.destination){
     if(seals(j)!==REQUIRED)return;
