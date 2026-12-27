@@ -16,7 +16,7 @@ export class CriticalArt {
   push(at: { x: number; y: number; z: number }, element: string, incoming: boolean, damage: number): void {
     if (!(damage > 0) || !Number.isFinite(damage) || !Number.isFinite(at.x) ||
         !Number.isFinite(at.y) || !Number.isFinite(at.z)) return;
-    const size = .92 + .26*damage/(damage+32);
+    const size = incoming ? .92 + .26*damage/(damage+32) : .51 + .15*damage/(damage+32);
     const y = Math.max(.86,at.y);
     const hits = this.hits;
     // 多重弹在同一受击者身上只展开一次。连续命中不反复把正在爆开的笔触拉回原点。
@@ -46,7 +46,7 @@ export class CriticalArt {
     // 零预算帧也照常退场，暂停时只取原样。不能拿真实时间补算一次爆发。
     for (let i = 0; i < hits.length;) {
       const h = hits[i];
-      h.t += step/(this.reduced ? .4 : h.incoming ? .62 : .74);
+      h.t += step/(h.incoming ? this.reduced ? .4 : .62 : .37);
       if (h.t >= 1) {
         hits.splice(i,1);
         continue;
@@ -77,7 +77,7 @@ export class CriticalArt {
         const d = Math.max(0,1-(dx*dx+dy*dy)/9);
         overlap += d*d*(1-q.t);
       }
-      this.paint(ink,h,share,full,1/(1+.58*overlap));
+      this.paint(ink,h,h.incoming ? share : Math.min(share,14),full,(h.incoming ? 1 : .82)/(1+.85*overlap));
     }
     if (priority >= 0) this.paint(ink,hits[priority],end-ink.quads,full,1);
   }

@@ -155,11 +155,11 @@ export class Lanterns {
     for(const shot of state.projectiles) {
       if(!shot.alive||shot.owner!=="player")continue;
       const p=shot.position;
-      this.submit(p.x,Math.max(.46,p.y),p.z,auraColour(shot.element),Math.min(2.55,1.42+shot.radius*2.3),.31);
+      this.submit(p.x,Math.max(.46,p.y),p.z,auraColour(shot.element),Math.min(1.94,1.03+shot.radius*1.6),.23);
     }
     for(const field of state.fields) {
       const p=field.position;
-      this.submit(p.x,.45,p.z,auraColour(field.kind==="mend"?"mend":field.element),.7+Math.min(5,field.radius),.32);
+      this.submit(p.x,.45,p.z,auraColour(field.kind==="mend"?"mend":field.element),.35+Math.min(3.5,field.radius),.19);
     }
     const elapsed=Math.max(0,Math.min(.075,dt));
     for(const b of this.pool) {

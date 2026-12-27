@@ -29,7 +29,7 @@ export function strike(b: Brush, h: Hit, reduced: boolean): void {
   const press = reduced ? 1 : smooth(t/.096);
   const burst = reduced ? .42 : spread((t-.083)/.35);
   const flash = reduced ? fade : 1-smooth((t-.25)/.38);
-  const root = .815+.39*(1-press)+.24*burst;
+  const root = (.815+.39*(1-press)+.24*burst)*(incoming ? 1 : .53);
   for (let side = -1; side <= 1; side += 2) {
     const x = side*root, angle = side > 0 ? Math.PI : 0;
     const width = size*(.223+.17*burst);
@@ -59,7 +59,7 @@ function wings(b: Brush, h: Hit, root: number, burst: number, flash: number, pha
     const tip = incoming ? VERMILION : i%2 ? pen.light : PALE_GOLD;
     for (let s = -1; s <= 1; s += 2) {
       const a = tilt + .076*Math.sin(seed+i+s);
-      const length = size*burst*(incoming ? 1.62 : 2.16)*(1-.17*Math.abs(row));
+      const length = size*burst*(incoming ? 1.62 : 1.17)*(1-.17*Math.abs(row));
       const dx = s*length*Math.cos(a), lift = length*Math.sin(a);
       const dy = Math.max(-.61,.74*lift), dz = .68*lift-.06*row;
       const sy = b.project(dy,dz), half = .5*Math.hypot(dx,sy);

@@ -148,9 +148,9 @@ const qualityOptions = [
   { id: "high" as const, label: "高" },
 ];
 const flairOptions = [
-  { id: "soft", label: "柔和", hint: "收敛亮闪和碎屑，保留法术形态与敌方预警。" },
-  { id: "full", label: "标准", hint: "弹芯和尾迹保持同等比重，适合长时间游玩。" },
-  { id: "vivid", label: "绚丽", hint: "突出弹芯、弧光和击杀余辉，画质可以单独调整。" },
+  { id: "soft", label: "柔和", hint: "只留短尾、弹芯与必要的命中火星，保留敌方预警。" },
+  { id: "full", label: "标准", hint: "近身收敛光晕，弹道清楚，命中时碎屑短促散开。" },
+  { id: "vivid", label: "绚丽", hint: "命中和连携时增强粒子，弹幕密集时减少装饰。" },
 ] as const;
 const guideOptions = [
   { id: "none", label: "关闭", hint: "仅保留地图和罗盘指引。" },

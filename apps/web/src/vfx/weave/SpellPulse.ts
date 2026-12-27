@@ -6,7 +6,7 @@ import { InkBatch, Shape } from "./InkBatch";
 import { drawWeaverSeal } from "./WeaverSeals";
 import { etchOf, fieldInk, infusions, inkFor, palette, signature, TAU, type Signature } from "./SpellInk";
 
-const lifetime = { hit: .56, cast: .24, trigger: .53, explosion: .8, chain: .27, beam: .21 };
+const lifetime = { hit: .51, cast: .155, trigger: .37, explosion: .8, chain: .27, beam: .21 };
 export type PulseKind = keyof typeof lifetime;
 type Ink = ReturnType<typeof inkFor>;
 
@@ -23,7 +23,7 @@ function arc(b: InkBatch, x: number,y: number,z: number, tx: number,ty: number,t
   let joint = -1, filament = -1;
   const gold = c === palette.lightning;
   // 主弧的折点随同一颗种子小幅摆动。脉冲沿着连锁方向通过，不逐帧重抽整条路径。
-  const scale = 1+(.39+.08*(b.stage ?? 0))*(b.gain ?? 1);
+  const scale = .87+(.15+.02*(b.stage ?? 0))*(b.gain ?? 1);
   // 最急的可接折角最多拉宽 sqrt(2/.58) 倍。留出 .096 的向下扰动，
   // 让从脚底抬到 .75 的连锁在脉冲峰值和不同机位下仍有离地间隙。
   const width = Math.min((gold ? .24 : .202)*scale,.237/Math.max(.1,Math.abs(b.upY)));
@@ -117,7 +117,7 @@ export class SpellPulse {
 
   /** 只作用于短暂的光和碎屑。越拥挤越靠近原尺寸，所有落地边界单独取模拟半径。 */
   private accentScale(b: InkBatch): number {
-    return 1+(.42+.095*(b.stage ?? 0))/(1+.54*this.overlap);
+    return 1+(.092+.024*(b.stage ?? 0))/(1+.86*this.overlap);
   }
 
   /**
@@ -142,10 +142,10 @@ export class SpellPulse {
     const accentScale = this.accentScale(b);
     const spray = 1+.62*(accentScale-1);
     // 短促点亮，避免连续普攻在受击目标上长期叠白。后段只亮外围碎片。
-    b.stamp(Shape.Glow,x,y,z,(heavy ? 2.12 : 1.67)*spray,1.38*spray,facing,c.ink,.74*a*a);
-    if (quality>.45) b.stamp(Shape.Glow,x,.051,z,1.15,1.15,0,c.ink,.36*a*a,true);
+    b.stamp(Shape.Glow,x,y,z,(heavy ? 1.48 : 1.12)*spray,.91*spray,facing,c.ink,.62*flash);
+    if (quality>.45 && t<.38) b.stamp(Shape.Glow,x,.051,z,.81,.81,0,c.ink,.29*flash,true);
     const entry = heavy ? facing+Math.PI*.5 : solar ? facing+.33 : facing;
-    b.stamp(Shape.Flare,x,y,z,(needle ? 2.09 : heavy ? 1.92 : 1.54)*accentScale,(needle ? .85 : 1.11)*spray,
+    b.stamp(Shape.Flare,x,y,z,(needle ? 1.44 : heavy ? 1.51 : 1.17)*accentScale,(needle ? .53 : .79)*spray,
       entry+.12,whiteHeat,(b.reduced ? .56 : .94)*flash,false,seed/TAU+t);
     if (heavy || spinCut) {
       // 前方短促弧痕强调重击方向。轮刃的两道切口沿圆周收束。
@@ -155,7 +155,7 @@ export class SpellPulse {
     }
     if (t<.4) {
       // 首击绽出弹心同源的元素纹，不同角度、不同介质也能认出母法术。
-      const scale = (.57+.81*(1-flash))*accentScale;
+      const scale = (.45+.45*(1-flash))*accentScale;
       const spin = solar ? .86*t : ice ? .18*t : astral ? -1.8*t : leaf ? .98*t : 0;
       const heat = 1-t/.4;
       b.stamp(etchOf(c),x,y,z,scale,scale*(fire ? .61 : leaf ? .743 : .895),facing+spin,
@@ -195,7 +195,7 @@ export class SpellPulse {
       }
     }
 
-    const count = Math.ceil(13*quality/(1+.23*this.overlap));
+    const count = Math.ceil(9*quality/(1+.42*this.overlap));
     let emitted = 0;
     for (let i=0; i<count; i++) {
       const spin = hash01(seed+i*7), energy = hash01(seed-i*5);
@@ -215,7 +215,7 @@ export class SpellPulse {
       const elapsed = phase*lifetime.hit;
       const lift = elapsed*((fire ? 2.31 : 1.53)+spin*2.3-elapsed*(fire ? 2.6 : ice ? 10.8 : 6));
       const px = x+dx, py = Math.max(.1,y+lift), pz = z+dz;
-      const size = (accent ? .292+.147*spin : .163+.132*spin)*Math.sqrt(fade)*(heavy ? 1.16 : 1)*spray;
+      const size = (accent ? .236+.089*spin : .077+.067*spin)*Math.sqrt(fade)*(heavy ? 1.16 : 1)*spray;
       const tilt = Math.atan2(dz*b.upZ+lift*b.upY,dx);
       const drop = medium && i%3===1 && !accent;
       const color = drop ? medium.color : fire ? (phase>.67 ? 0xff6a18 : accent ? 0xff9413 : spin>.49 ? whiteHeat : c.light)
@@ -224,11 +224,11 @@ export class SpellPulse {
         : solar ? Shape.Crystal : spark && i%3===2 ? Shape.Fork : ice ? Shape.IceVein : leaf ? Shape.Bramble : c.speck;
       const slender = fire || leaf || kind === Shape.Crystal || kind === Shape.IceVein;
       // 第一枚碎片的光晕额度已用于着地点，避免增加同屏直击的几何预算。
-      if (accent && i>0 && phase>.04 && quality>.45) {
+      if (accent && i===4 && phase>.04 && phase<.42 && quality>.45) {
         b.stamp(Shape.Glow,px,py,pz,size*2,size*2,0,c.ink,.48*fade);
       }
       if (i%2 && phase>.02 && phase<.62 && quality>.45) {
-        const streak = Math.min(.82,(1-phase)*.48*spray);
+        const streak = Math.min(.38,(1-phase)*.31*spray);
         b.line(px,py,pz,px-streak*dx,py-streak*lift,pz-streak*dz,
           size*.45,.003,c.light,.72*fade,c.tail,.1*fade);
       }
@@ -315,8 +315,8 @@ export class SpellPulse {
       const start = this.heading === undefined ? seed : Math.atan2(Math.sin(this.heading)*b.upZ,Math.cos(this.heading));
       const turn = start + spread*(trigger ? .52 : -.41);
       const teeth = (this.apertures-1 + t*.996)/8;
-      const iris = r*scale*(.37+.63*spread);
-      b.stamp(Shape.Aperture,x,trigger ? y : .061,z,iris,iris,turn,c.light,(cast ? .82 : .92)*a,!trigger,teeth);
+      const iris = r*scale*(.29+.44*spread);
+      b.stamp(Shape.Aperture,x,trigger ? y : .061,z,iris,iris,turn,c.light,(cast ? .39 : .76)*a*a,!trigger,teeth);
       const petals = Math.min(full ? (trigger ? 8 : 5) : 3, this.apertures * 2 + 1);
       for (let i=0; i<petals; i++) {
         const theta = turn+i*TAU/petals+spread*(trigger ? 1.13 : -.3);
@@ -334,7 +334,7 @@ export class SpellPulse {
 
     // 爆燃从模拟中心绽开，先亮内核，再向已知范围推进。不在同一点叠满大面积白光。
     const spray = 1+.61*(scale-1);
-    const focus = Math.min(1.55,r*.68)*spray;
+    const focus = Math.min(1.21,r*.58)*spray;
     b.stamp(Shape.Glow,x,y,z,focus*1.67,focus*1.67,0,c.ink,.793*a*a);
     b.stamp(Shape.Flare,x,y,z,focus*1.97,focus*1.16,seed+spread*.2,c.light,.87*flash,false,t);
     const face = this.heading === undefined ? seed : Math.atan2(Math.sin(this.heading)*b.upZ,Math.cos(this.heading));
@@ -367,7 +367,7 @@ export class SpellPulse {
         arc(b,x,y,z,x+Math.cos(dir)*size,y+.2,z+Math.sin(dir)*size,c,seed+j,1-t/.46,.38,t/.46);
       }
     }
-    const count = Math.min(budget.maxExplosionDebris, Math.ceil(31*quality/(1+.36*this.overlap)));
+    const count = Math.min(budget.maxExplosionDebris, Math.ceil(20*quality/(1+.48*this.overlap)));
     let emitted = 0;
     for (let i=0; i<count; i++) {
       // 黄金角散布，按事件种子改变切向初速度和落地时刻。
@@ -445,7 +445,7 @@ const fieldMotion = {
 };
 
 /** 作用半径完全来自战斗快照。坍缩的引力环、向上生长的治愈花和折线风暴各有独立动势。 */
-export function fieldSeal(b: InkBatch, f: VfxField, quality: number, clarity: number): void {
+export function fieldSeal(b: InkBatch, f: VfxField, quality: number, clarity: number, pressure = 0): void {
   const {x,z} = f.position, r = f.radius, age = f.age;
   const c = fieldInk[f.kind], inward = f.kind === "gravity";
   const motion = fieldMotion[f.kind], seed = hash01(f.id);
@@ -455,14 +455,16 @@ export function fieldSeal(b: InkBatch, f: VfxField, quality: number, clarity: nu
   const fade = left*left*(3-2*left);
   // clarity² 是局部重叠数的倒数。叠放时先减薄铺色，窄边单独保底。
   // 末段只退亮度，作用半径不跟着收缩。低档同样绘制原来的两片地纹。
-  const edge = (.47+.51*clarity*clarity)*fade;
-  const fill = (.28+.70*clarity)*clarity*fade;
-  const a = .87*clarity*fade;
+  const edge = (.33+.59*clarity*clarity)*fade;
+  const fill = (.16+.32*clarity)*clarity*fade*(1-.56*pressure);
+  const a = .84*clarity*fade*(1-.48*pressure);
   b.stamp(fieldShape[f.kind],x,.074,z,r,r,0,c.light,edge,true);
   b.stamp(motion.shape,x,.078,z,r,r,0,motion.pigment,fill,true,age*motion.speed+seed);
-  drawWeaverSeal(b, f, quality, clarity);
-  const count = quality*clarity > .45 ? 9 : 4;
-  const scale = 1+(.24+.056*(b.stage ?? 0))*clarity;
+  // 刚落地先报范围。持续期保留场型和准确外沿，让后续飞弹与敌人穿行。
+  const onset = Math.max(0,1-age/.39);
+  drawWeaverSeal(b, f, quality, clarity*(.58+.34*onset)*(1-.41*pressure));
+  const count = quality*clarity > .45 ? (pressure > .5 ? 3 : 5) : 2;
+  const scale = .76+.19*onset;
   for (let i=0; i<count; i++) {
     const t = (age*(inward ? 1.15 : .84)+i*.618)%1;
     const roll = hash01(i+f.id);

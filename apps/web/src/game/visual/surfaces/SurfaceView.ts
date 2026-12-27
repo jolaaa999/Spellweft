@@ -18,7 +18,8 @@ function emit(batch: InkBatch, cells: Cells, c: Readonly<SurfaceCell>, time: num
   const kind = c.kind;
   // 一至三格的小落点保留材质动作。满池仍按同一份稳定种子裁掉装饰。
   const sparse = cells.size < 4;
-  if (!sparse && seed > .36 + quality * .64) return;
+  const detail = cells.size > 42 ? .48 : cells.size > 16 ? .7 : 1;
+  if (!sparse && seed > (.36 + quality * .64) * detail) return;
   const life = Math.min(1, (c.expiresAt - time) * 3.75);
   if (life <= 0) return;
   const age = Math.max(0, time - c.bornAt);

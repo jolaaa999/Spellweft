@@ -1,14 +1,15 @@
 <template>
   <div v-if="hud.phase === 'playing' && hud.menu === 'none' && !hud.map.open && !hud.entering && hud.critical?.labels.length"
-       class="critical-hud" :class="{ dense: hud.critical.labels.length >= 4 }" aria-hidden="true">
+       class="critical-hud" :class="{ dense: hud.critical.labels.length >= 3 }" aria-hidden="true">
     <span v-for="hit in hud.critical.labels" :key="hit.key" class="critical-label"
           :class="hit.incoming ? 'incoming' : 'outgoing'" :data-damage="hit.damage" :data-count="hit.count"
           :style="hitStyle(hit)">
       <span class="ribbon">
         <CriticalMark :incoming="hit.incoming" />
-        <span class="tag">{{ hit.incoming ? "敌方暴击" : "暴击" }}
+        <span v-if="hit.incoming" class="tag">敌方暴击
           <small v-if="hit.count > 1">{{ hit.count }} 击合计</small>
         </span>
+        <small v-else-if="hit.count > 1" class="multiple">×{{ hit.count }}</small>
         <b>{{ hit.incoming ? "−" : "" }}{{ criticalDamage(hit.damage) }}</b>
       </span>
     </span>
@@ -89,6 +90,13 @@ b {
   clip-path: polygon(0 0, 18% 12%, 94% 3%, 94% 9%, 18% 17%, 3% 7%, 5% 72%);
 }
 .incoming b { font-style: normal; color: #fff3e5; text-shadow: 0 2px #6f0824, 0 0 3px #52061e; }
+/* 我方短促金色伤害值，敌方保留方向明确的红底警示。 */
+.outgoing .ribbon { gap:.13em; padding:.06em .17em; }
+.outgoing .ribbon::after,.outgoing .ribbon::before { content:none; }
+.outgoing .ribbon svg { width:1.06em; height:1.06em; }
+.outgoing b { font-size:1.33em; color:#ffe396;
+  text-shadow:-1px -1px 1px #251516,1px 1px 1px #180c0b,0 2px 4px #32140e; }
+.outgoing .multiple { color:#fff2c4; font-size:.8em; order:2; text-shadow:0 1px 2px #120d11; }
 .dense .outgoing { font-size: 12px; }
 @media (max-width: 720px), (max-height: 490px) {
   .critical-label { font-size: 12px; }

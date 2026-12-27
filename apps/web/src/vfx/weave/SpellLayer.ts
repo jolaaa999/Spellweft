@@ -284,11 +284,14 @@ export class SpellLayer {
         this.free.push(path);
       } else if (path.active) this.visible.push(path);
     }
+    // 一发是主角，齐射看方向。只收束装饰预算，保留每枚弹体、地面边界和全部出招信号。
+    const pressure = Math.min(1,Math.max(0,
+      (this.visible.length + this.fieldCount*1.75 + this.pulses.length*.58 - 5) / 16));
     meter(this.ink,this.visible);
     this.ink.cover = actor ? .77 : 0;
     for (const path of this.visible) {
       this.ink.gain = (this.ink.reduced ? .48 : 1)/(1+path.overlap);
-      path.halo(this.ink,now);
+      path.halo(this.ink,now,pressure);
     }
     this.ink.gain = 1;
     this.ink.cover = 0;
@@ -302,22 +305,22 @@ export class SpellLayer {
         const dx = f.position.x-other.position.x, dz = f.position.z-other.position.z;
         overlap += Math.max(0,1-(dx*dx+dz*dz)/(reach*reach));
       }
-      fieldSeal(this.ink,f,quality,1/Math.sqrt(1+overlap));
+      fieldSeal(this.ink,f,quality,1/Math.sqrt(1+overlap),pressure);
     }
     this.ink.cover = actor ? .76 : 0;
     for (const path of this.paths.values()) {
       if (path.tier === "minimal") continue;
-      this.ink.gain = (this.ink.reduced ? .68 : 1)/(1+.61*path.overlap);
+      this.ink.gain = (this.ink.reduced ? .64 : .92)*(1-.35*pressure)/(1+.76*path.overlap);
       // 先让退场的长尾降到单股，再省下拥挤处的装饰。弹芯和触发壳不参与降档。
-      const tight = this.ink.quads > this.ink.capacity*(path.active ? .4 : .26);
-      this.activeParticles += path.trail(this.ink,now,tight ? Math.min(.4,deco) : deco);
+      const tight = pressure > .68 || this.ink.quads > this.ink.capacity*(path.active ? .4 : .26);
+      this.activeParticles += path.trail(this.ink,now,tight ? Math.min(.4,deco) : deco,pressure);
     }
     for (const pulse of this.pulses) pulse.prepare(now);
     meter(this.ink,this.pulses);
     for (let i=this.pulses.length-1; i>=0; i--) {
       const pulse = this.pulses[i];
-      this.ink.gain = (this.ink.reduced ? .69 : 1)/(1+.81*pulse.overlap);
-      const trim = this.ink.quads > this.ink.capacity*.49;
+      this.ink.gain = (this.ink.reduced ? .69 : 1)*(1-.34*pressure)/(1+.95*pulse.overlap);
+      const trim = pressure > .63 || this.ink.quads > this.ink.capacity*.49;
       const count = pulse.draw(this.ink,now,trim ? Math.min(.4,deco) : deco,this.pulseBudget);
       if (count >= 0) this.fragments += count;
       else {
@@ -327,7 +330,7 @@ export class SpellLayer {
       }
     }
     // 简化弹的方向光只使用空闲片数，优先保证所有弹芯、杖尖和盛放。
-    if (deco>.45 && this.budget.particleBudget>0 && this.ink.stage) {
+    if (deco>.45 && this.budget.particleBudget>0 && this.ink.stage && pressure < .8) {
       const limit=Math.min(this.ink.quads+244,Math.floor(this.ink.capacity*.55));
       for (const path of this.visible) {
         if (this.ink.quads+2>limit) break;
@@ -340,7 +343,7 @@ export class SpellLayer {
       // 单次扇射的相邻弹头要有足够亮度，重叠密集后再迅速衰减。
       const attenuation = .31+.40*Math.max(0,Math.min(1,(path.overlap-4)/5));
       this.ink.gain = 1/(1+attenuation*path.overlap);
-      path.core(this.ink,now,this.chords.frame);
+      path.core(this.ink,now,this.chords.frame,pressure);
     }
     this.ink.gain = 1;
     this.ink.cover = 0;
@@ -350,8 +353,8 @@ export class SpellLayer {
     this.ink.onWand=false;
     const free=Math.max(0,this.ink.capacity-1-cursor);
     const limit=this.budget.particleBudget>0 ? Math.min(Math.floor(360*deco), free) : 0;
-    this.ink.gain = this.ink.reduced ? .67 : 1;
-    this.chords.draw(this.ink,now,dt,deco,limit);
+    this.ink.gain = (this.ink.reduced ? .62 : .87)*(1-.42*pressure);
+    this.chords.draw(this.ink,now,dt,deco,Math.floor(limit*(1-.56*pressure)));
     this.highlights=this.ink.quads-cursor;
     const before=this.ink.quads;
     const critLimit=this.budget.particleBudget>0 ? Math.max(0,Math.min(this.ink.capacity-1-before,Math.floor(160*quality))) : 0;
@@ -363,7 +366,7 @@ export class SpellLayer {
     this.ink.onWand=false;
     const available = Math.max(0, Math.min(this.budget.particleBudget, this.ink.capacity - 1 - this.ink.quads));
     this.ink.cover = actor ? .8 : 0;
-    this.ink.gain = this.ink.reduced ? .64 : 1;
+    this.ink.gain = (this.ink.reduced ? .64 : 1)*(1-.27*pressure);
     this.drawnGrains = this.grains.draw(this.ink, available);
     this.ink.flush();
   }

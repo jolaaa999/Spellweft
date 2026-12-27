@@ -8,8 +8,8 @@ import { crown, fork, petal, rain, spiral, veil, well, wing } from "./motifs";
 
 const MAX_PULSES = 10;
 const seconds: Record<LinkFigure, number> = {
-  petal: .94, fork: .51, wing: .78, well: .86, crown: .84,
-  spiral: 1.02, veil: .94, rain: 1.08, finale: 1.36,
+  petal: .53, fork: .36, wing: .46, well: .54, crown: .57,
+  spiral: .65, veil: .58, rain: .68, finale: 1.36,
 };
 const paint = { petal, fork, wing, well, crown, spiral, veil, rain, finale };
 
@@ -87,7 +87,7 @@ export class ResonanceArt {
     const ordinary = list.length - (lastBloom >= 0 ? 1 : 0);
     const count = Math.min(ordinary, Math.max(1, Math.floor((room-reserve)/16)));
     let skip = ordinary-count;
-    const share = count ? Math.min(rich ? 84 : 34, Math.floor((room-reserve)/count)) : 0;
+    const share = count ? Math.min(rich ? 58 : 26, Math.floor((room-reserve)/count)) : 0;
     for (let i = 0; i < list.length && share > 0; i++) {
       if (i === lastBloom) continue;
       if (skip > 0) { skip--; continue; }
@@ -100,7 +100,7 @@ export class ResonanceArt {
         const reach = .55*(p.radius + q.radius);
         overlap += (1-q.t)*Math.max(0,1-(dx*dx+dz*dz)/(reach*reach));
       }
-      b.begin(ink,p.at,actor,share,rich && share >= 56,1/Math.sqrt(1+.67*overlap));
+      b.begin(ink,p.at,actor,share,rich && share >= 56,.75/Math.sqrt(1+1.2*overlap));
       paint[p.kind](b,p);
     }
     // 普通图形省下的片数也交给最后一次盛放。每条线、每枚印记仍逐片守住 end。

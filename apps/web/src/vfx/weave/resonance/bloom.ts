@@ -2,42 +2,24 @@ import type { LinkFrame } from "../../../game/draft/resonance/types";
 import { hash01 } from "../../TrailSampler";
 import { Shape } from "../InkBatch";
 import { etchOf, inkFor, TAU } from "../SpellFlight";
-import { clamp, smooth, spread, type Brush, type Pulse } from "./brush";
+import { smooth, spread, type Brush, type Pulse } from "./brush";
 
-/** 蓄势停在肩膀外侧。第一层是种子，第二层展开一对副羽，第三层依充能点亮羽梢。 */
+/** 蓄势只留在肩侧的两枚火种。完整的羽冠留给第三拍和终战。 */
 export function charge(b: Brush, frame: LinkFrame, now: number): void {
   const { tier, charge: f, yaw } = frame;
   const main = inkFor(frame.element), alt = inkFor(frame.accent);
-  for (let side = -1; side <= 1; side += 2) {
-    const pen = side > 0 ? main : alt, rim = side > 0 ? alt : main;
+  for (const side of [-1,1]) {
+    const pen = side > 0 ? main : alt;
     const phase = now*2.6 + .42*side;
-    const x = side*(.94 + .08*Math.cos(phase) + .13*f);
-    const y = 1.27 + .12*Math.sin(phase);
-    const z = .12 + .13*side*Math.sin(yaw) + .14*Math.cos(phase);
-    const size = .134 + .023*tier + .062*f;
-    const lean = side*.28 + .18*Math.sin(phase);
-    if (b.rich) b.stamp(Shape.Glow,x,y,z,size*2.6,size*2.7,0,pen.ink,.6);
-    b.stamp(Shape.Crystal,x,y,z,size,size*.53,1.57-lean,pen.light,.9);
-    if (b.rich || tier < 3) b.stamp(etchOf(pen),x,y,z,size*1.24,size*.93,1.57-lean,pen.ink,.94,now*.52);
-    const count = tier < 2 ? 0 : tier === 2 ? 1 : 3;
-    for (let i = 0; i < count; i++) {
-      const lit = clamp(3*f-i);
-      const lift = .76 - .44*i + .11*Math.cos(phase - i*.54);
-      const span = (.22 + .132*lit + .035*tier)*(1-i*.13);
-      const dx = side*span*Math.cos(lift), dy = span*Math.sin(lift);
-      const dz = .37*dy, sy = b.project(dy,dz);
-      const px = x + dx + .11*side, py = y+dy + .16 - .18*i;
-      const quill = tier === 3 && b.rich && lit > .02;
-      b.stamp(quill ? Shape.Pinion : Shape.Petal,px,py,z+dz,Math.hypot(dx,sy),.075 + (quill ? .119 : .055)*lit,
-        Math.atan2(sy,dx),i === 1 ? rim.ink : pen.ink,.67 + .29*lit,now*.62);
-      if (b.rich) b.line(px-dx,py-dy,z, px+dx,py+dy,z+2*dz,
-        .062,.01,rim.light,.72,pen.glint,.5 + .5*lit);
-      if (b.rich && lit > 0) b.stamp(Shape.Flare,px+dx,py+dy,z+2*dz,.16,.2,lean,rim.light,.87*lit,phase);
-    }
-    if (b.rich || tier === 3) {
-      const u = (now*.85 + .5 + .28*side)%1, k = Math.sin(Math.PI*u);
-      b.stamp(rim.speck,x+side*.22*k,y-.61+.42*u,z,
-        .091*k,.053*k,1.57-side*u,rim.light,k*.95);
+    const x = side*(.91+.048*Math.cos(phase)+.05*f);
+    const y = 1.24+.064*Math.sin(phase);
+    const z = .12+.13*side*Math.sin(yaw);
+    const size = .082+.017*tier+.041*f;
+    if (b.rich) b.stamp(Shape.Glow,x,y,z,size*2.1,size*2.1,0,pen.ink,.37);
+    b.stamp(Shape.Crystal,x,y,z,size,size*.51,1.57-side*.28,pen.light,.91);
+    if (f>.49 && tier>1) {
+      const u = (now*.98 + .5 + .28*side)%1, k = Math.sin(Math.PI*u);
+      b.stamp(pen.speck,x+side*.11*k,y-.33+.22*u,z,.067*k,.041*k,1.57-side*u,pen.glint,.72*k);
     }
   }
 }
