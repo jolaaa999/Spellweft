@@ -2,6 +2,7 @@
   <div ref="root" class="hud" :class="{ 'has-goals': tracked || visibleObjectives.length, frozen: hud.phase !== 'playing' }">
     <div class="hurt-flash" :style="{ opacity: hurtOpacity }"></div>
     <CriticalHud />
+    <ImpactCue v-if="impact" :cue="impact" :critical-shown="!!hud.critical?.labels.some(row => row.incoming)" />
 
     <div class="panel panel-left">
       <HudBar art="hp" :value="hud.hp" :max="hud.maxHp" label="生命" :value-text="hud.hp + ' / ' + hud.maxHp" />
@@ -16,7 +17,12 @@
       <div class="timer-wrap">
         <span class="timer-text"><HudMark icon="timer" />{{ formatTime(hud.elapsedSeconds) }}</span>
         <HudMark icon="star" />
-        <span class="kill-counter"><HudMark icon="kills" />击杀 {{ hud.kills }}</span>
+        <span class="kill-counter" :class="{ credited: !!impact?.burst }">
+          <HudMark icon="kills" />击杀 {{ hud.kills }}
+          <i v-if="impact?.burst" aria-hidden="true" class="kill-pulse"
+             :data-clear-count="impact.burst.count" :class="{ pack:impact.burst.count >= 3 || impact.burst.elite }"
+             :style="{ opacity:impact.burst.life }"></i>
+        </span>
       </div>
       <DuetStrip v-if="hud.journey?.duelPair && !hud.boss" />
       <EncounterBar v-else-if="hud.boss || hud.keeper" />
@@ -194,6 +200,7 @@ import { TIERS, OATHS, oathProgress } from "../game/expedition/ascent";
 import FieldPrompts from "./battleHud/FieldPrompts.vue";
 import { screenBearing } from "./battleHud/cartography";
 import CriticalHud from "./battleHud/CriticalHud.vue";
+import ImpactCue from "./battleHud/ImpactCue.vue";
 import { watchHeader } from "./battleHud/labelSpace";
 import HudMark from "./battleHud/HudMark.vue";
 import RunRhythm from "./battleHud/RunRhythm.vue";
@@ -209,7 +216,9 @@ const emit = defineEmits<{ masterVolume: [value: number] }>();
 const root = ref<HTMLElement>();
 const fromCompass = ref(false);
 const harvest = computed(() => hud.harvest.filter(item => item.count > 0));
-const hurtOpacity = computed(() => String(Math.min(0.55, hud.hurtFlash * 0.55)));
+const impact = computed(() => hud.phase === "playing" && hud.menu === "none" && !hud.map.open &&
+  !hud.entering ? hud.impact : undefined);
+const hurtOpacity = computed(() => String(Math.min(.4, hud.hurtFlash * (impact.value?.hit?.heavy ? .4 : .27))));
 const OBJECTIVE_PANEL_LIMIT = 4;
 // 允许追踪出生区和撤离点。它们没有任务条目，仍应能看见距离、取消追踪。
 // 方位只使用战斗层提供的角度，不能通过地图点和区域编号反推坐标。
@@ -388,6 +397,18 @@ function muteTips(): void {
 .timer-text { font: 700 1.6em/1 var(--serif); letter-spacing: .03em; gap: .32em; }
 .timer-text .rune { font-size: .76em; color: var(--brass); }
 .kill-counter .rune { font-size: 1.16em; color: var(--brass); }
+.kill-counter { position:relative; }
+.kill-counter.credited { color:#ffe7a2; }
+.kill-counter.credited .rune { color:#ffcd67; }
+.kill-pulse {
+  position:absolute; inset:auto 0 -.37em; height:.18em;
+  background:linear-gradient(90deg,transparent,#ffc45d 18%,#fff1ae 50%,#ffc45d 82%,transparent);
+}
+.kill-pulse.pack { height:.25em; box-shadow:0 0 .58em #f7ab40a1; }
+@media(prefers-reduced-motion:reduce) {
+  .hurt-flash { display:none; }
+  .kill-pulse { box-shadow:none; }
+}
 .save-status, .toast, .interact-prompt {
   text-align: center;
   text-shadow: 0 1px 4px #020d16;

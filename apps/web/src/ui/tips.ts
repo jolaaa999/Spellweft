@@ -110,8 +110,9 @@ export class TipTracker {
     this.save();
   }
 
-  /** 允许多条提示排队：已看过的跳过，返回第一条该展示的 */
-  take(id: TipId): TipDefinition | null {
+  /** 换设备时本地教学记录可能为空。拿到猎印的冒险只保留主动操作的教学，不写入已读。 */
+  take(id: TipId, hasSeal = false): TipDefinition | null {
+    if (hasSeal && id !== "pause-edit" && id !== "reorder" && id !== "wand-switch") return null;
     if (!this.shouldShow(id)) return null;
     const definition = TIPS.find((tip) => tip.id === id) ?? null;
     this.markSeen(id);

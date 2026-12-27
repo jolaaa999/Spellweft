@@ -324,6 +324,7 @@ export interface HudCritical {
 export interface HudState {
   relic?: import("../game/relics").RelicStatus;
   critical?: HudCritical;
+  impact?: import("../game/feedback/impact").ImpactReadout;
   journey?: import("../game/expedition/readout").JourneyReadout;
   voyage?: import("../game/expedition/ascent").VoyageFacts;
   battle?: { tick: number; record: import("../hub/records").BattleRecord };
