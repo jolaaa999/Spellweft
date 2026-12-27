@@ -1,6 +1,7 @@
 import type { CombatState, EnemyDefinition, SpawnStage } from "@spellweft/combat-core";
 import { localWaves, wavePressure, type Pressure } from "../draft/waves";
 import { expedition, ready } from "./progress";
+import { crowdEnemy, crowdStage } from "./encounterPace";
 
 const known=new WeakMap<CombatState,string>();
 
@@ -26,7 +27,7 @@ export function expeditionWaves(s:CombatState,biome:string|null,tier:number) {
   const breakStage=(target:number,interval:number):SpawnStage[]=>[
     {from:0,target,interval,rangedRatio:.13,batch:target>7?2:1},
   ];
-  const stages=stage==="final"?breakStage(7,1.4):
+  const base=stage==="final"?breakStage(7,1.4):
     stage==="hunt"?breakStage(4+rank,1.3):
     stage==="field"?breakStage(4,1.8):
     stage==="call"?breakStage(10+rank,1.05):
@@ -35,8 +36,12 @@ export function expeditionWaves(s:CombatState,biome:string|null,tier:number) {
       interval:Math.max(.48,v.interval*(1-(rank-1)*.073-(v.batch>1 ? .021*depth:0))),
       batch:Math.min(7,v.batch+(rank===3&&v.batch>=2?1:0)),
     }));
+  // 最早的无星蚀档仍采用创建时的波次。新远征的即时同屏数与掉落分别调节。
+  const stages = j.ascent ? base.map(v=>crowdStage(v,stage,j.since,depth)) : base;
+  const population = (def:EnemyDefinition) => j.ascent ? crowdEnemy(scale(def)) : scale(def);
   Object.assign(config,local,{stages,maxAlive:Math.max(local.maxAlive,...stages.map(v=>v.target)),
-    roster:local.roster?.map(r=>({...r,definition:scale(r.definition),
+    maxDistance:j.ascent ? Math.min(local.maxDistance,13.4) : local.maxDistance,
+    roster:local.roster?.map(r=>({...r,definition:population(r.definition),
       ...(depth >= 2 && stage === "find" && r.definition.id.endsWith(".elite") &&
         { weight: Math.max(1,Math.round(r.weight*(1+depth*.09))) })}))});
   known.set(s,key);

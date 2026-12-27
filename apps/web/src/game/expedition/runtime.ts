@@ -52,7 +52,10 @@ function award(s:CombatState,j:Expedition,type:"seal"|"trial"|"safe"|"risk",port
   port.loot(items);
   const hp=Math.min(data.heal,s.player.maxHp-s.player.hp);
   if(hp>0&&s.player.alive)s.player.hp+=hp;
-  const xp=Math.ceil(s.run.xpToNext*data.xp);
+  // 探索给一段进度，避免宝箱、踏盘和猎印连在一起时未交战就连升多级。
+  const portion = !j.ascent ? data.xp : type === "seal" ? .42 :
+    type === "trial" ? .23 : type === "risk" ? .28 : .11;
+  const xp=Math.ceil(s.run.xpToNext*portion);
   grantXp(s,xp);
   return "矿石 +"+data.ore+"　魔晶 +"+data.mana+(data.rare?"　结晶 +"+data.rare:"")+
     (hp>0?"　生命 +"+Number(hp.toFixed(1)):"")+"　经验 +"+xp;
