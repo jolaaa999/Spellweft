@@ -194,6 +194,7 @@ import { TIERS, OATHS, oathProgress } from "../game/expedition/ascent";
 import FieldPrompts from "./battleHud/FieldPrompts.vue";
 import { screenBearing } from "./battleHud/cartography";
 import CriticalHud from "./battleHud/CriticalHud.vue";
+import { watchHeader } from "./battleHud/labelSpace";
 import HudMark from "./battleHud/HudMark.vue";
 import RunRhythm from "./battleHud/RunRhythm.vue";
 import RegionGrid from "./battleHud/RegionGrid.vue";
@@ -233,8 +234,21 @@ function onTrackKey(event: KeyboardEvent): void {
   if (!tracked.value || !root.value || getComputedStyle(root.value).visibility !== "visible") return;
   cancelTrack();
 }
-onMounted(() => window.addEventListener("keydown", onTrackKey));
-onUnmounted(() => window.removeEventListener("keydown", onTrackKey));
+let detachHeader: (() => void) | undefined;
+onMounted(() => {
+  window.addEventListener("keydown", onTrackKey);
+  if (!root.value) return;
+  let owned = bridge.headerZones;
+  const stop = watchHeader(root.value, boxes => { bridge.headerZones = owned = boxes; });
+  detachHeader = () => {
+    stop();
+    if (bridge.headerZones === owned) bridge.headerZones = undefined;
+  };
+});
+onUnmounted(() => {
+  window.removeEventListener("keydown", onTrackKey);
+  detachHeader?.();
+});
 
 // 只发送一次性请求，目标合法性和记录仍由 GameApp 判断。
 function requestTrack(poi: HudMapPoi): void {

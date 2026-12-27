@@ -2,6 +2,7 @@ import { Matrix, Vector3, Viewport, type Camera } from "@babylonjs/core";
 import type { CombatEvent } from "@spellweft/combat-core";
 import type { HudCriticalLabel } from "../../ui/hud";
 import { playerAnchor } from "../cameraRig";
+import { belowHeader, type HeaderZone } from "./header";
 
 type Point = { x: number; y: number; z: number };
 type Hit = Omit<HudCriticalLabel, "x" | "y"> & {
@@ -16,7 +17,7 @@ type Box = { x: number; y: number; half: number; rise: number; ray?: { dx: numbe
 
 const MAX_HITS = 12;
 const MAX_WARNINGS = 24;
-const MERGE_SECONDS = .19;
+const MERGE_SECONDS = .23;
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
 
 function overlaps(b: Box, x: number, y: number, half: number, rise: number): boolean {
@@ -86,7 +87,7 @@ export class HitLabels {
       }
       this.hits.push({
         key: ++this.sequence, target, incoming, damage: event.damage, count: 1,
-        at: new Vector3(at.x, at.y, at.z), age: 0, lifetime: incoming ? .94 : .68, fresh: true, lane: -1, lift: 0,
+        at: new Vector3(at.x, at.y, at.z), age: 0, lifetime: incoming ? .86 : .49, fresh: true, lane: -1, lift: 0,
       });
     }
   }
@@ -142,7 +143,8 @@ export class HitLabels {
     return boxes;
   }
 
-  frame(camera: Camera, dt: number, width: number, height: number): HudCriticalLabel[] {
+  frame(camera: Camera, dt: number, width: number, height: number,
+      headers?: readonly HeaderZone[]): HudCriticalLabel[] {
     const elapsed = Number.isFinite(dt) && dt > 0 ? dt : 0;
     this.slow = elapsed >= .05 ? .48 : Math.max(0, this.slow - elapsed);
     const quiet = this.motion?.matches || this.slow > 0;
@@ -193,7 +195,7 @@ export class HitLabels {
     }
 
     const tight = width < 720 || height < 490;
-    const limit = tight ? 3 : (quiet || this.hits.length > 8 ? 4 : 6);
+    const limit = tight || quiet ? 2 : 3;
     const row = tight ? 36 : 43;
     const top = Math.min(height * .22, 116), bottom = height - Math.min(height * .22, 105);
     // On short landscape windows Hud.vue moves objectives to the left.
@@ -206,19 +208,21 @@ export class HitLabels {
         if (hit.incoming !== incoming || !this.project(hit.at, p)) continue;
         if (p.x < 0 || p.y < 0 || p.x > width || p.y > height) continue;
         const digits = String(Math.round(hit.damage)).length;
-        const half = (incoming ? 71 : 46) + (hit.count > 1 ? 14 : 0) + 8 * Math.max(3, digits);
+        const half = (incoming ? 71 : 26) + (hit.count > 1 ? 12 : 0) + 7 * Math.max(3, digits);
         if (width < 2 * half + 8) continue;
         const base = p.y - Math.max(row, unit * (incoming ? 2.6 : 1.24)) - hit.lift;
         let best = Infinity, lane = -1, x = 0, y = 0;
         for (let i = 0; i < 7; i++) {
           const dir = i < 3 ? 0 : (i % 2 ? -1 : 1);
           const cx = clamp(p.x + dir * (half + unit + 7), half + 4, width - half - 4);
-          const cy = clamp(base + (i < 3 ? -i : i < 5 ? 0 : 1) * row, top, bottom);
+          const natural = clamp(base + (i < 3 ? -i : i < 5 ? 0 : 1) * row, top, bottom);
+          const cy = headers?.length ? belowHeader(headers, cx, natural, half, row / 2) : natural;
+          if (cy > bottom || (!incoming && cy - natural > 2.25 * row)) continue;
           if (occupied.some(b => overlaps(b, cx, cy, half, row / 2))) continue;
           const danger = warnings.some(b => overlaps(b, cx, cy, half, row / 2));
           if (danger && !incoming) continue;
           const nearMap = cx + half > width - Math.min(width * .42, 190) && cy > height - mapDepth;
-          const score = (danger ? 20 : 0) + (nearMap ? 8 : 0) + (i === hit.lane ? -1 : i);
+          const score = (danger ? 20 : 0) + (nearMap ? 8 : 0) + (i === hit.lane ? -1 : i) + (cy - natural) / row;
           if (score >= best) continue;
           best = score;
           lane = i;
