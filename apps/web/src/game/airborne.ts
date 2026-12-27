@@ -1,6 +1,12 @@
 import type { Scene } from "@babylonjs/core";
 import { InkBatch, Shape } from "../vfx/weave/InkBatch";
 import { hash2 } from "./noise";
+import type { GuideMode } from "./fieldPreferences";
+import type { JourneyReadout } from "./expedition/readout";
+import type { ExpeditionView } from "./expedition/types";
+import { gateStars } from "./passage/gateStars";
+import { allowsLights, guideFlight } from "./passage/guide";
+import { land, type Arrival } from "./passage/settle";
 
 const STYLES = {
   forest:   { tint: 0xffe889, accent: 0xbdf478, lift: -.35, drift: .35, n: 54 },
@@ -21,20 +27,34 @@ const clamp = (x: number) => Math.min(1, Math.max(0, x));
  */
 export class Airborne {
   private readonly brush: InkBatch;
+  private readonly reduced = typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  private entry?: Arrival;
+  mode: GuideMode = "auto";
+
+  arrival(point?: Arrival) { this.entry = point; }
   private readonly dots = Array.from({ length: 90 }, (_, id) => ({
     x: hash2(id, 1, 14081) * 32, z: hash2(id, 2, 14089) * 25,
     phase: hash2(id, 3, 14107), scale: hash2(id, 4, 14143), drift: hash2(id, 5, 14149),
   }));
   constructor(scene: Scene) {
-    this.brush = new InkBatch(scene, 190, "scenery.drift");
+    // 90 粒天气、10 片抵达叶纹与至多 11 个引导点共用一趟绘制。
+    this.brush = new InkBatch(scene, 304, "scenery.drift");
   }
 
-  update(center: {x: number; z: number}, biome: string, seconds: number, quality: number): void {
+  update(center: {x: number; z: number}, biome: string, seconds: number, quality: number,
+      route?: JourneyReadout, danger = false, field?: ExpeditionView): void {
     const b = this.brush;
     b.begin();
     const style = Object.hasOwn(STYLES, biome) ? STYLES[biome as keyof typeof STYLES] : undefined;
+    if (this.entry && (seconds < this.entry.time || seconds - this.entry.time >= 1.04)) this.entry = undefined;
+    if (this.entry && !danger) land(b, this.entry, seconds, quality > .45, this.reduced);
+    if (allowsLights(route, this.mode, danger)) {
+      guideFlight(b, route, center, seconds, quality > .45, this.reduced);
+    }
     if (!style || quality < .4) { b.flush(); return; }
-    const count = Math.floor(style.n * quality);
+    if (field && !danger) gateStars(b, field, this.reduced);
+    if (this.reduced) seconds = 0;
+    const count = Math.floor(style.n * Math.min(1, quality) * (this.reduced ? .4 : 1));
     const autumn = biome === "frontier", leaves = autumn || biome === "forest", snow = biome === "ice";
     for (let i = 0; i < count; i++) {
       const d = this.dots[i];

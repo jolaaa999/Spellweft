@@ -41,6 +41,9 @@ import { startSigil } from "./expedition/startSigil";
 import { resumeEclipse, eclipseStatus } from "./expedition/eclipse";
 import { EclipseView } from "./expedition/eclipse/view";
 import { AscentMarks } from "./expedition/ascentMarks";
+import { canCross, curtainStep, waitingForWorld } from "./passage/route";
+import { RealmClimate } from "./passage/climate";
+import { guideMode, spellFlair, spellLight, type GuideMode, type SpellFlair } from "./fieldPreferences";
 import { afterRelicSkill, afterRelicStep, attachRelic, clearRelicScene, readRelic } from "./relics";
 import { RelicView } from "./relics/view";
 import type { EquippedRelic } from "./relics/catalog";
@@ -305,6 +308,8 @@ export interface GameBootOptions {
   /** 从局外仓库带入的治疗药剂数量 */
   carryPotions?: number;
   quality?: GameQuality;
+  guideMode?: GuideMode;
+  spellFlair?: SpellFlair;
   /**
    * 从最近一次存档接管一局。
    *
@@ -442,6 +447,8 @@ export class GameApp {
   private readonly contactShadows: ContactShadows;
   private readonly surfaceView: SurfaceView;
   private readonly air: Airborne;
+  private readonly climate: RealmClimate;
+  private navigation?: import("./expedition/readout").JourneyReadout;
   private surfaceQuality: number;
   /** 敌人预警标记（直线/扇形/环形）：补齐「持续性 + 方向性」的威胁可读性 */
   private readonly telegraphs: EnemyTelegraphView;
@@ -488,6 +495,9 @@ export class GameApp {
    */
   private artLoading = false;
   private firstFrameAt = 0;
+  private openingAt?: number;
+  private readonly stillPassage = typeof window !== "undefined" &&
+    !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   private readyFrames = 0;
 
   /** 世界运行时：随机世界 + 可破坏地形（地形唯一权威在这里的 WorldGrid 里） */
@@ -674,6 +684,7 @@ export class GameApp {
     this.world = this.createWorld();
     const arena = createArenaScene(this.engine, this.world.halfExtent(), []);
     this.scene = arena.scene;
+    this.climate = new RealmClimate(arena.scene,arena.sky,arena.sun);
 
     this.cameraRig = new CameraRig(this.scene);
     this.input = new Input();
@@ -714,6 +725,7 @@ export class GameApp {
         console.warn("[folio] 改用后备人物", error);
       }
     }
+    this.applyVisuals(boot.guideMode, boot.spellFlair);
     this.setFamiliar(boot.familiar);
     // 程序化法术特效：不依赖任何贴图，所以放在构造期而不是 applyArt 里——
     // 美术资源加载失败时，法术该有的反馈不能跟着一起消失
@@ -2377,7 +2389,8 @@ export class GameApp {
     hud.regionLabel = region?.label ?? (fringe ? "荒野边界" : "未知区域");
     hud.biomeLabel = region?.biomeId ?? (fringe ? "frontier" : "-");
     // 本轮先发布地图，地点编号和发现数与新目标在同一帧生效。
-    hud.journey=readJourney(this.combat,this.world);
+    this.navigation = readJourney(this.combat,this.world);
+    hud.journey = this.navigation;
     const active = expedition(this.combat);
     const prior = hud.voyage;
     if (!active) hud.voyage = undefined;
@@ -2719,6 +2732,10 @@ export class GameApp {
       message:note=>this.notify(note),
       effect:(kind,at)=>{
         this.trailFeedback?.signal(kind,at);
+        if (kind === "arrive") {
+          const j=expedition(this.combat);
+          if (j) this.air?.arrival?.({x:at.x,z:at.z,time:this.combat.time,area:j.camp.biome,from:j.route.at(-2)});
+        }
         this.audioBinding?.signal?.(kind,at);
         if(kind==="seal"||kind==="arrive")this.response?.kick(.69);
         if(kind==="reward"||kind==="trial")this.response?.kick(.33);
@@ -2778,7 +2795,8 @@ export class GameApp {
        !active.devices.some(d=>d.kind==="cache"&&d.remaining>0)){
       // 等遮罩真正绘制后再同步生成，读写门持有期间既不移动，也不提前算作抵达。
       this.beginEntry();
-      hud.transfer={area:gate.destination,rank:active.camp.rank+1};
+      hud.transfer = { area: gate.destination, rank: active.camp.rank + 1, from: active.camp.biome,
+        ...(active.ascent?.dual && { dual: true }) };
       this.crossing={state:this.combat,id:gate.id,frames:0};
       return true;
     }
@@ -3368,13 +3386,30 @@ export class GameApp {
     hud.enemyGuard=undefined;
     this.cameraRig?.resetFraming();
     if (this.delayedInputs) this.delayedInputs.length = 0;
+    this.air?.arrival?.();
+    this.navigation = undefined;
+    this.climate?.reset();
+    this.openingAt = undefined;
     this.firstFrameAt = performance.now();
     this.readyFrames = 0;
     hud.entering = true;
   }
 
-  private readonly frame = (): void => {
+  private readonly frame = (): void => this.frameWhenReady();
+
+  private frameWhenReady(): void {
     if (this.disposed) return;
+    if ((this.awaitingResume || this.artLoading) &&
+        waitingForWorld(this.awaitingResume, this.artLoading && hud.entering, performance.now() - this.firstFrameAt)) {
+      // 不触发场景编译、占位区块驻留或下一局的输入。加载页由 Vue 独立绘制。
+      this.accumulator = 0;
+      this.input.clearBuffer();
+      return;
+    }
+    this.renderWorld();
+  }
+
+  private renderWorld(): void {
     const { delta, frameMs } = frameTiming(this.engine.getDeltaTime());
 
     // 大型物件遮挡渐隐需要玩家位置：每帧只写一次坐标，真正扫描在 PropScatter 内部节流。
@@ -3395,7 +3430,7 @@ export class GameApp {
 
     const simStart = performance.now();
     const next=this.crossing;
-    if(next&&!this.saveGate.paused&&++next.frames>=3){
+    if(next && !this.saveGate.paused && canCross(++next.frames, performance.now()-this.firstFrameAt, this.stillPassage)){
       this.crossing=undefined;
       const active=expedition(this.combat);
       if(active&&this.combat===next.state&&nearSite(this.combat,active)?.id===next.id){
@@ -3528,7 +3563,12 @@ export class GameApp {
       this.relicView?.update(this.combat, effectDt, this.surfaceQuality);
       this.eclipse?.update(expedition(this.combat)?.eclipse, this.combat, effectDt, this.surfaceQuality);
       this.audioBinding?.wards?.(guards, effectDt > 0 && !hold && !this.saveGate.capturesState);
-      this.air.update(playerPosition, this.explore?.region?.biomeId ?? hud.biomeLabel, this.combat.time, this.surfaceQuality);
+      this.climate?.update(this.world, playerPosition, effectDt);
+      const obscured = hud.entering || hud.map.open || !!expedition(this.combat)?.eclipse?.pulse || !!this.explore?.trackedId ||
+        this.combat.enemies.some(e => e.alive && e.windupTimer > 0 &&
+          (e.position.x-playerPosition.x)**2+(e.position.z-playerPosition.z)**2 < 72);
+      this.air.update(playerPosition, this.explore?.region?.biomeId ?? hud.biomeLabel, this.combat.time,
+        this.surfaceQuality, this.navigation, obscured, field);
     }
     // 杖尖先落到本帧姿势，再用本帧相机朝向写入法术批次。暂停沿用已提交的画面。
     if (this.characters instanceof FolioActors) this.vfx?.syncGesture(this.characters, this.combat.projectiles);
@@ -3550,12 +3590,20 @@ export class GameApp {
     // 贴图与着色器准备期间只渲染，避免玩家还看不到地形就被攻击。
     // 连续两帧就绪后再揭开画面。美术下载失败仍有原来的基础渲染兜底。
     if (hud.entering) {
-      const waiting=performance.now()-this.firstFrameAt;
+      const now = performance.now();
+      const waiting = now - this.firstFrameAt;
       const magicReady=this.prepareMagic(waiting>=15000);
       this.readyFrames = magicReady && !this.artLoading && this.scene.isReady() ? this.readyFrames + 1 : 0;
-      if (!this.crossing&&magicReady&&(!hud.transfer||waiting>=480)&&(this.readyFrames>=2||waiting>6500)) {
-        hud.entering=false;
-        hud.transfer=undefined;
+      const phase = curtainStep({ transit: !!hud.transfer, pending: !!this.crossing, waiting,
+        magicReady, readyFrames: this.readyFrames, reduced: this.stillPassage,
+        openingFor: this.openingAt === undefined ? undefined : now - this.openingAt });
+      if (phase === "reveal" && hud.transfer) {
+        hud.transfer.unveiling = true;
+        this.openingAt = now;
+      } else if (phase === "done") {
+        hud.entering = false;
+        hud.transfer = undefined;
+        this.openingAt = undefined;
       }
     }
     const renderCpuMs = performance.now() - renderStart;
@@ -3571,7 +3619,7 @@ export class GameApp {
       pickups: this.combat.pickups.length,
       activeMeshes: this.scene.getActiveMeshes().length,
     });
-  };
+  }
 
   /** 供自动化测试/调试读取当前模拟状态 */
   getCombatState(): CombatState {
@@ -3763,7 +3811,13 @@ export class GameApp {
     this.audio.setPhase(this.combat.run.phase);
   }
 
-  /** 画质只影响像素比和特效预算。 */
+  /** 法术反光和路引独立于画质，切换时保留场内实例。 */
+  applyVisuals(route?: GuideMode, flair?: SpellFlair): void {
+    this.air.mode = guideMode(route);
+    this.vfx?.setFlair(spellFlair(flair));
+    if (this.characters instanceof FolioActors) this.characters.setSpellLight(spellLight(flair));
+  }
+
   applyQuality(quality: GameQuality): void {
     this.cadence.invalidate();
     this.surfaceQuality = SPELL_QUALITY[quality];

@@ -331,7 +331,7 @@ export interface HudState {
   resonance?: ResonanceView;
   pauseTarget?: "inventory";
   entering: boolean;
-  transfer?: { area: import("../game/expedition/types").ExpeditionBiome; rank:number };
+  transfer?: import("../game/passage/route").Crossing;
   phase: RunPhase;
   /** 剩余时间（秒） */
   elapsedSeconds: number;

@@ -1,4 +1,6 @@
 import { usePaintedLight } from "./visual/unlit";
+import { softenSeal } from "./passage/weathering";
+import { lightReceiver } from "./visual/folio/lanterns";
 import { Color3, MeshBuilder, StandardMaterial, Texture, VertexBuffer, type Mesh, type Scene } from "@babylonjs/core";
 import { findInteractable, type LocationProgress, type RuntimeLocation, type WorldRuntime } from "@spellweft/world-runtime";
 import type { Condition } from "./landmarks/metalwork";
@@ -273,6 +275,8 @@ export class LocationMarkers {
     usePaintedLight(material);
     material.disableDepthWrite = true;
     material.alpha = .975;
+    softenSeal(material);
+    lightReceiver(material);
     material.freeze();
     this.materialCache.set(page, material);
     return material;

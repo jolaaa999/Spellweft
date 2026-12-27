@@ -2,6 +2,8 @@ import { Color3, StandardMaterial, type Mesh, type Scene } from "@babylonjs/core
 import { createTelegraphInk } from "../../battleArt/telegraphInk";
 import type { BattleInk } from "../../battleArt/ink";
 import { usePaintedLight } from "../../visual/unlit";
+import { paveSite } from "../../passage/paving";
+import { lightReceiver } from "../../visual/folio/lanterns";
 import type { ExpeditionView, SiteView } from "../types";
 import { cache, chestZ } from "./cache";
 import { gate } from "./gate";
@@ -39,6 +41,7 @@ function painted(scene:Scene, transparent:boolean):StandardMaterial {
   mat.backFaceCulling = false;
   mat.disableDepthWrite = transparent;
   if (transparent) mat.alpha = .999;
+  else lightReceiver(mat);
   mat.freeze();
   return mat;
 }
@@ -55,6 +58,7 @@ function appearance(site:SiteView, frame:ExpeditionView, rich:boolean):string {
 
 function compose(site:SiteView, frame:ExpeditionView, rich:boolean):Workshop {
   const w = new Workshop();
+  paveSite(w.floor, site, rich);
   switch (site.kind) {
     case "hunt": hunt(w,site,rich); break;
     case "cache": cache(w,site,rich); break;

@@ -22,6 +22,8 @@ export interface ObstacleSpec {
 
 export interface ArenaScene {
   scene: Scene;
+  sky: HemisphericLight;
+  sun: DirectionalLight;
   ground: Mesh;
   obstacles: Mesh[];
 }
@@ -98,5 +100,5 @@ export function createArenaScene(engine: Engine, halfSize: number, obstacles: re
     return mesh;
   });
 
-  return { scene, ground, obstacles: [...borderMeshes, ...obstacleMeshes] };
+  return { scene, sky:hemi, sun, ground, obstacles: [...borderMeshes, ...obstacleMeshes] };
 }
