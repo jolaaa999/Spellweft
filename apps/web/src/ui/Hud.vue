@@ -202,6 +202,7 @@ import { screenBearing } from "./battleHud/cartography";
 import CriticalHud from "./battleHud/CriticalHud.vue";
 import ImpactCue from "./battleHud/ImpactCue.vue";
 import { watchHeader } from "./battleHud/labelSpace";
+import { reflowLabels } from "../game/critical/header";
 import HudMark from "./battleHud/HudMark.vue";
 import RunRhythm from "./battleHud/RunRhythm.vue";
 import RegionGrid from "./battleHud/RegionGrid.vue";
@@ -248,7 +249,12 @@ onMounted(() => {
   window.addEventListener("keydown", onTrackKey);
   if (!root.value) return;
   let owned = bridge.headerZones;
-  const stop = watchHeader(root.value, boxes => { bridge.headerZones = owned = boxes; });
+  const stop = watchHeader(root.value, (boxes,width,height) => {
+    bridge.headerZones = owned = boxes;
+    const current = hud.critical;
+    if (current?.labels.length)
+      current.labels = reflowLabels(current.labels,boxes,width,height);
+  });
   detachHeader = () => {
     stop();
     if (bridge.headerZones === owned) bridge.headerZones = undefined;

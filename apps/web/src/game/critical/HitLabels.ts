@@ -2,7 +2,7 @@ import { Matrix, Vector3, Viewport, type Camera } from "@babylonjs/core";
 import type { CombatEvent } from "@spellweft/combat-core";
 import type { HudCriticalLabel } from "../../ui/hud";
 import { playerAnchor } from "../cameraRig";
-import { belowHeader, type HeaderZone } from "./header";
+import { belowHeader, labelRadius, type HeaderZone } from "./header";
 
 type Point = { x: number; y: number; z: number };
 type Hit = Omit<HudCriticalLabel, "x" | "y"> & {
@@ -207,8 +207,7 @@ export class HitLabels {
         if (shown.length >= limit) return shown;
         if (hit.incoming !== incoming || !this.project(hit.at, p)) continue;
         if (p.x < 0 || p.y < 0 || p.x > width || p.y > height) continue;
-        const digits = String(Math.round(hit.damage)).length;
-        const half = (incoming ? 71 : 26) + (hit.count > 1 ? 12 : 0) + 7 * Math.max(3, digits);
+        const half = labelRadius(incoming,hit.count,hit.damage);
         if (width < 2 * half + 8) continue;
         const base = p.y - Math.max(row, unit * (incoming ? 2.6 : 1.24)) - hit.lift;
         let best = Infinity, lane = -1, x = 0, y = 0;
