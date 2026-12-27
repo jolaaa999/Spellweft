@@ -1,9 +1,10 @@
 import {
-  DUAL_TIER, MAX_TIER, OATHS, SIGILS, TIERS, copyChoice, oathFulfilled, validChoice, validDuoFacts,
+  DUAL_TIER, MAX_TIER, OATHS, ALL_SIGILS, TIERS, copyChoice, oathFulfilled, validChoice, validDuoFacts,
   type AscentChoice, type EclipseTier, type OathId, type VoyageFacts, type VoyageResult,
 } from "../../game/expedition/ascent";
 import type { AdventureRecord, HubProfile } from "../data/content";
 import { studyEntries, studyTotal } from "./study";
+import { hasVigilGoal, readVigilRecord, recordVigil, validVigil, type VigilRecord } from "./vigilRecord";
 
 /** 只保留固定长度的累计成绩。历史只显示最近的冒险，截断历史不能让奖章消失。 */
 export interface Campaign {
@@ -13,6 +14,7 @@ export interface Campaign {
   bestSeconds: number[];
   /** 双猎胜场也是该阶普通战绩的一部分。独立保留更苛刻挑战的最佳时间。 */
   dual?: { clears: number[]; bestSeconds: number[] };
+  vigil?: VigilRecord;
   oaths: Record<OathId, number>;
   heroes: Record<string, number[]>;
 }
@@ -76,6 +78,8 @@ export function campaignOf(profile: HubProfile): Campaign {
       return n;
     });
   }
+  const vigil = readVigilRecord(saved.vigil, result);
+  if (vigil) result.vigil = vigil;
   return result;
 }
 
@@ -85,12 +89,15 @@ export function unlockedTier(profile: HubProfile): EclipseTier {
 }
 
 export function hasSigil(profile: HubProfile, id: string): boolean {
-  const badge = SIGILS.find(b => b.id === id);
-  return !!badge && campaignOf(profile).clears[badge.tier] > 0;
+  const badge = ALL_SIGILS.find(b => b.id === id);
+  if (!badge) return false;
+  const book = campaignOf(profile);
+  return badge.vigilGoal ? hasVigilGoal(book, badge.vigilGoal) : book.clears[badge.tier] > 0;
 }
 
 export function choiceAllowed(profile: HubProfile, value: unknown): value is AscentChoice {
   return validChoice(value) && value.tier <= unlockedTier(profile) &&
+    (!value.vigil || campaignOf(profile).clears[MAX_TIER] > 0) &&
     (!value.sigil || hasSigil(profile, value.sigil));
 }
 
@@ -109,6 +116,8 @@ function checkFacts(profile: HubProfile, report: JourneyReport, facts: VoyageFac
   if (!choiceAllowed(profile, facts) || !Array.isArray(route) || route.length < 1 || route.length > 3 ||
       new Set(route).size !== route.length || Array.from(route).some(x => !regions.has(x)) ||
       !validDuoFacts(facts, report.kills) ||
+      !validVigil(facts, report.survivedSeconds, report.characterId, report.outcome === "victory", report.kills) ||
+      (facts.vigil && !Object.hasOwn(profile.meta.characters, report.characterId)) ||
       !within(facts.seals, route.length) || facts.seals < route.length - 1 || facts.seals > report.kills ||
       !within(facts.trials, route.length) || !within(facts.opened, route.length) || !within(facts.risks, facts.opened) ||
       !Number.isFinite(report.survivedSeconds) || report.survivedSeconds < 0 ||
@@ -148,7 +157,10 @@ export function scoreVoyage(profile: HubProfile, report: JourneyReport) {
       hero[tier]++;
     }
   }
+  const honours = win && facts?.vigil ? recordVigil(book, facts.route, characterId, survivedSeconds) : [];
   const voyage: VoyageResult | undefined = facts && {
+    ...(facts.vigil && { vigilBeats: facts.vigilBeats }),
+    ...(honours.length && { honours }),
     ...copyChoice(facts), ...(facts.dual && { duets: facts.duets }),
     route: [...facts.route], seals: facts.seals, trials: facts.trials,
     opened: facts.opened, risks: facts.risks, firstClear, newBest, oathMet, study,
