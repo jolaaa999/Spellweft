@@ -42,6 +42,8 @@ import { resumeEclipse, eclipseStatus } from "./expedition/eclipse";
 import { EclipseView } from "./expedition/eclipse/view";
 import { currentVigil, earnedBeats, guarding } from "./expedition/vigilJourney";
 import { VigilArt } from "./expedition/vigilArt";
+import { FinaleSequence, lastLook } from "./finale/sequence";
+import { FinaleArt } from "./finale/art";
 import { resumeVigil } from "./expedition/vigil";
 import { AscentMarks } from "./expedition/ascentMarks";
 import { canCross, curtainStep, waitingForWorld } from "./passage/route";
@@ -467,6 +469,8 @@ export class GameApp {
   private readonly response=new BattleResponse();
   /** Boss 专属形象：不依赖美术资源，素材缺失时也有清晰轮廓 */
   private readonly bossView: BossView;
+  private readonly finale = new FinaleSequence();
+  private finaleArt?: FinaleArt;
   private familiar?: AdventureKit["familiar"];
   private familiarView?: FamiliarView;
 
@@ -501,8 +505,9 @@ export class GameApp {
   private artLoading = false;
   private firstFrameAt = 0;
   private openingAt?: number;
-  private readonly stillPassage = typeof window !== "undefined" &&
-    !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  private readonly motionPreference = typeof window !== "undefined"
+    ? window.matchMedia?.("(prefers-reduced-motion: reduce)") : undefined;
+  private get stillPassage(): boolean { return !!this.motionPreference?.matches; }
   private readyFrames = 0;
 
   /** 世界运行时：随机世界 + 可破坏地形（地形唯一权威在这里的 WorldGrid 里） */
@@ -1368,6 +1373,7 @@ export class GameApp {
   // -------------------------------------------------------------------- 桥梁
 
   private readonly actions: GameActions = {
+    skipFinale: () => this.finishFinale(),
     pickUpgrade: (upgradeId: string) => {
       if (this.deferInput(() => this.actions.pickUpgrade(upgradeId))) return;
       const expected = this.combat.run.offer?.find(u=>u.id===upgradeId);
@@ -3007,6 +3013,14 @@ export class GameApp {
     // 音频走同一条数组、同一个调用点：VFX 与音频是并列消费者，不是各自的监听器，
     // 所以不存在"两边都收到同一事件 → 响两次"的可能。
     this.audioBinding.handleEvents(events);
+    const ending = this.combat.run.phase;
+    if ((ending === "victory" || ending === "gameover") &&
+        this.finale?.observe(this.combat, events, expedition(this.combat)?.route ?? [],
+          performance.now(), hud.entering || this.stillPassage || document.hidden)) {
+      hud.finale = ending;
+      this.telegraphs.reset();
+      this.critLabels.reset();
+    }
     // 角色动画层吃同一份事件：施法/受击/冲刺/死亡全部由真实战斗事件驱动，
     // 不做"每隔几秒自己循环播一次攻击"的假动画。
     if (this.characters instanceof CharacterVisuals || this.characters instanceof FolioActors) {
@@ -3373,7 +3387,18 @@ export class GameApp {
     return true;
   }
 
+  private finishFinale(): void {
+    if (!this.finale?.active) return;
+    this.finale.skip();
+    hud.finale = undefined;
+    this.finaleArt?.reset();
+    this.cadence.invalidate();
+  }
+
   private beginEntry(transit=false): void {
+    this.finale?.enter(this.combat);
+    this.finaleArt?.reset();
+    hud.finale = undefined;
     if(!transit){this.crossing=undefined;hud.transfer=undefined;}
     this.input?.releaseControls();
     this.lastAimPoint=null;
@@ -3544,26 +3569,44 @@ export class GameApp {
     // 地形改动必须每帧取走一次：World 的事件队列是有界的，
     // 不 drain 会一直涨到上限再静默丢弃（表现层从此少尘土，而且没人会发现）
     this.worldBridge.pump(this.combat);
-    const draw = this.cadence.draw(hold && !hud.entering && !this.artLoading, performance.now());
+    const terminal = phase === "victory" || phase === "gameover";
+    const finale = this.finale.sample(this.combat, performance.now(), document.hidden || this.stillPassage);
+    if (!finale && hud.finale) {
+      hud.finale = undefined;
+      this.finaleArt?.reset();
+      this.cadence.invalidate();
+    }
+    const draw = this.cadence.draw((hold || (terminal && !finale)) && !hud.entering && !this.artLoading, performance.now());
     if (!pauseEffects) this.effects.update(delta);
-    this.vfx?.syncFields(this.combat.fields);
-    this.vfx?.syncProjectiles(this.combat.projectiles);
+    // 胜负已经判定。停止补画悬在原地的弹丸，保留末击余辉自行衰减。
+    this.vfx?.syncFields(terminal ? [] : this.combat.fields);
+    this.vfx?.syncProjectiles(terminal ? [] : this.combat.projectiles);
     if (draw) {
       this.surfaceView.update(this.combat.surfaces, this.combat.time, this.surfaceQuality);
       const field=sceneFrame(this.combat,this.world);
       if(field)this.expeditionScenery?.update(field,effectDt,this.surfaceQuality);
       this.trailFeedback?.update(this.combat,effectDt,this.surfaceQuality,this.explore?.region?.biomeId??hud.biomeLabel);
       if(effectDt>0&&this.trailFeedback?.contact)this.audioBinding?.contact?.(this.trailFeedback.contact,playerPosition);
-      this.telegraphs.update(effectDt, this.combat.enemies);
-      this.bossView.update(this.combat, effectDt);
+      if (!terminal) this.telegraphs.update(effectDt, this.combat.enemies);
+      if (finale?.kind === "victory") this.bossView.defeat(finale.progress);
+      else this.bossView.update(this.combat, effectDt);
       this.familiarView?.update(playerPosition, effectDt);
       // 手动单步和载入时允许位置同步，静止菜单保留动作与预警。
       this.characters?.update(this.combat, hold || this.saveGate.capturesState ? 0 : delta);
       this.views.update(this.combat, hold ? 0 : delta, this.vfx !== null, this.characters, this.surfaceQuality);
       this.contactShadows.update(this.shadowTargets());
       const boss = this.combat.enemies.find(enemy => enemy.isBoss && enemy.alive);
+      const close = this.cameraRig.getMode() === "third-person";
+      const shot = finale && lastLook(finale, close);
       this.cameraRig.update(this.characters?.isPlayerReady() ? this.characters.getPlayerPosition() : this.views.getPlayerPosition(),
-        boss?.position,effectDt,this.response?.frame(this.combat,effectDt,this.cameraRig.getMode()==="third-person",this.input.isFiring()));
+        shot ? shot.focus : boss?.position, shot ? delta : effectDt,
+        shot?.response ?? this.response?.frame(this.combat, effectDt, close, this.input.isFiring()));
+      if (finale) {
+        this.finaleArt ??= new FinaleArt(this.scene);
+        this.finaleArt.update(finale, this.surfaceQuality);
+        const impact = this.finale.landing();
+        if (impact) this.audioBinding.notifyBoss({ kind: "defeat", position: impact });
+      }
       this.characters?.alignPlayerToCamera();
       const guards = wardFrame(this.combat);
       this.wards?.update(guards, effectDt, this.surfaceQuality);
@@ -3576,21 +3619,22 @@ export class GameApp {
       this.vigilArt?.update(vigil, this.combat.time, this.surfaceQuality);
       this.audioBinding?.wards?.(guards, effectDt > 0 && !hold && !this.saveGate.capturesState);
       this.climate?.update(this.world, playerPosition, effectDt);
-      const obscured = hud.entering || hud.map.open || !!expeditionState?.eclipse?.pulse || !!vigil?.omens.length || !!this.explore?.trackedId ||
+      const obscured = terminal || hud.entering || hud.map.open || !!expeditionState?.eclipse?.pulse || !!vigil?.omens.length || !!this.explore?.trackedId ||
         this.combat.enemies.some(e => e.alive && e.windupTimer > 0 &&
           (e.position.x-playerPosition.x)**2+(e.position.z-playerPosition.z)**2 < 72);
       this.air.update(playerPosition, this.explore?.region?.biomeId ?? hud.biomeLabel, this.combat.time,
         this.surfaceQuality, this.navigation, obscured, field);
     }
     // 杖尖先落到本帧姿势，再用本帧相机朝向写入法术批次。暂停沿用已提交的画面。
-    if (this.characters instanceof FolioActors) this.vfx?.syncGesture(this.characters, this.combat.projectiles);
-    paintResonance(this.combat,this.vfx);
+    if (this.characters instanceof FolioActors) this.vfx?.syncGesture(this.characters, terminal ? [] : this.combat.projectiles);
+    if (!terminal) paintResonance(this.combat,this.vfx);
     this.vfx?.update(effectDt);
     this.syncHud(delta);
     if (hud.critical && this.scene.activeCamera) {
       const canvas=this.engine.getRenderingCanvas();
       if (canvas && !pauseEffects) {
-        const labels=this.critLabels.frame(this.scene.activeCamera,Math.max(effectDt,frameMs/1000),canvas.clientWidth,canvas.clientHeight);
+        const labels=this.critLabels.frame(this.scene.activeCamera, Math.max(effectDt, frameMs / 1000),
+          canvas.clientWidth, canvas.clientHeight, bridge.headerZones);
         if (labels.length || hud.critical.labels.length) hud.critical.labels=labels;
       }
     }
@@ -3799,6 +3843,7 @@ export class GameApp {
   /** 暂停渲染循环（返回大厅时调用；模拟已暂停，这里只停 GPU 提交） */
   suspendRender(): void {
     if (!this.renderRunning) return;
+    this.finishFinale();
     this.delayedInputs.length = 0;
     this.engine.stopRenderLoop();
     this.renderRunning = false;
@@ -4030,6 +4075,7 @@ export class GameApp {
     this.disposeAutosave();
     // 同步交还共享音频、输入桥与菜单。旧局的磁盘任务可能到下一局才收尾。
     if (bridge.actions === this.actions) {
+      this.finishFinale();
       bridge.actions = null;
       bridge.notify = () => {};
       hud.menuBusy = false;
@@ -4084,6 +4130,7 @@ export class GameApp {
     this.effects.dispose();
     this.telegraphs.dispose();
     this.familiarView?.dispose();
+    this.finaleArt?.dispose();
     this.bossView.dispose();
     this.characters?.dispose();
     this.props?.dispose();

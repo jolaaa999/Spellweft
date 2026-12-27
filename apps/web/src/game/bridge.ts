@@ -24,6 +24,8 @@ export interface GameActions {
   /** 常驻槽 → 槽位 */
   moveAlwaysToSlot(alwaysIndex: number, slotIndex: number): void;
   togglePause(target?: "inventory"): void;
+  /** 跳过纯表现的尾声，不重试、不发放、不改变结果。 */
+  skipFinale?(): void;
   restart(): void;
   /** 主菜单：开始新冒险（永远是一张新地图） */
   startNewRun(): void;
@@ -40,6 +42,8 @@ export interface GameActions {
 }
 
 export interface GameBridge {
+  /** HUD 仅在布局变化时提供实际占位，以免浮字遮住关键出招提示。 */
+  headerZones?: readonly import("./critical/header").HeaderZone[];
   actions: GameActions | null;
   /** 界面提示（例如「该法术已在法杖中」） */
   notify(message: string): void;

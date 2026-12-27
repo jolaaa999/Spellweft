@@ -331,6 +331,8 @@ export interface HudState {
   resonance?: ResonanceView;
   pauseTarget?: "inventory";
   entering: boolean;
+  /** 只影响战果页的呈现。结算监听的一直是原始 phase。 */
+  finale?: "victory" | "gameover";
   transfer?: import("../game/passage/route").Crossing;
   phase: RunPhase;
   /** 剩余时间（秒） */

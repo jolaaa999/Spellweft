@@ -4,11 +4,12 @@
     <!-- ISSUE-20261105-106：读档恢复遮罩期间不得透出 HUD（实测 597ms 就能看见血条/法杖），
      否则「恢复中」的画面完整感被破坏；遮罩由 RestoreOverlay 负责，这里只把 HUD 延后到恢复结束。 -->
     <WorldCurtain v-if="!hub.restore.active && (!mounted || hud.entering)" :transfer="hud.transfer" />
-    <Hud v-else-if="!hub.restore.active" @master-volume="updateSettings({ masterVolume: $event })" />
+    <Hud v-else-if="!hub.restore.active && !showFinale" @master-volume="updateSettings({ masterVolume: $event })" />
     <!-- 待选牌只有在遮罩退场，且本页真正可交互后才能领取键盘焦点。 -->
     <LevelUpOverlay v-if="active && mounted && !hub.restore.active && !hud.entering && !nav.modal && nav.path==='/game'" />
     <PauseOverlay />
-    <ResultOverlay />
+    <FinaleCurtain v-if="showFinale" :kind="showFinale" @skip="bridge.actions?.skipFinale?.()" />
+    <ResultOverlay v-else />
 
     <template v-if="active && !hub.restore.active && !hud.entering && hud.phase === 'playing'">
       <nav class="field-keys" aria-label="冒险菜单" :inert="hud.map.open">
@@ -52,11 +53,15 @@ import Hud from "../../ui/Hud.vue";
 import LevelUpOverlay from "../../ui/LevelUpOverlay.vue";
 import PauseOverlay from "../../ui/PauseOverlay.vue";
 import ResultOverlay from "../../ui/ResultOverlay.vue";
+import FinaleCurtain from "../../ui/resultsCurtain/FinaleCurtain.vue";
 import { flash, handleResumeFailed, hub, mountGameSurface, updateSettings, usePotion } from "../state/hubStore";
 
 const mounted = ref(false);
 const surfaceRef = ref<HTMLDivElement | null>(null);
 const active = computed(() => hub.gameVisible && hub.phase === "game");
+// 结算监听直接消费 hud.phase；演出只决定哪个组件占用画面和键盘焦点。
+const showFinale = computed(() => active.value && mounted.value && !hub.restore.active &&
+  !hud.entering && !nav.modal && !hub.closeError && hud.phase === hud.finale ? hud.finale : undefined);
 
 function canOpenBag() {
   return active.value && mounted.value && !hub.restore.active && !hub.closing && !hub.session?.suspended &&
