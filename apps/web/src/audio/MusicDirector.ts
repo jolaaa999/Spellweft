@@ -41,7 +41,7 @@ export class MusicDirector {
     return this.lastError;
   }
 
-  /** 已渲染的循环数量（自检/调试用） */
+  /** 已解码并缓存的循环数量。 */
   get renderedCount(): number {
     return this.buffers.size;
   }
@@ -51,7 +51,7 @@ export class MusicDirector {
     if (cached) return cached;
     const inflight = this.renders.get(scene);
     if (inflight) return inflight;
-    const promise = renderMusicLoop(scene)
+    const promise = renderMusicLoop(scene, this.ctx.sampleRate, this.ctx)
       .then((buffer) => {
         this.buffers.set(scene, buffer);
         this.renders.delete(scene);
@@ -68,8 +68,7 @@ export class MusicDirector {
 
   /**
    * 预热一个场景的循环（不发声，只渲染并缓存）。
-   * 首次渲染 20 秒音乐要几百毫秒到两秒，放在菜单空闲时做，
-   * 玩家从战斗返回大厅时就不会先听到两秒安静。
+   * 空闲时预解码，回到大厅时直接交叉淡入。
    */
   prefetch(scene: ActiveScene): void {
     if (this.buffers.has(scene) || this.renders.has(scene)) return;
@@ -78,7 +77,7 @@ export class MusicDirector {
 
   /**
    * 切到某个场景。同一个场景已经在放就什么都不做；
-   * 首次调用会触发离线渲染（几十毫秒到几百毫秒），期间游戏照常跑。
+   * 首次调用异步加载本地音频，期间游戏照常运行。
    */
   async play(scene: ActiveScene, fadeMs = 1200): Promise<void> {
     // token 必须在任何 return 之前推进：即使"当前已经是这个场景"，
@@ -109,6 +108,23 @@ export class MusicDirector {
     gain.connect(this.target);
     source.start(now);
     this.current = { scene, source, gain };
+  }
+
+  /** 把受击的前沿让给防御提示。包络跟随当前曲目，切场时淡出会取消它。 */
+  duckForHit(): void {
+    const playing = this.current;
+    if (playing?.scene !== "battle") return;
+    const volume = playing.gain.gain;
+    const now = this.ctx.currentTime;
+    const floor = Math.min(volume.value, .45);
+    if (typeof volume.cancelAndHoldAtTime === "function") volume.cancelAndHoldAtTime(now);
+    else {
+      const level = volume.value;
+      volume.cancelScheduledValues(now);
+      volume.setValueAtTime(level, now);
+    }
+    volume.linearRampToValueAtTime(floor, now + .018);
+    volume.linearRampToValueAtTime(1, now + .38);
   }
 
   private fadeOutCurrent(fadeMs: number): void {
