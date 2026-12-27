@@ -16,6 +16,7 @@ import type { GameBootOptions } from "../src/game/GameApp";
 const env = vi.hoisted(() => ({
   restored: undefined as WandRun | undefined,
   failProfile: false, deletes: 0, failCleanup: false,
+  conflict: false, fresh: undefined as ReturnType<typeof createInitialProfile> | undefined,
   boot: undefined as GameBootOptions | undefined, runId: "run.439", phase: "playing", slots: ["spell.spark"],
 }));
 vi.mock("../src/game/GameApp", () => ({
@@ -54,8 +55,14 @@ vi.mock("../src/hub/adapters/adventureProbe", async importActual => {
 vi.mock("../src/hub/adapters/saveAdapter", async importActual => ({
   ...await importActual<typeof import("../src/hub/adapters/saveAdapter")>(),
   createSaveAdapter: async () => ({
-    runId: "hub.local", load: async () => null,
-    save: async () => env.failProfile ? { ok: false, message: "quota-exceeded" } : { ok: true },
+    runId: "hub.local", load: async () => env.fresh ?? null,
+    save: async () => {
+      if (env.conflict) {
+        env.conflict = false;
+        return { ok:false, code:"revision-conflict", message:"档案发生变化" };
+      }
+      return env.failProfile ? { ok:false, message:"quota-exceeded" } : { ok:true };
+    },
   }),
 }));
 const store = await import("../src/hub/state/hubStore");
@@ -160,7 +167,8 @@ describe("大厅装配与进入冒险", () => {
     vi.stubGlobal("document", { documentElement: { style: { setProperty() {} } } });
     vi.stubGlobal("window", { setTimeout: () => 1, clearTimeout() {}, addEventListener() {}, removeEventListener() {} });
     env.restored = undefined;
-    env.failProfile = env.failCleanup = false;
+    env.failProfile = env.failCleanup = env.conflict = false;
+    env.fresh = undefined;
     env.deletes = 0;
     store.detachGame();
     store.hub.session.active = false;
@@ -267,17 +275,18 @@ describe("大厅装配与进入冒险", () => {
     }
   });
 
-  it("禁止未知实例、错误容量、未研究与重复卡，空槽允许保留", () => {
+  it("禁止未知实例、错误容量、未研究与重复卡，空槽允许保留", async () => {
+    await store.loginWithNickname("点灯人");
     const item = store.listWandInstances()[0];
     const save = store.saveWandLoadout;
-    expect(save("missing", [])).toEqual({ ok: false, reason: "unknown-instance" });
-    expect(save(item.instanceId, [])).toEqual({ ok: false, reason: "bad-length" });
-    expect(save(item.instanceId, ["spell.fireball", null, null, null, null]))
+    expect(await save("missing", [])).toEqual({ ok: false, reason: "unknown-instance" });
+    expect(await save(item.instanceId, [])).toEqual({ ok: false, reason: "bad-length" });
+    expect(await save(item.instanceId, ["spell.fireball", null, null, null, null]))
       .toEqual({ ok: false, reason: "spell-not-owned" });
-    expect(save(item.instanceId, ["spell.spark", null, "spell.spark", null, null]))
+    expect(await save(item.instanceId, ["spell.spark", null, "spell.spark", null, null]))
       .toEqual({ ok: false, reason: "duplicate-spell" });
     expect(store.wandInstanceById(item.instanceId)).toEqual(item);
-    expect(save(item.instanceId, new Array(5).fill(null))).toEqual({ ok: true });
+    expect(await save(item.instanceId, new Array(5).fill(null))).toEqual({ ok: true });
     expect(store.wandInstanceById(item.instanceId)?.slots).toEqual(new Array(5).fill(null));
   });
 
@@ -316,6 +325,35 @@ describe("大厅装配与进入冒险", () => {
     expect(looted()[0].slots[0]).toBe("spell.spark");
     expect(store.hub.profile!.meta.resources.wallet).toEqual(wallet);
     expect(store.hub.profile!.history.map((row) => row.runId)).toEqual(["run.real", "run.lost"]);
+  });
+
+  it.each(["same", "replay", "another"] as const)("结算冲突时只接受同档案并按原凭据重算一次，场景 %s", async mode => {
+    await store.loginWithNickname("点灯人");
+    const item = store.listWandInstances()[0];
+    env.runId = "run.revision-" + mode;
+    store.requestStartAdventure({ wandInstanceId: item.instanceId, characterId:"character.emberwright",
+      wandId:item.templateId, slots:item.slots, potions:0 });
+    store.attachGame({} as HTMLCanvasElement,TestEngine);
+    const fresh:ReturnType<typeof createInitialProfile>=JSON.parse(JSON.stringify(store.hub.profile));
+    fresh.meta.library.researchPoints = 131;
+    if (mode==="another") fresh.createdAt++;
+    env.fresh = mode==="replay" ? settle(fresh,env.runId,"gameover") : fresh;
+    env.conflict = true;
+    env.phase="gameover";
+    hud.phase="gameover";
+    if (mode==="another") {
+      await vi.waitFor(()=>expect(store.hub.closeError).toContain("档案发生变化"));
+      expect(env.deletes).toBe(0);
+      expect(store.hub.session.finalized).toBe(false);
+      expect(store.hub.profile!.meta.library.researchPoints).not.toBe(131);
+    } else {
+      await vi.waitFor(()=>expect(store.hub.session.finalized).toBe(true));
+      expect(store.hub.profile!.meta.library.researchPoints).toBe(131);
+      expect(store.hub.profile!.history.filter(r=>r.runId===env.runId)).toHaveLength(1);
+      expect(store.hub.profile!.stats.runs).toBe(1);
+      expect(env.deletes).toBe(1);
+      store.returnToHub();
+    }
   });
 
   it("终局写入失败保留存档，重试后只入账一次，删档失败也不能再继续", async () => {
@@ -384,17 +422,18 @@ describe("大厅装配与进入冒险", () => {
     expect(env.boot?.startingSlots).toEqual(start.slots);
   });
 
-  it("将真实选择深拷贝到 GameApp，出发后改动草稿和永久配置不会污染这一局", () => {
+  it("将真实选择深拷贝到 GameApp，出发后改动草稿和永久配置不会污染这一局", async () => {
+    await store.loginWithNickname("点灯人");
     const item = store.listWandInstances()[1];
     store.selectWandInstance(item.instanceId);
     const slots = ["spell.icicle", null, "spell.spark"];
-    expect(store.saveWandLoadout(item.instanceId, slots)).toEqual({ ok: true });
+    expect(await store.saveWandLoadout(item.instanceId, slots)).toEqual({ ok: true });
     store.requestStartAdventure({
       wandInstanceId: item.instanceId, characterId: "character.emberwright",
       wandId: item.templateId, slots, potions: 0,
     });
     slots[0] = null;
-    store.saveWandLoadout(item.instanceId, ["spell.spark", null, null]);
+    await store.saveWandLoadout(item.instanceId, ["spell.spark", null, null]);
     store.attachGame({} as HTMLCanvasElement, TestEngine);
     const boot = env.boot!.startingWand!;
     expect(boot.wandInstanceId).toBe(item.instanceId);

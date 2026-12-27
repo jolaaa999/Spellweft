@@ -167,7 +167,8 @@ describe("R56 冒险成长和施法", () => {
     expect(s.player.invulnerableTimer).toBe(1.2);
     expect(s.projectiles.filter(p=>p.spellId==="gift.talent.bloom")).toHaveLength(14);
     expect(s.projectiles.filter(p=>p.spellId==="gift.talent.arc")).toHaveLength(4);
-    expect(s.pickups.slice(0,6).every(o=>o.position.x===s.player.position.x)).toBe(true);
+    expect(s.pickups).toHaveLength(8);
+    expect(s.pickups.slice(0, 6).every(o => o.magnet && o.position.x > s.player.position.x)).toBe(true);
     step(s);
     expect(captureGifts(s)?.find(x=>x.id==="gift.talent.arc")?.count).toBe(8);
     s.player.invulnerableTimer=0;
