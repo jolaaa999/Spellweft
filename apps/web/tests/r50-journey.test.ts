@@ -8,6 +8,8 @@ import { altarOffer, nestClearHarvest, outcomeFor, type RuntimeLocation } from "
 import { EMBERWRIGHT_TREE, createCharacterProgress } from "@spellweft/progression-core";
 import { createSerialSaveChain } from "../src/game/save/autosave";
 import { GameApp } from "../src/game/GameApp";
+import { knownSpells } from "../src/game/draft/known";
+import type { WandLoot } from "@spellweft/game-data";
 import { ExplorationLedger } from "../src/game/explorationRuntime";
 import { createSSRApp } from "vue";
 import { renderToString } from "vue/server-renderer";
@@ -30,7 +32,7 @@ interface GameActions {
   takeWandOffer(): void;
   declineWandOffer(): void;
   describeWandOffer(): HudWandOfferView | null;
-  wandOffer: { locationId: string; loot: { id: string } } | null;
+  wandOffer: { locationId: string; loot: WandLoot } | null;
   wandRun: { pickups: unknown[] };
 }
 
@@ -48,7 +50,9 @@ function journey(rig: Rig = createRig(), snapshot?: Parameters<ExplorationLedger
   Object.assign(hud, createHudState(), { phase: "playing" });
   const game: GameActions = Object.assign(Object.create(GameApp.prototype), {
     world, combat, explore: ledger, locationProgress: progress, saveTarget: rig.target,
-    wandMeta: new Map(), wandOffer: null, wandRun: { runId: rig.target.runId, pickups: [] },
+    // 这里绕开浏览器构造器，仍提供与正式新档相同的出发法术清单。
+    boot: { availableSpells: knownSpells() },
+    wandMeta: new Map(), wandOffer: null, wandRun: { runId: rig.target.runId, pickups: [], library: knownSpells() },
     notify: vi.fn(), syncHud: vi.fn(),
   });
   game.refreshObjectives();
@@ -294,7 +298,11 @@ describe("探险守卫与世界掉落", () => {
     const ruin = location("arcane_ruin");
     approach(ruin);
     interact();
-    const drop = game.wandOffer!.loot as unknown as { wand: typeof combat.weapon.wand };
+    const drop = game.wandOffer!.loot;
+    const allowed = knownSpells();
+    for (const id of [...drop.slots, ...(drop.wand.alwaysCast ?? [])]) {
+      if (id) expect(allowed).toContain(id);
+    }
     Object.assign(drop.wand, { castDelay: .25, rechargeTime: .35, alwaysCast: ["spell.spark_bolt"] });
     Object.assign(combat.weapon.wand, { castDelay: .15, rechargeTime: .45 });
     const panel = game.describeWandOffer()!;
@@ -336,6 +344,8 @@ describe("探险守卫与世界掉落", () => {
     expect(next.game.wandOffer).toBeNull();
     next.interact();
     expect(next.game.wandOffer?.loot.id).toBe(offer!.loot.id);
+    expect(next.game.wandOffer?.loot.slots).toEqual(offer!.loot.slots);
+    expect(next.game.wandOffer?.loot.wand.alwaysCast).toEqual(offer!.loot.wand.alwaysCast);
     next.interact();
     expect(next.progress.hasClaimed(id, "loot.wand")).toBe(true);
     expect(next.game.wandRun.pickups).toHaveLength(1);

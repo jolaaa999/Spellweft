@@ -103,3 +103,38 @@ it("写盘失败不公开研究、装配或核销状态；领取中的双击只�
   expect(await store.claimDaily(day,row.id)).toBe(false);
   expect(controls.writes.length - before).toBe(4);
 });
+
+it("遗物铸造、换装和每日领取共享写入保护，失败不扣费或改变佩戴", async () => {
+  const p = createInitialProfile("月栖", null, "local");
+  p.stats.totalKills = 20;
+  p.bestiary = {"enemy.elite_forest": {journeys:1,kills:1}};
+  p.meta.resources.wallet = { ore:11, "mana-crystal":12, "special-crystal":2 };
+  store.hub.profile = p;
+  const writes = controls.writes.length;
+  const old=JSON.stringify(p);
+  const failed = store.craftRelic("forest",1);
+  expect(await store.craftRelic("forest",1)).toBe(false);
+  expect(await store.wearRelic("forest")).toBe(false);
+  expect(controls.writes.length).toBe(writes+1);
+  const first=controls.writes.at(-1)!;
+  expect(first.profile.relics?.ranks.forest).toBe(1);
+  expect(first.profile.meta.resources.wallet).toEqual({ore:11,"mana-crystal":3,"special-crystal":1});
+  expect(JSON.stringify(store.hub.profile)).toBe(old);
+  first.finish({ok:false,message:"空间不足"});
+  expect(await failed).toBe(false);
+  expect(JSON.stringify(store.hub.profile)).toBe(old);
+  const retry=store.craftRelic("forest",1);
+  controls.writes.at(-1)!.finish({ok:true});
+  expect(await retry).toBe(true);
+  expect(await store.craftRelic("forest",1)).toBe(false);
+  const rejected=store.wearRelic("forest");
+  controls.writes.at(-1)!.finish({ok:false,message:"空间不足"});
+  expect(await rejected).toBe(false);
+  expect(store.hub.profile.relics?.active).toBeUndefined();
+  const wear=store.wearRelic("forest");
+  controls.writes.at(-1)!.finish({ok:true});
+  expect(await wear).toBe(true);
+  expect(store.hub.profile.relics?.active).toBe("forest");
+  expect(store.hub.profile.meta.resources.wallet).toEqual(first.profile.meta.resources.wallet);
+  expect(controls.writes.length).toBe(writes+4);
+});

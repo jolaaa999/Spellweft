@@ -79,7 +79,15 @@ describe("工坊分区与材料", () => {
 
   it("首页与设施保留全套分区及编杖入口，不修改档案", async () => {
     const copy = JSON.stringify(state.profile);
-    expect(cards(await render("index"), "button", "workshop-card")).toHaveLength(4);
+    const home = await render("index");
+    const sections = [["research","研究台"],["spells","永久法术库"],["relics","遗物工坊"],
+      ["storage","仓库"],["facilities","设施"]];
+    expect(cards(home,"button","workshop-card")).toHaveLength(sections.length);
+    for (const [id,label] of sections) {
+      const entries=cards(home,"button","workshop-card",id);
+      expect(entries).toHaveLength(1);
+      expect(entries[0]).toContain(label);
+    }
     const html = await render("facilities");
     for (const label of ["前往研究台", "查看法术库", "扩建 +4 格", "前往装配"]) expect(html).toContain(label);
     expect(JSON.stringify(state.profile)).toBe(copy);

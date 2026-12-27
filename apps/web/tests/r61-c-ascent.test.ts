@@ -25,6 +25,7 @@ interface Sheet {
   tier: Ref<number>;
   draft: Ref<AscentChoice>;
   preview: Ref<{ id: string; owned: boolean } | undefined>;
+  toggleDuo(): void;
   pickOath(id: OathId | null): void;
   pickSigil(id?: string): void;
   sigilKeys(event: KeyboardEvent): void;
@@ -151,5 +152,36 @@ describe("出发准备与星蚀选择", () => {
     await prep.start();
     expect(start.mock.calls[0][0].ascent).toEqual(carried);
     expect(start.mock.calls[1][0]).toMatchObject({ ascent: { ...carried, tier: 1, oath: "runes" }, slots, potions: 1 });
+  });
+
+  it("双猎不能在预览中勾选，升阶和降阶与誓约独立，确认才改变出发快照",async()=>{
+    const profile=hub.profile!;
+    const lock=await setupBindings<Sheet>(AscentDialog,{profile,choice:ordinary()});
+    lock.tier.value=3;
+    lock.toggleDuo();
+    expect(lock.draft.value.dual).toBeUndefined();
+    profile.stats.victories=3;
+    profile.campaign={version:1,highest:2,clears:[1,1,1,0,0,0,0],bestSeconds:[500,600,700,0,0,0,0],
+      oaths:{runes:1,risk:0,haste:0},heroes:{}};
+    const emit=vi.fn();
+    const sheet=await setupBindings<Sheet>(AscentDialog,{profile,choice:ordinary()},emit);
+    sheet.tier.value=2;
+    sheet.toggleDuo();
+    expect(sheet.draft.value.dual).toBeUndefined();
+    sheet.tier.value=3;
+    sheet.pickOath("runes");
+    sheet.pickSigil(SIGILS[0].id);
+    sheet.toggleDuo();
+    expect(sheet.draft.value).toMatchObject({tier:3,dual:true,oath:"runes",sigil:SIGILS[0].id});
+    expect(emit).not.toHaveBeenCalled();
+    sheet.apply();
+    expect(emit.mock.calls[0][1].dual).toBe(true);
+    sheet.tier.value=2;
+    expect(sheet.draft.value.dual).toBeUndefined();
+    sheet.tier.value=3;
+    expect(sheet.draft.value.dual).toBeUndefined();
+    sheet.toggleDuo();sheet.reset();
+    expect(sheet.draft.value).toEqual(ordinary());
+    expect(emit.mock.calls[0][1].dual).toBe(true);
   });
 });
