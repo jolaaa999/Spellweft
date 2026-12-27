@@ -84,5 +84,15 @@ for (const spell of Object.values(PLAY_SPELLS)) {
   }
 }
 
-export const ADVENTURE_REWARDS = UPGRADE_POOL.concat(Array.from(gifts.values(), g => g.definition));
+// 基础火花弹原本只在起始槽。换掉它出门的玩家也能在升级时重新获得。
+const spark = PLAY_SPELLS["spell.spark_bolt"];
+const foundation: UpgradeDefinition = {
+  id: "upgrade." + spark.id, name: "获得法术：" + spark.name,
+  description: spark.description ?? "将火花弹装入法杖或背包",
+  effect: { kind: "grant-spell", spellId: spark.id }, weight: 1, repeatable: false,
+};
+export const ADVENTURE_REWARDS = UPGRADE_POOL.concat(
+  UPGRADE_POOL.some(u => u.id === foundation.id) ? [] : [foundation],
+  Array.from(gifts.values(), g => g.definition),
+);
 export const REWARD_BY_ID = new Map(ADVENTURE_REWARDS.map(reward => [reward.id, reward]));

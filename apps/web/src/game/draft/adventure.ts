@@ -3,9 +3,11 @@ import {
   type CombatState, type InputCommand, type SkillCastSpec, type Vec3,
 } from "@spellweft/combat-core";
 import type { HudRunTrait } from "../../ui/hud";
-import { afterSkill, afterStep, type Clocks, type GiftClock } from "./effects";
+import { afterSkill, afterStep, counterHit, type Clocks, type GiftClock } from "./effects";
 import { gifts, REWARD_BY_ID } from "./gifts";
 import { bindCriticalGifts, criticalAftermath } from "./criticalGifts";
+import { wardTier } from "../expedition/wards/director";
+import { enduranceDescription, killInterval } from "../expedition/endurance";
 import { recordBeat, type WandRest } from "./resonance/beat";
 import { bindResonance, currentScore, durations } from "./resonance/score";
 import { evolutionBlock, policy, restoreCatalog, wandBlock } from "./policy";
@@ -94,8 +96,22 @@ export function restoreAdventure(s: CombatState, entries?: ClockEntry[], caster?
   }
 }
 
-export function stepAdventure(s: CombatState, command: InputCommand, dt: number, active = clocks.get(s)) {
-  const start = s.events.length;
+/** 机关先命中再给经验时可能直接进入选牌。只纳入这次受击，不额外跑战斗、药剂或连锁时钟。 */
+export function onRewardInterruption(s: CombatState, start: number) {
+  const active = clocks.get(s);
+  if (s.run.phase !== "levelup" || !active?.has("gift.hero.counter")) return;
+  for (let i = start; i < s.events.length; i++) {
+    if (s.events[i].type !== "player-hit") continue;
+    counterHit(s, active, currentScore(s));
+    return;
+  }
+}
+
+/** 同一步已发生的地貌和机关命中也应触发反击。此前帧的事件仍由调用方负责排除。 */
+export function stepAdventure(
+  s: CombatState, command: InputCommand, dt: number,
+  active = clocks.get(s), start = s.events.length,
+) {
   const next = s.nextProjectileId;
   const tick = s.run.tick;
   // 本步用掉最后一次的法术仍享有这一发的联动。药效按本步将抵达的模拟时刻判定。
@@ -128,9 +144,11 @@ const milestones: Record<string, number> = {
 
 export function traitsFor(s: CombatState): HudRunTrait[] {
   const list: HudRunTrait[] = [];
+  const tier = wardTier(s) ?? 0;
   clocks.get(s)?.forEach((clock, id) => {
     const gift = gifts.get(id)!;
-    const { name, description } = gift.definition;
+    const { name } = gift.definition;
+    const description = enduranceDescription(tier, id, gift.definition.description);
     const interval = milestones[id];
     const duration = durations[id];
     let status = "本局";
@@ -142,6 +160,10 @@ export function traitsFor(s: CombatState): HudRunTrait[] {
       active = false;
     } else if (interval) {
       status = (clock.count % interval) + " / " + interval;
+      if (clock.ready > s.time && killInterval(tier, id)) {
+        const kind = id === "gift.hero.ward" ? "护体" : "回血";
+        status = kind + " " + (Math.ceil((clock.ready - s.time) * 10) / 10).toFixed(1) + " 秒";
+      }
     } else if (duration) {
       const left = Math.ceil(clock.acquired + duration - s.time);
       active = left > 0;

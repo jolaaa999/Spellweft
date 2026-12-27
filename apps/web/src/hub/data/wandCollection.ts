@@ -100,6 +100,8 @@ export interface WandBootSnapshot {
 }
 
 export interface WandRun {
+  /** RC20 起随局保存，挂起时在大厅研究的新法术不会挤走本局选项。 */
+  library?: string[];
   runId: string;
   start?: WandBootSnapshot;
   pickups: WandPickup[];

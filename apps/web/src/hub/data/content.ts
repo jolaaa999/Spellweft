@@ -1,3 +1,5 @@
+import { licensedWand, STARTER_SPELL_IDS } from "../../game/draft/known";
+import { carriedRecord } from "../records";
 import { PLAY_SPELLS as SPELLS } from "../../game/draft/pacedSpells";
 /**
  * 遗迹大厅的内容数据层。
@@ -276,8 +278,8 @@ const PROJECT_SEEDS: ProjectSeed[] = [
 /** 按层级递增的材料/研究点表（初始研究点 3，第一项研究约 1 点即可完成） */
 const TIER_COST: Record<number, ResearchCost> = {
   1: { resources: { ore: 3, "mana-crystal": 1 }, researchPoints: 1 },
-  2: { resources: { ore: 5, "mana-crystal": 2 }, researchPoints: 2 },
-  3: { resources: { ore: 8, "mana-crystal": 4, "special-crystal": 1 }, researchPoints: 3 },
+  2: { resources: { ore: 13, "mana-crystal": 6 }, researchPoints: 3 },
+  3: { resources: { ore: 25, "mana-crystal": 13, "special-crystal": 4 }, researchPoints: 5 },
 };
 
 /** 新分支沿用旧项目和费用。只引用原有的前置，旧档可直接沿已完成节点继续。 */
@@ -337,7 +339,7 @@ export function projectForSpell(spellId: string): ResearchProject | undefined {
  * 加入冰锥（8 法力 / 11 伤害，与火花弹同量级）后，玩家开局就同时握着「制造潮湿」与「引爆潮湿」两只手，
  * 反应链从第一次施法起就可达成——不需要先抽到某张随机升级、也不需要额外货币。
  */
-export const STARTER_SPELL_IDS = ["spell.spark_bolt", "spell.spark", "spell.icicle"] as const;
+export { STARTER_SPELL_IDS };
 export const STARTER_PROJECT_IDS = STARTER_SPELL_IDS.map((id) => "research." + id);
 export const INITIAL_LIBRARY = [...STARTER_SPELL_IDS];
 export const INITIAL_RESEARCH_POINTS = 3;
@@ -372,6 +374,9 @@ export const DEFAULT_SETTINGS: GameSettings = {
 };
 
 export interface AdventureRecord {
+  battle?: import("../records").BattleTotals;
+  /** 发行版 0.1 RC19 起记录，不从旧战绩反推路线。 */
+  voyage?: import("../../game/expedition/ascent").VoyageResult;
   runId: string;
   characterId: string;
   characterName: string;
@@ -418,7 +423,10 @@ export interface HubProfile {
   selectedWandInstanceId?: string;
   wandCollection?: WandCollectionSave;
   meta: MetaProgressionState;
-  research: { completed: string[] };
+  research: { completed: string[]; target?: string };
+  campaign?: import("../growth/campaign").Campaign;
+  daily?: import("../daily").DailyBook;
+  records?: import("../records").Career;
   achievements: Record<string, number>;
   history: AdventureRecord[];
   /** 已结束的真实冒险槽。删档失败或浏览器禁用 localStorage 时同样挡住旧局。 */
@@ -731,12 +739,25 @@ export function normalizeStarterSpells(profile: HubProfile): HubProfile {
   if (!Array.isArray(unlocked)) return profile;
   const known = new Set(unlocked);
   const missing = INITIAL_LIBRARY.filter((id) => !known.has(id));
-  if (missing.length === 0) return profile;
+  const next = missing.length ? [...unlocked, ...missing] : unlocked;
+  const done = Array.isArray(profile.research?.completed) ? profile.research.completed : [];
+  const recorded = new Set(done);
+  const add: string[] = [];
+  // 已在永久库里的法术不能因旧研究表缺项而再次收费。只补记录，不解锁任何额外内容。
+  for (const id of next) {
+    const project = projectForSpell(id);
+    if (project && !recorded.has(project.id)) {
+      add.push(project.id);
+      recorded.add(project.id);
+    }
+  }
+  if (!missing.length && !add.length && done === profile.research?.completed) return profile;
   return {
     ...profile,
+    research: { ...profile.research, completed: [...done, ...add] },
     meta: {
       ...profile.meta,
-      library: { ...profile.meta.library, unlocked: [...unlocked, ...missing] },
+      library: { ...profile.meta.library, unlocked: next },
     },
   };
 }
@@ -773,7 +794,14 @@ export function normalizeCharacterFields(profile: HubProfile): HubProfile {
 
 /** 新档、普通读取、续玩恢复统一收口，所有补全都必须幂等。 */
 export function normalizeProfile(profile: HubProfile): HubProfile {
-  const base = normalizeCharacterFields(normalizeStarterSpells(normalizeWandFields(profile)));
+  let base = normalizeCharacterFields(normalizeStarterSpells(normalizeWandFields(profile)));
+  const target = base.research?.target;
+  if (target !== undefined && (!RESEARCH_PROJECTS.some(p => p.id === target) ||
+      base.research.completed.includes(target))) {
+    const research = { ...base.research };
+    delete research.target;
+    base = { ...base, research };
+  }
   const saved = base.wandCollection;
   const instances: WandInstance[] = [];
   const ids = new Set<string>();
@@ -850,6 +878,7 @@ export function grantRunWands(profile: HubProfile, runId: string, drops: readonl
   const recipes = { ...saved.recipes };
   const granted = new Set(saved.grantedRunWandIds);
   const before = granted.size;
+  let records = base.records;
   const signatures = new Set(instances.map((item) => slotsSignature(item.templateId, item.slots)));
   for (const { runWandId, templateId, recipe, slots } of drops) {
     if (runWandId !== runId + ":" + templateId || granted.has(runWandId)) continue;
@@ -861,19 +890,23 @@ export function grantRunWands(profile: HubProfile, runId: string, drops: readonl
     const signature = slotsSignature(templateId, owned);
     if (signatures.has(signature)) continue;
     signatures.add(signature);
-    instances.push(makeInstance(instances, templateId, owned, "loot", receipt.settledAt));
+    const carried = makeInstance(instances, templateId, owned, "loot", receipt.settledAt);
+    instances.push(carried);
+    records = carriedRecord(records, runWandId, carried.instanceId);
   }
   if (granted.size === before) return profile;
   return normalizeProfile({
     ...base,
+    ...(records && { records }),
     wandCollection: { ...saved, instances, recipes, grantedRunWandIds: [...granted] },
   });
 }
 
 /** 按 id 取法杖；非法 id 返回 STARTING_WAND（UI 与读档共用同一兜底） */
 export function wandById(id: string | null | undefined, profile?: HubProfile | null) {
-  if (id && (PLAYER_WAND_IDS as readonly string[]).includes(id)) return WANDS[id];
-  return (id && lootTemplate(id, profile?.wandCollection?.recipes?.[id])) || STARTING_WAND;
+  const template = id && (PLAYER_WAND_IDS as readonly string[]).includes(id)
+    ? WANDS[id] : (id && lootTemplate(id, profile?.wandCollection?.recipes?.[id])) || STARTING_WAND;
+  return profile ? licensedWand(template, profile.meta.library.unlocked) : template;
 }
 
 /** 准备界面用的法杖差异摘要：至少露出 容量 / 法力 / 冷却 / 洗牌 / Always Cast 五项 */

@@ -1,8 +1,10 @@
 <template>
   <section class="catalogue" :aria-label="mode === 'research' ? '研究项目' : '永久法术'">
+    <ResearchNotebook v-if="mode === 'research'" ref="notebook" :path="path" :known="known"
+                      :latest="profile.history?.[0]" @seek="revealStep" />
     <div class="filter-bar">
       <input ref="searchBox" v-model="search" type="search" placeholder="名称、元素或效果" class="spell-find"
-             aria-label="搜索法术与效果" @input="target = ''" />
+             aria-label="搜索法术与效果" @input="selectedSpell = ''" />
       <select v-model="branch" class="spell-find" aria-label="法术类别">
         <option value="">全部类别</option>
         <option v-for="(label, kind) in SPELL_KIND_NAMES" :key="kind" :value="kind">{{ label }}</option>
@@ -33,7 +35,8 @@
       </div>
       <div v-else-if="mode === 'research'" class="card-grid research-list">
         <article v-for="({ project, state, check }, index) in visibleProjects" :key="project.id"
-                 class="research-card" :class="state" :style="{ '--hue': project.element.color }">
+                 class="research-card" :class="[state, { marked: path?.goal.id === project.id }]"
+                 :aria-label="project.name" tabindex="-1" :style="{ '--hue': project.element.color }">
           <div class="research-top">
             <span class="spell-rune">
               <img :src="spellIconUrl(project.spellId, spellView(project.spellId)?.kind ?? 'projectile')" alt="" />
@@ -67,6 +70,9 @@
             </div>
             <span v-else class="done-note">已写入法术库</span>
             <div class="controls">
+              <button v-if="path?.goal.id === project.id" class="show-path" type="button" aria-haspopup="dialog"
+                      @click="notebook?.openPath()">查看路线</button>
+              <ResearchBookmark v-if="!check.completed" :project="project" :target="path?.goal.id" />
               <button type="button" class="try-now" :aria-label="'试射' + project.name" @click="trySpells([project.spellId])">试射</button>
               <GameButton v-if="!check.completed" label="开始研究" compact variant="primary" :sound="false"
                           :disabled="state !== 'available'" @click="study(project.id, index)" />
@@ -88,7 +94,7 @@
           <span class="spell-desc">{{ spell.summary }}</span>
           <span class="spell-foot">
             <HubIcon :name="known.has(spell.id) ? 'check' : 'lock'" :size="13" />
-            {{ known.has(spell.id) ? "永久已解锁" : "未解锁" }}
+            {{ known.has(spell.id) ? "永久已解锁" : path?.goal.spellId === spell.id ? "研习目标" : "未解锁" }}
             <span>{{ known.has(spell.id) ? "查看详情与试射" : "通过研究解锁" }} ›</span>
           </span>
         </button>
@@ -107,21 +113,26 @@ import { readSpell, takeSpellSelection, trySpells } from "../../state/trySpell";
 import GameButton from "../GameButton.vue";
 import HubIcon from "../HubIcon.vue";
 import WorkshopArt from "../WorkshopArt.vue";
+import ResearchBookmark from "./ResearchBookmark.vue";
+import ResearchNotebook from "./ResearchNotebook.vue";
+import { researchPath } from "./researchPath";
 import { costEntries, researchEffect, researchFilters, researchRows, shortage } from "./workshop";
 
 const props = defineProps<{ mode: "research" | "spells"; profile: HubProfile }>();
 const known = computed(() => new Set(props.profile.meta.library.unlocked));
+const path = computed(() => researchPath(props.profile));
+const notebook = ref<InstanceType<typeof ResearchNotebook>>();
 const searchBox = ref<HTMLInputElement>();
 const shelf = ref<HTMLElement>();
-const target = ref(spellView(takeSpellSelection())?.id ?? "");
-const search = ref(spellView(target.value)?.name ?? "");
+const selectedSpell = ref(spellView(takeSpellSelection())?.id ?? "");
+const search = ref(spellView(selectedSpell.value)?.name ?? "");
 const branch = ref("");
 const onlyOwned = ref(false);
 const activeFilter = ref<keyof typeof researchFilters>("all");
 
 const spells = computed(() => SPELL_VIEWS.filter(spell =>
   (!branch.value || spell.kind === branch.value) && (!onlyOwned.value || known.value.has(spell.id)) &&
-  (target.value ? target.value === spell.id : matchesSpell(spell, search.value))));
+  (selectedSpell.value ? selectedSpell.value === spell.id : matchesSpell(spell, search.value))));
 const rows = computed(() => researchRows(props.profile));
 const matches = computed(() => {
   const ids = new Set(spells.value.map(spell => spell.id));
@@ -136,27 +147,40 @@ const visibleProjects = computed(() => activeFilter.value === "all" ? matches.va
   matches.value.filter(({ state }) => state === activeFilter.value));
 const total = computed(() => props.mode === "research" ? visibleProjects.value.length : spells.value.length);
 
-watch([search, branch, onlyOwned, activeFilter, target], () => shelf.value?.scrollTo(0, 0));
+watch([search, branch, onlyOwned, activeFilter, selectedSpell], () => shelf.value?.scrollTo(0, 0));
 
-function resetFilters() {
-  target.value = "";
+function clearSelection() {
+  selectedSpell.value = "";
   activeFilter.value = "all";
   search.value = "";
   branch.value = "";
   onlyOwned.value = false;
+}
+
+function resetFilters() {
+  clearSelection();
   searchBox.value?.focus();
 }
 
-function seek(id: string) {
+function seek(id: string, focusSearch = true) {
   const project = researchProject(id);
   if (!project) return;
-  resetFilters();
-  target.value = project.spellId;
+  clearSelection();
+  selectedSpell.value = project.spellId;
   search.value = project.name;
+  if (focusSearch) searchBox.value?.focus();
+}
+
+async function revealStep(id: string) {
+  seek(id, false);
+  await nextTick();
+  shelf.value?.querySelector<HTMLElement>(".research-card")?.focus();
 }
 
 async function study(id: string, index: number) {
-  if (!complete(id)) return;
+  const from = document.activeElement;
+  if (!await complete(id)) return;
+  if (document.activeElement !== from && document.activeElement !== document.body) return;
   // 研究成功后，按钮会消失；筛选为“可研究”时整行也会移出列表。
   await nextTick();
   const actions = shelf.value?.querySelectorAll<HTMLButtonElement>(".try-now");
@@ -199,6 +223,11 @@ async function study(id: string, index: number) {
 .research-card:focus-within, .research-card:hover, .spell-card:hover { background-color: #235455; }
 .research-card.done { background: linear-gradient(107deg, #103c3da6, #0b222775); }
 .research-card.locked { background: #08182193; }
+.research-card.marked {
+  border-top-color: var(--gold); box-shadow: inset 2px 0 var(--gold);
+  background: radial-gradient(ellipse at 0 0, #c5974d38, transparent 62%), #0c292ed9;
+}
+.research-card:focus-visible { outline: 2px solid var(--sea); outline-offset: -2px; }
 .research-top, .spell-head { gap: .9em; }
 .spell-rune { display: grid; place-items: center; width: 3.2em; height: 3.2em; flex: none; }
 .spell-rune img { width: 100%; height: 100%; object-fit: contain; }
@@ -212,15 +241,15 @@ async function study(id: string, index: number) {
 .research-facts { color: var(--gold); }
 .req-line, .research-costs { color: var(--muted); }
 .research-foot { justify-content: space-between; flex-wrap: wrap; gap: .5em; padding-top: .6em; margin-top: auto; }
-.controls { margin-left: auto; gap: 1em; }
+.controls { margin-left: auto; flex-wrap: wrap; gap: .4em 1em; }
 .research-costs { flex-wrap: wrap; gap: .3em .85em; }
 .cost { gap: .25em; white-space: nowrap; }
 .cost svg { color: var(--gold); }
-.req-line button, .try-now, .reset {
+.req-line button, .try-now, .show-path, .reset {
   color: var(--gold); padding: .34em; background: none; border: 0; cursor: pointer;
   text-decoration: underline; text-underline-offset: .28em;
 }
-.req-line .met, .try-now:hover, .reset:hover, .req-line button:hover { color: var(--sea); }
+.req-line .met, .try-now:hover, .show-path:hover, .reset:hover, .req-line button:hover { color: var(--sea); }
 .catalogue .spells { grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); }
 .spell-card { cursor: pointer; gap: .5em; }
 .spell-card:focus-visible { outline: 2px solid var(--sea); outline-offset: -2px; }

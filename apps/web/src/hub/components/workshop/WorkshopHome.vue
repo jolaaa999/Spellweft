@@ -6,6 +6,9 @@
         <span class="workshop-card-art" :class="'art-' + card.id">
           <FolioDial v-if="card.id === 'research'" />
           <WorkshopArt :item="card.art" />
+          <span v-if="card.id === 'research' && path" class="pinned-rune" aria-hidden="true">
+            <img :src="spellIconUrl(path.goal.spellId, spellView(path.goal.spellId)?.kind ?? 'projectile')" alt="" />
+          </span>
         </span>
         <span class="workshop-card-body">
           <strong class="workshop-card-top">{{ card.title }}</strong>
@@ -56,19 +59,24 @@ import GameButton from "../GameButton.vue";
 import HubIcon from "../HubIcon.vue";
 import WorkshopArt from "../WorkshopArt.vue";
 import FolioDial from "../codex/FolioDial.vue";
+import { researchPath } from "./researchPath";
 import { researchEffect, researchRows } from "./workshop";
 
 const props = defineProps<{ profile: HubProfile }>();
 const emit = defineEmits<{ go: [path: string] }>();
 const completed = computed(() => props.profile.research.completed);
+const path = computed(() => researchPath(props.profile));
 const recent = computed(() => completed.value.slice(-4).reverse().map(researchProject).filter(project => !!project));
 const cards = computed(() => {
   const { meta, facilityUpgrades } = props.profile;
   const available = researchRows(props.profile).filter(entry => entry.state === "available").length;
+  const plan = path.value;
   return [
     {
       id: "research", title: "研究台", path: "/workshop/research", art: "astrolabe-large",
-      description: "用遗迹材料解析新织式，完成研究后永久解锁。",
+      description: plan ? "研习目标 · " + plan.goal.name + "。" +
+        (plan.steps.length > 1 ? "先研究" + plan.next.project.name + "。" : plan.next.affordable ? "已备齐，可以研究。" : "查看还缺哪些材料和研究点。")
+        : "用遗迹材料解析新织式，完成研究后永久解锁。",
       stats: [["可研究", available], ["已完成", completed.value.length + "/" + RESEARCH_PROJECTS.length]],
     },
     {
@@ -150,6 +158,12 @@ const cards = computed(() => {
 .research .workshop-card-art { aspect-ratio: 1; }
 .folio-dial { width: 100%; position: absolute; color: #eac97391; transform: rotate(15deg); }
 .research .workshop-art { width: 73%; height: auto; filter: drop-shadow(0 .85em .62em #030e23ae); }
+.pinned-rune {
+  position: absolute; bottom: 4%; right: 7%; display: grid; place-items: center;
+  width: 30%; aspect-ratio: 1; background: radial-gradient(#245651, #061b27 70%);
+  border-radius: 50%; border: 1px solid var(--gold); box-shadow: 0 0 0 3px #10232b, 0 0 0 4px var(--edge);
+}
+.pinned-rune img { width: 77%; }
 .workshop-card-body { display: grid; gap: .35em; }
 .workshop-card-top, .recent h2 {
   margin: 0; color: var(--gold-bright); font: 600 1.5em/1.3 var(--display); letter-spacing: .09em;
