@@ -22,6 +22,8 @@ export class ResonanceArt {
   private readonly brush = new Brush();
   private readonly pulses: Pulse[] = [];
   private actor: LinkFrame | null = null;
+  /** 共享这一帧已校验的值副本，飞翼与角色避让均不另读游戏状态。 */
+  get frame(): LinkFrame | null { return this.actor; }
 
   push(cue: LinkCue): void {
     if (!valid(cue) || !Number.isFinite(cue.seed) || !Number.isFinite(cue.radius) || cue.radius <= 0) return;

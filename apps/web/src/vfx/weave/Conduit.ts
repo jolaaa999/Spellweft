@@ -1,6 +1,6 @@
 import type { VfxProjectileState, VfxVec3 } from "../types";
 import { InkBatch, Shape } from "./InkBatch";
-import { inkFor, TAU } from "./SpellFlight";
+import { inkFor, signature, TAU, type Signature } from "./SpellInk";
 
 type Pin = readonly [number, number, number];
 export interface Gesture {
@@ -12,21 +12,24 @@ export interface Gesture {
 
 interface Afterglow {
   x: number; y: number; z: number;
-  age: number; size: number; element: string;
+  age: number; size: number; pen: ReturnType<typeof inkFor>;
 }
 
 /** 所有坐标来自当前关节或已经存在的弹丸。没有模拟伤害或预测落点。 */
 export class Conduit {
   private pose?: Gesture;
   private lead?: VfxVec3;
+  private leadArt?: Signature;
+  private readonly anchor: VfxVec3 = { x:0, y:0, z:0 };
   private readonly sparks: Afterglow[] = Array.from({length: 12}, () => ({
-    x: 0, y: 0, z: 0, age: 1, size: 0, element: "arcane",
+    x: 0, y: 0, z: 0, age: 1, size: 0, pen: inkFor("arcane"),
   }));
   private cursor = 0;
 
   reset() {
     this.pose = undefined;
     this.lead = undefined;
+    this.leadArt = undefined;
     this.cursor = 0;
     for (const mark of this.sparks) mark.age = 1;
   }
@@ -34,37 +37,45 @@ export class Conduit {
   sync(pose: Gesture | undefined, shots: readonly VfxProjectileState[]) {
     this.pose = pose;
     this.lead = undefined;
+    this.leadArt = undefined;
     const tip = pose?.tip;
     if (!tip || !pose || pose.flare < .23) return;
     let range = 3.5;
     for (const p of shots) {
+      // 与角色的杖向一致。遗物、共鸣和被动追击也可能很近，但都不从杖尖牵线。
       if (!p.alive || p.owner !== "player" || p.element !== pose.elements || p.age > .14 ||
-        p.spellId.startsWith("gift.") || p.weave?.motion === "mine") continue;
+        !p.spellId.startsWith("spell.") || p.weave?.motion === "mine") continue;
       const d = Math.hypot(p.position.x-tip[0],p.position.y-tip[1],p.position.z-tip[2]);
       if (d < range) {
-        this.lead = p.position;
+        this.anchor.x = p.position.x;
+        this.anchor.y = p.position.y;
+        this.anchor.z = p.position.z;
+        this.lead = this.anchor;
+        this.leadArt = signature(p.spellId,p.element);
         range = d;
       }
     }
   }
 
-  collapse(p: VfxVec3, element: string, elite: boolean) {
+  collapse(p: VfxVec3, element: string, elite: boolean, pen = inkFor(element)) {
     const shade = this.sparks[this.cursor];
     this.cursor = (this.cursor + 1) % this.sparks.length;
     shade.x = p.x; shade.z = p.z; shade.y = p.y;
     shade.size = elite ? 1.55 : .91;
     shade.age = 0;
-    shade.element = element;
+    shade.pen = pen;
   }
 
   draw(ink: InkBatch, time: number, dt: number, quality: number) {
     const high = quality >= .65;
+    const detail = high && !ink.reduced;
     const limit = ink.capacity-1;
     const pose = this.pose, tip = pose?.tip;
     if (pose && tip && ink.quads + 36 < limit) {
       const [x,y,z] = tip;
-      const pen = inkFor(pose.elements);
+      const pen = this.leadArt?.pen ?? inkFor(pose.elements);
       const f = pose.flare;
+      ink.gain = ink.reduced ? .63 : 1;
       const size = .12 + f*.33 + .027*Math.sin(time*4);
       // 杖尖与角色共用同一深度偏移，亮芯能从镶嵌的宝石中透出。
       ink.onWand = true;
@@ -74,8 +85,8 @@ export class Conduit {
         const turn = time*4.3;
         const radius = .58-.37*f;
         ink.stamp(Shape.Circle,x,y,z,radius,radius,turn,pen.light,.67*f);
-        if (high) ink.stamp(Shape.Seal,x,y,z,radius*.86,radius*.86,-turn*.66,pen.glint,.53*f);
-        for (let j=0; j<(high ? 7 : 3); j++) {
+        if (detail) ink.stamp(Shape.Seal,x,y,z,radius*.86,radius*.86,-turn*.66,pen.glint,.53*f);
+        for (let j=0; j<(detail ? 7 : 3); j++) {
           const a = turn + j*2.39996;
           const d = (time*2.86+j*.273)%1;
           const r = .11+(1-d)*.59;
@@ -83,9 +94,10 @@ export class Conduit {
           const u = x+Math.cos(a)*r, v = y+Math.sin(a)*r*.82, w = z+Math.sin(a+.6)*r*.71;
           ink.stamp(pen.speck,u,v,w,.023+sparkle*.045,.032+sparkle*.077,a,pen.glint,sparkle);
         }
-        if (this.lead) this.silk(ink,x,y,z,this.lead,turn,f,pen,high);
+        if (this.lead) this.silk(ink,x,y,z,this.lead,turn,f,pen,detail);
       }
       ink.onWand = false;
+      ink.gain = 1;
     }
     if (pose) {
       let count = high ? 7 : 3;
@@ -96,19 +108,29 @@ export class Conduit {
         ink.stamp(Shape.Star,x,y,z,a,a*.77,time*1.7,0xffdd87,.82*power);
       }
     }
+    const lifetime = ink.reduced ? .34 : ink.vivid ? .59 : .48;
     for (const mark of this.sparks) {
-      if (mark.age >= .48) continue;
-      mark.age += dt;
+      if (mark.age >= 1) continue;
+      mark.age = Math.min(1,mark.age+dt/lifetime);
       if (ink.quads+6 >= limit) continue;
-      const t = Math.min(1, mark.age/.48);
-      const pen = inkFor(mark.element);
+      const t = mark.age, pen = mark.pen;
       const r = mark.size*(.21+1.14*(1-(1-t)**3));
       const v = 1-t, z = mark.z, x = mark.x, y = mark.y;
-      ink.stamp(Shape.Bloom,x,y+.5,z,r*.6,r*.53,x,pen.light,.67*v*v,false,t);
-      ink.stamp(Shape.Circle,x,y+.09,z,r,r,z,pen.ink,.68*v*v,true);
-      if (!high) continue;
+      const bright = ink.vivid ? .84 : ink.reduced ? .39 : .67;
+      ink.stamp(Shape.Bloom,x,y+.5,z,r*.6,r*.53,x,pen.light,bright*v*v,false,t);
+      ink.stamp(Shape.Circle,x,y+.09,z,r,r,z,pen.ink,bright*v*v,true);
+      if (!detail) continue;
       for (let i=0; i<4; i++) {
         const a = x+z+TAU*i*.25+t*.42;
+        if (ink.vivid && i%2 === 0) {
+          // 两簇轻尘换作错层回卷的半弧，沿原位置抬升，仍只用四个附加片位。
+          const sweep = r*(.39+.41*v);
+          const dx = sweep*(i ? -1 : 1)*.58;
+          ink.stamp(Shape.AirCut,x+dx,y+.34+t*(i ? 1.23 : .92),z,
+            sweep*.59,sweep*.81,(i ? Math.PI : 0)+t*.54,i ? pen.ink : pen.light,
+            .83*Math.sin(Math.PI*Math.sqrt(t))*v,false,t);
+          continue;
+        }
         const q = .048 + v*.059;
         ink.stamp(pen.speck,x+Math.cos(a)*r*.7,y+.31+t*(.83+i*.17),z+Math.sin(a)*r*.7,
           q,q*1.46,a,pen.glint,v*.93);

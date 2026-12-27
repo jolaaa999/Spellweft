@@ -1,5 +1,6 @@
 import type { Scene } from "@babylonjs/core";
 import type { LinkCue, LinkFrame } from "../../game/draft/resonance/types";
+import { isKeeper } from "../../game/keeper";
 import { ResonanceArt } from "./resonance";
 import { CriticalArt } from "./critical";
 import { isKnownElement } from "../elements";
@@ -9,6 +10,7 @@ import type { VfxEvent, VfxField, VfxProjectileState, VfxStats, VfxTier, VfxVec3
 import { Conduit } from "./Conduit";
 import { InkBatch } from "./InkBatch";
 import { COST, silhouette, SpellFlight } from "./SpellFlight";
+import { signature, type Signature } from "./SpellInk";
 import { fieldSeal, SpellPulse, type PulseKind } from "./SpellPulse";
 
 const valid = (p: VfxVec3) => Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z);
@@ -38,6 +40,7 @@ function meter(ink: InkBatch, marks: readonly (SpellFlight | SpellPulse)[]): voi
  */
 export class SpellLayer {
   private readonly ink: InkBatch;
+  private readonly reduceMotion = typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   private readonly grains = new ParticleField();
   private readonly chords = new ResonanceArt();
   private readonly critical = new CriticalArt();
@@ -48,7 +51,7 @@ export class SpellLayer {
   private finales=0;
   private highlights=0;
   readonly conduit = new Conduit();
-  private readonly strikes = new Map<number, string>();
+  private readonly strikes = new Map<number, string | Signature>();
   private readonly fading: Extract<VfxEvent,{type:"enemy-died"}>[] = [];
   private drawnGrains = 0;
   private lastFrame = 0;
@@ -71,9 +74,20 @@ export class SpellLayer {
 
   constructor(scene: Scene, private readonly budget: VfxBudgetConfig) {
     this.ink = new InkBatch(scene);
+    this.setFlair("full");
     // 同一爆炸的抛射大块和物理细粒共用原来的总额度。随着调用方降低上限一起收缩。
     this.burstLimit = Math.min(9, Math.floor(budget.maxExplosionDebris / 4));
     this.pulseBudget = { ...budget, maxExplosionDebris: budget.maxExplosionDebris - this.burstLimit };
+  }
+
+  /** 与画质、战斗、危险提示分离。换局时保留选择，系统减少动态优先。 */
+  setFlair(level: "soft" | "full" | "vivid"): void {
+    this.ink.reduced = this.reduceMotion || level === "soft";
+    this.ink.vivid = !this.ink.reduced && level === "vivid";
+  }
+
+  private decoration(quality: number): number {
+    return this.ink.reduced ? Math.min(.4,quality) : quality;
   }
 
   resonate(frame:LinkFrame|null,cues:readonly LinkCue[]) {
@@ -93,6 +107,7 @@ export class SpellLayer {
   get blasts(): number { return this.explosions; }
 
   sync(shots: readonly VfxProjectileState[], now: number, quality: number): void {
+    quality = this.decoration(quality);
     this.tick++;
     for (const p of shots) {
       if (!p.alive || p.owner !== "player" || !isKnownElement(p.element) || !valid(p.position)) continue;
@@ -169,7 +184,7 @@ export class SpellLayer {
     // 命中与触发事件先于本帧投射物同步，母弹此时还有上一采样的入射方向。
     if (this.budget.particleBudget > 0) {
       const incoming = "projectileId" in e ? this.paths.get(e.projectileId)?.heading : undefined;
-      this.grains.emit(e, incoming, quality, this.burstLimit);
+      this.grains.emit(e, incoming, this.decoration(quality), this.burstLimit);
     }
     switch (e.type) {
       case "enemy-died": {
@@ -196,7 +211,7 @@ export class SpellLayer {
           this.golden++;
         }
         if (this.strikes.size >= 160) this.strikes.delete(this.strikes.keys().next().value!);
-        this.strikes.set(e.enemyId,e.element);
+        this.strikes.set(e.enemyId,e.source === "direct" ? signature(e.spellId,e.element) ?? e.element : e.element);
         if (e.source === "direct") this.pulse("hit",e.position,e.element,1.24,undefined,this.paths.get(e.projectileId),e.spellId);
         else if (e.source === "chain") this.pulse(e.from ? "chain" : "hit",e.position,e.element,.8,e.from);
         break;
@@ -208,12 +223,15 @@ export class SpellLayer {
   }
 
   finishEvents(quality: number) {
+    quality = this.decoration(quality);
     for (const e of this.fading) {
-      const element = this.strikes.get(e.enemyId) ?? "arcane";
+      const stroke = this.strikes.get(e.enemyId) ?? "arcane";
+      const element = typeof stroke === "string" ? stroke : stroke.element;
+      const art = typeof stroke === "string" ? undefined : stroke;
       this.strikes.delete(e.enemyId);
-      const elite = e.definitionId?.endsWith(".elite") || e.definitionId === "enemy.guardian";
-      this.grains.dissolve(e.position.x,e.position.y,e.position.z,element,quality,elite);
-      this.conduit.collapse(e.position,element,elite);
+      const elite = e.definitionId?.endsWith(".elite") || e.definitionId === "enemy.guardian" || isKeeper(e.definitionId);
+      this.grains.dissolve(e.position.x,e.position.y,e.position.z,element,quality,elite,art?.shape);
+      this.conduit.collapse(e.position,element,elite,art?.pen);
     }
     this.fading.length = 0;
   }
@@ -245,7 +263,7 @@ export class SpellLayer {
     const pulse = this.pool.pop() ?? new SpellPulse();
     // 只复制当前形状、介质和方向。飞行对象可在下一次 sync 被立即回收。
     const shape = flight?.shape ?? (spellId ? silhouette(spellId,element ?? "") : undefined);
-    pulse.init(kind,p,element,radius,++this.index,from,flight?.heading,shape,flight?.medium,amount);
+    pulse.init(kind,p,element,radius,++this.index,from,flight?.heading,shape,flight?.medium,amount,spellId);
     this.pulses.push(pulse);
     if (blast) this.explosions++;
   }
@@ -253,9 +271,11 @@ export class SpellLayer {
   update(now: number, quality: number, dt = Math.max(0, now - this.lastFrame), solid?: (x: number, z: number) => boolean): void {
     if (this.fading.length) this.finishEvents(quality);
     this.lastFrame = now;
-    this.ink.begin();
-    this.grains.advance(dt, quality, solid);
-    this.tiers(quality);
+    const deco = this.decoration(quality);
+    const actor = this.chords.frame?.at;
+    this.ink.begin(actor);
+    this.grains.advance(dt, deco, solid);
+    this.tiers(deco);
     this.activeParticles = this.fragments = 0;
     this.visible.length = 0;
     for (const [id,path] of this.paths) {
@@ -265,11 +285,13 @@ export class SpellLayer {
       } else if (path.active) this.visible.push(path);
     }
     meter(this.ink,this.visible);
+    this.ink.cover = actor ? .77 : 0;
     for (const path of this.visible) {
-      this.ink.gain = 1/(1+path.overlap);
+      this.ink.gain = (this.ink.reduced ? .48 : 1)/(1+path.overlap);
       path.halo(this.ink,now);
     }
     this.ink.gain = 1;
+    this.ink.cover = 0;
     for (let i=0; i<this.fieldCount; i++) {
       const f = this.fields[i];
       let overlap = 0;
@@ -282,17 +304,21 @@ export class SpellLayer {
       }
       fieldSeal(this.ink,f,quality,1/Math.sqrt(1+overlap));
     }
+    this.ink.cover = actor ? .76 : 0;
     for (const path of this.paths.values()) {
       if (path.tier === "minimal") continue;
-      this.ink.gain = 1/(1+.61*path.overlap);
-      this.activeParticles += path.trail(this.ink,now,quality);
+      this.ink.gain = (this.ink.reduced ? .68 : 1)/(1+.61*path.overlap);
+      // 先让退场的长尾降到单股，再省下拥挤处的装饰。弹芯和触发壳不参与降档。
+      const tight = this.ink.quads > this.ink.capacity*(path.active ? .4 : .26);
+      this.activeParticles += path.trail(this.ink,now,tight ? Math.min(.4,deco) : deco);
     }
     for (const pulse of this.pulses) pulse.prepare(now);
     meter(this.ink,this.pulses);
     for (let i=this.pulses.length-1; i>=0; i--) {
       const pulse = this.pulses[i];
-      this.ink.gain = 1/(1+.81*pulse.overlap);
-      const count = pulse.draw(this.ink,now,quality,this.pulseBudget);
+      this.ink.gain = (this.ink.reduced ? .69 : 1)/(1+.81*pulse.overlap);
+      const trim = this.ink.quads > this.ink.capacity*.49;
+      const count = pulse.draw(this.ink,now,trim ? Math.min(.4,deco) : deco,this.pulseBudget);
       if (count >= 0) this.fragments += count;
       else {
         if (pulse.kind === "explosion") this.explosions--;
@@ -301,7 +327,7 @@ export class SpellLayer {
       }
     }
     // 简化弹的方向光只使用空闲片数，优先保证所有弹芯、杖尖和盛放。
-    if (quality>.45 && this.budget.particleBudget>0 && this.ink.stage) {
+    if (deco>.45 && this.budget.particleBudget>0 && this.ink.stage) {
       const limit=Math.min(this.ink.quads+244,Math.floor(this.ink.capacity*.55));
       for (const path of this.visible) {
         if (this.ink.quads+2>limit) break;
@@ -309,20 +335,23 @@ export class SpellLayer {
         path.glimmer(this.ink,now);
       }
     }
+    this.ink.cover = actor ? .38 : 0;
     for (const path of this.visible) {
       // 单次扇射的相邻弹头要有足够亮度，重叠密集后再迅速衰减。
       const attenuation = .31+.40*Math.max(0,Math.min(1,(path.overlap-4)/5));
       this.ink.gain = 1/(1+attenuation*path.overlap);
-      path.core(this.ink,now);
+      path.core(this.ink,now,this.chords.frame);
     }
     this.ink.gain = 1;
+    this.ink.cover = 0;
     if (this.budget.particleBudget > 0) this.conduit.draw(this.ink,now,dt,quality);
     const cursor=this.ink.quads;
     this.ink.gain=1;
     this.ink.onWand=false;
     const free=Math.max(0,this.ink.capacity-1-cursor);
-    const limit=this.budget.particleBudget>0 ? Math.min(Math.floor(360*quality), free) : 0;
-    this.chords.draw(this.ink,now,dt,quality,limit);
+    const limit=this.budget.particleBudget>0 ? Math.min(Math.floor(360*deco), free) : 0;
+    this.ink.gain = this.ink.reduced ? .67 : 1;
+    this.chords.draw(this.ink,now,dt,deco,limit);
     this.highlights=this.ink.quads-cursor;
     const before=this.ink.quads;
     const critLimit=this.budget.particleBudget>0 ? Math.max(0,Math.min(this.ink.capacity-1-before,Math.floor(160*quality))) : 0;
@@ -333,6 +362,8 @@ export class SpellLayer {
     this.ink.gain=1;
     this.ink.onWand=false;
     const available = Math.max(0, Math.min(this.budget.particleBudget, this.ink.capacity - 1 - this.ink.quads));
+    this.ink.cover = actor ? .8 : 0;
+    this.ink.gain = this.ink.reduced ? .64 : 1;
     this.drawnGrains = this.grains.draw(this.ink, available);
     this.ink.flush();
   }

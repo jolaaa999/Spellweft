@@ -37,6 +37,7 @@ export class Brush {
   private gain = 1;
   budget = 0;
   rich = false;
+  vivid = false;
 
   begin(ink: InkBatch, origin: LinkCue["at"], actor: LinkFrame | null,
         budget: number, rich: boolean, gain: number): void {
@@ -44,6 +45,7 @@ export class Brush {
     this.budget = budget;
     this.end = Math.min(ink.capacity, ink.quads + budget);
     this.rich = rich;
+    this.vivid = ink.vivid && rich;
     this.x = origin.x;
     this.y = origin.y;
     this.z = origin.z;

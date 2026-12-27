@@ -1,4 +1,7 @@
 import { Shape, type InkBatch } from "../weave/InkBatch";
+import type { Signature } from "../weave/SpellInk";
+
+type Mark = Signature["shape"];
 
 /** 运动和着色共用材质参数。正值 gravity 下坠，负值对应上升的热流。 */
 export interface GrainProfile {
@@ -96,8 +99,32 @@ export const moon: GrainProfile = {
   gravity: .87, drag: 2.8, curl: 4.45, rebound: .22, size: .103, lifetime: .49,
 };
 
+// 星火偏重，先卷向外侧再坠落。雷弧留下的带电碎屑受短促侧向脉冲，较早熄灭。
+export const amber: GrainProfile = {
+  shape: Shape.Crystal, hot: 0xffec8f, cold: 0xf24e38,
+  gravity: 10.3, drag: 2.79, curl: 2.61, rebound: .31, size: .094, lifetime: .56,
+};
+const sun: GrainProfile = {
+  shape: Shape.Star, hot: 0xfffbc5, cold: 0xffaf18,
+  gravity: 1.63, drag: 3.54, curl: 2.16, rebound: .22, size: .162, lifetime: .43,
+};
+export const fork: GrainProfile = {
+  shape: Shape.Fork, hot: 0x8df6ff, cold: 0x7d44ef,
+  gravity: .82, drag: 2.91, curl: 1.3, rebound: .31, size: .173, lifetime: .31,
+};
+const volt: GrainProfile = {
+  shape: Shape.Crystal, hot: 0xbcdcff, cold: 0xb358fe,
+  gravity: 2.18, drag: 2.35, curl: .56, rebound: .29, size: .091, lifetime: .39,
+};
+
+export function electric(p: GrainProfile) {
+  return p === ion || p === arc || p === fork || p === volt;
+}
+
 /** 用固定配比保证同一发弹留下轻重两类材质。低档先取轮廓清楚的固态亮片。 */
-export function wakeProfile(element: string, n: number, lite: boolean): GrainProfile {
+export function wakeProfile(element: string, n: number, lite: boolean, mark?: Mark): GrainProfile {
+  if (mark === Shape.Sunburst) return n%3 === 0 ? sun : amber;
+  if (mark === Shape.Thunderhead) return n%3 === 0 ? fork : volt;
   switch (element) {
     case "fire": return n % 3 === 0 ? flare : n % 4 === 1 ? cinder : coal;
     case "ice": return n % 4 === 0 ? flake : !lite && n % 4 === 2 ? rime : frost;
@@ -109,7 +136,9 @@ export function wakeProfile(element: string, n: number, lite: boolean): GrainPro
 }
 
 /** 击破时向外飞的锐片和随后仍在飘浮的低速粒子分层选色。 */
-export function fallProfile(element: string, n: number, fast: boolean): GrainProfile {
+export function fallProfile(element: string, n: number, fast: boolean, mark?: Mark): GrainProfile {
+  if (mark === Shape.Sunburst) return fast ? amber : sun;
+  if (mark === Shape.Thunderhead) return fast ? fork : volt;
   switch (element) {
     case "fire": return fast ? (n % 2 ? flare : coal) : n % 2 ? cinder : coal;
     case "ice": return fast || n % 2 === 0 ? frost : flake;
@@ -119,7 +148,9 @@ export function fallProfile(element: string, n: number, fast: boolean): GrainPro
   }
 }
 
-export function profileFor(element?: string | null): GrainProfile {
+export function profileFor(element?: string | null, mark?: Mark): GrainProfile {
+  if (mark === Shape.Sunburst) return amber;
+  if (mark === Shape.Thunderhead) return fork;
   switch (element) {
     case "fire": return cinder;
     case "ice": return frost;
@@ -161,11 +192,11 @@ export class Grain {
     const { profile: p, x, y, z, vx, vy, vz, age, life, size, angle } = this;
     const t = age / life;
     const mist = p === vapor || p === silt || p === rime;
-    const electric = p === ion || p === arc;
+    const charged = electric(p);
     const fire = p === flare || p === cinder || p === coal;
-    const star = p === aster || p === ion;
+    const star = p === aster || p === ion || p === sun;
     const shard = p.shape === Shape.Crystal;
-    const flicker = electric ? .79 + .21 * Math.cos(age * 91 + angle)
+    const flicker = b.reduced ? 1 : charged ? .79 + .21 * Math.cos(age * 91 + angle)
       : fire || star || p === pollen ? .87 + .13 * Math.cos(age * 23 + angle) : 1;
     const fade = Math.min(1, (1 - t) * 2.9);
     const alpha = clarity * flicker * fade * (p === rime ? .51 : mist ? .6 : p === veil ? .31 : .95);
@@ -179,13 +210,13 @@ export class Grain {
     const radius = size * scale * spread * (mist ? 1 + t : 1 - .37 * t);
     const projected = vy * b.upY + vz * b.upZ;
     const speed = Math.sqrt(vx * vx + projected * projected);
-    const hot = fire || electric || p === charge;
+    const hot = fire || charged || p === charge || p === amber;
     const along = p === venom || hot;
     const rotation = along ? Math.atan2(projected, vx) : angle;
     const aspect = mist ? 1.26 : p === flake || p === aster ? 1 : p === frost ? 1.67
       : along ? Math.min(1.99, 1.16 + speed * .087) : 1.31;
     const width = p === leaf ? .31 + .41 * Math.abs(Math.sin(angle * 1.36))
-      : p === flare || p === arc ? .66 : shard ? .58 : 1;
+      : p === flare || p === arc || p === fork ? .66 : shard ? .58 : 1;
     if (trail && !mist && b.quads + 1 < b.capacity) {
       // 每颗最多一片附加几何。疾飞先画窄尾，慢速余烬用柔和色晕衬起亮芯。
       if (age > .006 && speed > 2.4 && (hot || p === frost || p === glint || p === aster)) {

@@ -1,5 +1,7 @@
 import { Buffer, Constants, Mesh, ShaderMaterial, type Scene } from "@babylonjs/core";
+import type { VfxVec3 } from "../types";
 import { etchedInk } from "./EtchedInk";
+import { firstLight } from "./FirstLight";
 
 /** 全部光流用一张动态网格。图形只由局部坐标生成，零图片请求。 */
 export enum Shape {
@@ -11,6 +13,7 @@ export enum Shape {
   Cinder, IceVein, Discharge, Bramble, Aster, Aperture,
   Hearth, Floe, Toxin, Thunder, Sink, Remedy,
   Flare, Fork, Bloom,
+  Sunburst, Thunderhead, RimeLance, AirCut, Pinion,
 }
 const STRIDE = 10;
 const QUADS = 4096;
@@ -41,6 +44,9 @@ varying vec4 tint;
 float bell(float x) { float f = max(0.,1.-x); return f*f; }
 float rim(float d, float width) { return 1.-smoothstep(0.,width,abs(d)); }
 ${etchedInk}
+#ifdef FLIGHT_INK
+${firstLight}
+#endif
 void main(void) {
   vec2 p = ink.xy, q = abs(p);
   float k = ink.z, r = length(q);
@@ -120,7 +126,13 @@ void main(void) {
       opacity = .74;
     }
   } else if (k > 27.5) {
-    vec3 glyph = etching(p,k,r);
+    vec3 glyph;
+#ifdef FLIGHT_INK
+    if (k >= 43.) glyph = firstLight(p,k,edgeAA);
+    else glyph = etching(p,k,r);
+#else
+    glyph = etching(p,k,r);
+#endif
     intensity = glyph.x;
     hot = glyph.y;
     shade = glyph.z;
@@ -328,6 +340,11 @@ export class InkBatch {
   /** 联动表现层次。只由实战或试演的本帧配置指定，不参与弹体碰撞。 */
   stage: 0 | 1 | 2 | 3 = 0;
   onWand = false;
+  reduced = false;
+  vivid = false;
+  /** 只在玩家法术装饰阶段启用，危险提示、暴击和地面范围不经过该衰减。 */
+  cover = 0;
+  private actor?: VfxVec3;
   // 两个实战视角均为固定方位角，屏幕右轴即世界 +X。
   upY = 0.64;
   upZ = 0.77;
@@ -372,7 +389,9 @@ export class InkBatch {
     return this.material.isReadyForSubMesh(this.mesh,this.mesh.subMeshes[0],false);
   }
 
-  begin(): void {
+  begin(actor?: VfxVec3): void {
+    this.actor = actor;
+    this.cover = 0;
     this.quads = this.dropped = 0;
     this.gain = 1;
     this.onWand = false;
@@ -381,6 +400,17 @@ export class InkBatch {
       this.upY = m[5];
       this.upZ = m[9];
     }
+  }
+
+  /** 按当前视角投影到肩部。中心区压低色雾，外圈平滑恢复，避免快跑经过时突闪。 */
+  private visibility(x: number, y: number, z: number): number {
+    const actor = this.actor;
+    if (!actor) return 1;
+    const dx = x-actor.x;
+    if (Math.abs(dx) >= 1.39) return 1;
+    const dy = (y-actor.y-.92)*this.upY + (z-actor.z)*this.upZ;
+    const t = Math.max(0,1-.52*dx*dx-.39*dy*dy);
+    return 1-this.cover*t*t*(3-2*t);
   }
 
   private vertex(i: number, x: number,y: number,z: number, u: number,v: number,k: Shape, c: number, a: number): void {
@@ -403,6 +433,7 @@ export class InkBatch {
     if (shape >= Shape.Cinder) shape += Math.min(.9999, phase - Math.floor(phase));
     if (shape === Shape.Plume) shape += Math.min(.9999, phase - Math.floor(phase));
     if (shape === Shape.Fuse || shape === Shape.Husk) shape += Math.min(.9999,Math.max(0,phase));
+    if (this.cover && !ground) alpha *= this.visibility(x,y,z);
     if (alpha < .008 || rx <= 0 || ry <= 0) return;
     if (this.quads >= this.capacity) { this.dropped++; return; }
     const cos = Math.cos(angle), sin = Math.sin(angle);
@@ -419,6 +450,10 @@ export class InkBatch {
   line(x: number,y: number,z: number, bx: number,by: number,bz: number,
        w: number, w2: number, color: number, a: number, color2 = color, a2 = a, join = -1): void {
     if (this.quads >= this.capacity) { this.dropped++; return; }
+    if (this.cover) {
+      a *= this.visibility(x,y,z);
+      a2 *= this.visibility(bx,by,bz);
+    }
     const dx = bx-x, dy = (by-y)*this.upY + (bz-z)*this.upZ;
     const length = Math.sqrt(dx*dx+dy*dy);
     if (length < .0001) return;

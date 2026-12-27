@@ -27,8 +27,9 @@ export function charge(b: Brush, frame: LinkFrame, now: number): void {
       const dx = side*span*Math.cos(lift), dy = span*Math.sin(lift);
       const dz = .37*dy, sy = b.project(dy,dz);
       const px = x + dx + .11*side, py = y+dy + .16 - .18*i;
-      b.stamp(Shape.Petal,px,py,z+dz,Math.hypot(dx,sy),.075 + .055*lit,Math.atan2(sy,dx),
-        i === 1 ? rim.ink : pen.ink,.67 + .29*lit);
+      const quill = tier === 3 && b.rich && lit > .02;
+      b.stamp(quill ? Shape.Pinion : Shape.Petal,px,py,z+dz,Math.hypot(dx,sy),.075 + (quill ? .119 : .055)*lit,
+        Math.atan2(sy,dx),i === 1 ? rim.ink : pen.ink,.67 + .29*lit,now*.62);
       if (b.rich) b.line(px-dx,py-dy,z, px+dx,py+dy,z+2*dz,
         .062,.01,rim.light,.72,pen.glint,.5 + .5*lit);
       if (b.rich && lit > 0) b.stamp(Shape.Flare,px+dx,py+dy,z+2*dz,.16,.2,lean,rim.light,.87*lit,phase);
@@ -89,8 +90,8 @@ export function finale(b: Brush, p: Pulse): void {
       const length = r*.234*(head-tail);
       const angle = a+dir*.55;
       const pitch = Math.atan2(b.project(0,Math.cos(angle)),Math.sin(angle));
-      b.stamp(Shape.Petal,Math.sin(a)*d,y,Math.cos(a)*d,length,
-        (.1+r*.075)*hull,pitch,body.light,(steps ? .47 : .88)*fade);
+      b.stamp(wave && b.rich ? Shape.Pinion : Shape.Petal,Math.sin(a)*d,y,Math.cos(a)*d,length,
+        (.1+r*.075)*hull,pitch,body.light,(steps ? .47 : .88)*fade,age);
       const point = turn+dir*.76*head, reach = r*(.18+.79*head);
       const px = Math.sin(point)*reach, pz = Math.cos(point)*reach;
       const py = .19 + lift*(Math.sin(Math.PI*head)+.58*head)+.61*tail;
@@ -98,7 +99,11 @@ export function finale(b: Brush, p: Pulse): void {
       if (b.rich) b.stamp(etchOf(tip),px,py,pz,.42,.265,pitch,tip.ink,fade*.95,age);
     }
   }
-  if (b.rich) sweeps(b,p,axis,b.budget >= 200 ? 14 : 7);
+  if (b.rich) {
+    sweeps(b,p,axis,b.budget >= 200 ? 14 : 7);
+    // 留出余量才演第三拍。前两层的十二片主花瓣优先完整，局部高光遵守同一批次的上限。
+    if (b.budget >= 230) crest(b,p,axis);
+  }
 
   // 从两层花尖分批脱落，各自抛起、翻面、下坠。最后留下的是零星金屑。
   const count = b.rich ? (b.budget >= 244 ? 28 : 10) : b.budget >= 72 ? 8 : 4;
@@ -115,6 +120,31 @@ export function finale(b: Brush, p: Pulse): void {
     b.stamp(i%3 ? Shape.Petal : Shape.Flare,x,y,z,size,size*(.33+.26*Math.cos(11*u+i)),
       angle+5*u,pen.light,flutter*.94,u);
     if (b.rich && b.budget >= 270) b.stamp(pen.speck,x,y-.34*flutter,z,size*.5,size*.37,angle,pen.glint,flutter);
+  }
+}
+
+/** 第三拍在外环交替挑起主、副元素。所有光都向边缘退散，避开角色和准星。 */
+function crest(b: Brush,p: Pulse,axis: number): void {
+  const r = p.radius;
+  for (let i=0; i<6; i++) {
+    const side = i%2 ? -1 : 1;
+    const age = (p.t-.379-(i%2)*.106)/.411;
+    if (age <= 0 || age >= 1) continue;
+    const t = spread(age), swell = Math.sin(Math.PI*age);
+    const a = axis + (i+.25)*TAU/6 + side*(.13+.61*t);
+    const d = r*(.41+.437*t);
+    const x = d*Math.sin(a), z = d*Math.cos(a);
+    const y = .26 + swell*(side > 0 ? 1.67 : 2.26);
+    const pen = side > 0 ? p.main : p.alt;
+    const rim = side > 0 ? p.alt : p.main;
+    const length = Math.min(.99,r*.24)*Math.sqrt(swell);
+    const pitch = Math.atan2(b.project(.61*(1-age),Math.cos(a)),Math.sin(a));
+    b.stamp(Shape.AirCut,x,y,z,length*.57,length,pitch,pen.ink,.84*swell,age);
+    b.stamp(etchOf(rim),x,y,z,length*.79,length*.46,pitch+side*.56,rim.light,.83*swell,age);
+    if (b.vivid) {
+      const flare = length*(1-.68*age);
+      b.stamp(Shape.Flare,x,y+.161,z,flare,flare*1.46,pitch+.19,pen.glint,.92*swell,age);
+    }
   }
 }
 

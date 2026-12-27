@@ -1,8 +1,9 @@
 import type { VfxEvent, VfxProjectileState, VfxVec3 } from "../types";
 import { CHAIN_CONTACT_Y, isKnownElement } from "../elements";
 import type { InkBatch } from "../weave/InkBatch";
+import { signature, type Signature } from "../weave/SpellInk";
 import {
-  arc, cinder, fallProfile, frost, glint, Grain, ion, profileFor, rime, shale, silt, stone,
+  amber, cinder, electric, fallProfile, fork, frost, glint, Grain, ion, profileFor, rime, shale, silt, stone,
   vapor, veil, venom, wakeProfile, type GrainProfile,
 } from "./grains";
 import { WakeMeter } from "./WakeMeter";
@@ -62,13 +63,14 @@ export class ParticleField {
     const radius = Math.max(.13, Math.min(.66, p.radius));
     const lite = q <= .45;
     const element = p.weave?.field === "mend" ? "mend" : p.element;
+    const mark = signature(p.spellId,element)?.shape;
     for (let j = 0; j < count; j++) {
       const sample = Math.floor((j + .5) * steps / count);
       const n = this.meter.serial + sample;
       const t = Math.min(1, this.meter.first + sample * this.meter.stride);
       // 与命中分开发种，改变模拟帧的切分不会改变同一颗火星的方向。
       this.seed = (Math.imul(p.id + 1, 1597334677) ^ Math.imul(n, 2246822519)) >>> 0;
-      const mat = wakeProfile(element, n, lite);
+      const mat = wakeProfile(element, n, lite,mark);
       const g = this.grains[this.count++];
       this.fresh++;
       this.total++;
@@ -80,7 +82,7 @@ export class ParticleField {
       g.x = x + dx * t + ox * offset;
       g.y = Math.max(FLOOR + .024, y + dy * t + oy * offset);
       g.z = z + dz * t + oz * offset;
-      const sideways = (.42 + .58 * this.roll()) * (element === "lightning" ? 6.1 : mat === rime ? 1.4 : 3.2);
+      const sideways = (.42 + .58 * this.roll()) * (electric(mat) ? 6.1 : mat === rime ? 1.4 : 3.2);
       const drift = Math.min(6.8, speed * (.058 + .15 * this.roll())) * (mat === rime ? .47 : 1);
       const lift = element === "fire" ? .98 + 2.13 * this.roll()
         : mat === frost ? ((n & 2) ? 1.8 : -1.42) + .94 * this.roll()
@@ -101,7 +103,7 @@ export class ParticleField {
   }
 
   /** 击杀只在倒下的位置发一次。外层锐片短促放射，内层亮尘继续随热流、重力和涡流运动。 */
-  dissolve(x: number, y: number, z: number, element: string, quality: number, elite: boolean): void {
+  dissolve(x: number, y: number, z: number, element: string, quality: number, elite: boolean, mark?: Signature["shape"]): void {
     const q = clampQuality(quality);
     if (!q || !Number.isFinite(x + y + z)) return;
     // 飞行和击杀合用小额度。满档至少留出 88 个新生位给直击，再保留原来 32 个地形位。
@@ -112,7 +114,7 @@ export class ParticleField {
     const phase = this.roll() * TURN;
     for (let i = 0; i < count; i++) {
       const fast = i % 3 !== 1;
-      const mat = fallProfile(element, i, fast);
+      const mat = fallProfile(element, i, fast,mark);
       const angle = phase + GOLDEN_ANGLE * i + .39 * this.roll();
       const ux = Math.cos(angle), uz = Math.sin(angle);
       const reach = (.048 + this.roll() * .17) * (elite ? 1.63 : 1);
@@ -182,7 +184,8 @@ export class ParticleField {
         const angle = from && Number.isFinite(from.x) && Number.isFinite(from.z)
           ? Math.atan2(origin.z - from.z, origin.x - from.x) : heading;
         const energy = Number.isFinite(event.damage) ? Math.min(1, Math.sqrt(Math.max(0, event.damage)) / 8) : 0;
-        this.scatter(origin, profileFor(event.element), q, chain ? 4 : 8 + Math.floor(8 * energy),
+        const mark = chain ? undefined : signature(event.spellId,event.element)?.shape;
+        this.scatter(origin, profileFor(event.element,mark), q, chain ? 4 : 8 + Math.floor(8 * energy),
           .72 + .51 * energy, angle, direction === undefined && !from ? Math.PI : 1.35,
           chain ? CHAIN_CONTACT_Y : 0);
         return;
@@ -223,7 +226,7 @@ export class ParticleField {
         ? start + GOLDEN_ANGLE * i + this.roll() * .21
         : axis + spread * (this.roll() + this.roll() - 1);
       const force = power * (.43 + .57 * this.roll());
-      const speed = force * (mat === ion ? 10.6 : mat === silt ? 2.5 : mat === venom ? 4.1 : 6);
+      const speed = force * (mat === ion || mat === fork ? 10.6 : mat === amber ? 7.8 : mat === silt ? 2.5 : mat === venom ? 4.1 : 6);
       g.x = p.x;
       g.y = Math.max(FLOOR + .02, p.y, minHeight);
       g.z = p.z;
@@ -294,7 +297,7 @@ export class ParticleField {
         const p = g.profile;
         const drag = 1 / (1 + p.drag * STEP);
         // 旋流在 XZ 平面卷曲轨迹，电离子隔几个固定步改变切向速度。
-        const kick = (p === ion || p === arc) && Math.floor((g.age - STEP) * 32) !== Math.floor(g.age * 32);
+        const kick = electric(p) && Math.floor((g.age - STEP) * 32) !== Math.floor(g.age * 32);
         const turn = kick ? .47 * (Math.floor(g.age * 32) % 2 ? 1 : -1) : p.curl * STEP;
         const sine = Math.sign(g.spin) * turn;
         const damp = kick ? drag / Math.sqrt(1 + turn * turn) : drag;

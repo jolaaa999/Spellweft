@@ -1,40 +1,11 @@
 import { DEFAULT_MAX_STEP, MAX_FRAME_DT, SPEED_STEP_MARGIN, hash01 } from "../TrailSampler";
 import type { VfxProjectileState, VfxTier, VfxWeave } from "../types";
+import type { LinkFrame } from "../../game/draft/resonance/types";
 import { InkBatch, Shape } from "./InkBatch";
+import { plumage } from "./Plumage";
+import { etchOf, fieldInk, infusions, inkFor, palette, signature, TAU, type Signature } from "./SpellInk";
 
-export const TAU = 2*Math.PI;
-export const palette = {
-  fire:      { ink: 0xff4818, light: 0xffbf38, glint: 0xfff397, tail: 0xe22037, speck: Shape.Pearl },
-  ice:       { ink: 0x309aff, light: 0x65f5ff, glint: 0xe4ffff, tail: 0x3873ff, speck: Shape.Crystal },
-  lightning: { ink: 0x8864ff, light: 0xffd34e, glint: 0xfffdda, tail: 0xb453ff, speck: Shape.Star },
-  poison:    { ink: 0x19df85, light: 0xb4f93c, glint: 0xfff99f, tail: 0x11b698, speck: Shape.Petal },
-  arcane:    { ink: 0x9e48ff, light: 0xe787ff, glint: 0xffebff, tail: 0x5651ff, speck: Shape.Star },
-  mend:      { ink: 0x10dfaf, light: 0x5affde, glint: 0xeeffad, tail: 0x008897, speck: Shape.Petal },
-};
-
-export function inkFor(element?: string | null) {
-  switch (element) {
-    case "fire": case "ice": case "lightning": case "poison": case "mend": return palette[element];
-    default: return palette.arcane;
-  }
-}
-
-export const infusions = {
-  water: { color: 0x39ceff, shape: Shape.Drop },
-  oil:   { color: 0xc78aff, shape: Shape.Crescent },
-  venom: { color: 0xa4eb35, shape: Shape.Seed },
-  resin: { color: 0xffa62a, shape: Shape.Crystal },
-};
-export const fieldInk = {
-  burn: palette.fire, frost: palette.ice, venom: palette.poison,
-  storm: palette.lightning, gravity: palette.arcane, mend: palette.mend,
-};
-
-/** 主轮廓表达弹道，内刻表达元素。换成另一种运动后仍认得火芯、霜脊和电叉。 */
-export function etchOf(c: ReturnType<typeof inkFor>): Shape {
-  return c === palette.fire ? Shape.Cinder : c === palette.ice ? Shape.IceVein :
-    c === palette.lightning ? Shape.Discharge : c === palette.poison || c === palette.mend ? Shape.Bramble : Shape.Aster;
-}
+export { etchOf, fieldInk, infusions, inkFor, palette, TAU } from "./SpellInk";
 
 function elementMark(element: string): Shape {
   switch (element) {
@@ -108,6 +79,7 @@ export class SpellFlight {
   private pierce = false;
   private accent = 0;
   private pen = palette.arcane;
+  private art?: Signature;
   private lastAge = 0;
   private lastTime = 0;
   private lastSpeed = 0;
@@ -135,7 +107,8 @@ export class SpellFlight {
     this.element = p.element;
     this.spellId = p.spellId;
     this.linked = p.spellId.startsWith("weft.");
-    this.pen = inkFor(p.element);
+    this.art = signature(p.spellId,p.element);
+    this.pen = this.art?.pen ?? inkFor(p.element);
     let hash = 0;
     for (let i=0; i<p.spellId.length; i++) hash = Math.imul(hash, 31) + p.spellId.charCodeAt(i);
     this.seed = hash01((hash+p.id) % 100000) * TAU;
@@ -228,7 +201,7 @@ export class SpellFlight {
     const { x,y,z,pen:c,radius:r } = this;
     // 首帧或断点只画局部光晕。轮廓成长幅度大于柔光，避免把场景一起照白。
     const aura = this.length > 1 ? (.16+.047*(batch.stage ?? 0))/(1+.52*this.overlap) : 0;
-    const pulse = (1+aura)*(1+.071*Math.sin(this.seed+now*11));
+    const pulse = (1+aura)*(batch.reduced ? 1 : 1+.071*Math.sin(this.seed+now*11));
     const heavy = this.shape === Shape.Hammer;
     const speed = Math.min(1,this.lastSpeed/60);
     const cross = heavy ? 3.42 : 3.26-.33*speed;
@@ -260,35 +233,45 @@ export class SpellFlight {
     batch.line(x,y,z,x+dx*t,y+dy*t,z+dz*t,w*.32,.004,c.glint,.94*fade,c.light,.087);
   }
 
-  core(batch: InkBatch, now: number): void {
+  core(batch: InkBatch, now: number, chord: LinkFrame | null = null): void {
     const { x,y,z,pen:c,radius:r,shape } = this;
     const angle = Math.atan2(Math.sin(this.angle)*batch.upZ+this.slope*batch.upY,Math.cos(this.angle));
-    const phase = this.seed + now*6;
+    const phase = this.seed + (batch.reduced ? 0 : now*6);
     const speed = Math.min(1,this.lastSpeed/72);
     const minimal = this.tier === "minimal", full = this.tier === "full";
     const medium = this.medium && infusions[this.medium];
     const wheel = shape === Shape.Wheel, kite = shape === Shape.Kite;
     const needle = shape === Shape.Needle, hammer = shape === Shape.Hammer;
     const pod = shape === Shape.Seed, drop = shape === Shape.Drop;
-    const spark = c === palette.lightning, flame = c === palette.fire, ice = c === palette.ice;
+    const spark = this.element === "lightning", flame = c === palette.fire, ice = this.element === "ice";
     const dart = needle && spark, bolt = shape === Shape.Bolt;
     const ray = this.spellId === "gift.skill.nova";
     const jet = flame && (shape === Shape.Flame || needle);
     const briar = c===palette.poison && (pod || needle || shape===Shape.Petal);
     const turn = wheel ? phase*1.66 : pod ? phase*.41 : angle;
-    const swirl = this.seed/TAU+this.lastAge*(spark ? 3.27 : this.homing ? 2.8 : 1.9);
+    const swirl = this.seed/TAU+(batch.reduced ? 0 : this.lastAge*(spark ? 2.61 : this.homing ? 2.8 : 1.9));
+    // 法术身份不覆盖弹道修正。改成水滴、旋轮、重锤等时，基础牌仅在内部发光。
+    const head = needle || bolt ? this.art?.shape : undefined;
+    const solar = head === Shape.Sunburst, fork = head === Shape.Thunderhead, lance = head === Shape.RimeLance;
     // 同一弹位放大轮廓和内刻。逻辑半径、触发状态和弹道都沿用当前快照。
     const stage = batch.stage ?? 0;
     const bloom = minimal ? 1 : 1+.145/(1+this.overlap);
     const scale = 1+(.66+.115*stage)/(1+.36*this.overlap);
     const w = r*bloom*scale*(ray ? .866 : briar ? .85 : needle && ice ? .9 : 1);
-    const length = ray ? 1.984+.097*Math.sin(phase) : needle ? 1.83+1.32*speed : hammer ? 1.52+.28*speed
-      : kite ? 1.28 : pod || wheel ? 1.55 : bolt ? 2.06+.43*speed : 1.64+.44*speed;
-    const width = ray ? .829 : dart ? 1.24 : needle ? ice ? .966 : .827 : kite ? 1.59 : pod || wheel ? 1.49
-      : hammer ? 1.32 : drop || shape === Shape.Pearl ? 1.36 : bolt ? 1.43 : 1.15;
+    // 起手先挤压，约 80ms 拉至峰值，160ms 恢复。只伸缩轮廓，不外推真实弹心。
+    const launch = !batch.reduced && !minimal && this.lastAge<.16 && this.lastSpeed>.01 && !wheel && !pod
+      ? Math.sin(this.lastAge*19.635)*(.052+.083*speed) : 0;
+    const length = (solar ? 1.74+.77*speed : fork ? 2.16+.78*speed : lance ? 2.14+1.23*speed
+      : ray ? 1.984+.097*Math.sin(phase) : needle ? 1.83+1.32*speed : hammer ? 1.52+.28*speed
+      : kite ? 1.28 : pod || wheel ? 1.55 : bolt ? 2.06+.43*speed : 1.64+.44*speed)*(1+launch);
+    const width = (solar ? 1.51 : fork ? 1.66 : lance ? 1.076 : ray ? .829
+      : dart ? 1.24 : needle ? ice ? .966 : .827 : kite ? 1.59 : pod || wheel ? 1.49
+      : hammer ? 1.32 : drop || shape === Shape.Pearl ? 1.36 : bolt ? 1.43 : 1.15)*(1-.61*launch);
     const tone = drop && medium ? medium.color : minimal && (dart || bolt) ? c.light
       : spark || ice || wheel || hammer || pod || shape === Shape.Pearl || shape === Shape.Flame ? c.ink : c.light;
     const detail = full && this.overlap < 3 && batch.quads < batch.capacity*.59;
+    // 低画质仅在前两枚轻量弹上保留绚丽档的主高光和一层掠风，不给极简档追加顶点。
+    const shine = detail || (batch.vivid && !minimal && this.overlap < 1.5 && batch.quads < batch.capacity*.41);
     const forward = Math.cos(angle), vertical = Math.sin(angle);
     if (detail && flame && !ray && this.length > 1 && this.lastSpeed > .01) {
       // 低温红焰包住高温焰芯。两股喷焰都朝向尾流，回旋时随实际朝向翻转。
@@ -300,32 +283,22 @@ export class SpellFlight {
       batch.stamp(Shape.Cinder,x+u*.83,y+v*.83*batch.upY,z+v*.83*batch.upZ,back*1.23,w*.717,
         angle-.16*Math.cos(phase*1.93),0xff8316,.904,false,swirl+.28);
     }
-    // 从弹肩斜向后掠。初鸣长出一对短翎，和鸣时舒展，盛放时在翎尖点亮两枚星芒。
-    // 只装饰正在飞行的满档弹。触发壳、旋轮、分裂和介质标记留在前景。
-    if (stage && detail && !ray && this.overlap < 1.3 && this.lastSpeed > .01 && this.length > 1) {
-      const feather = flame ? Shape.Cinder : ice ? Shape.IceVein : spark ? Shape.Fork :
-        briar ? Shape.Petal : Shape.Crescent;
-      const flow = phase*1.53;
-      for (let side=-1; side<=1; side+=2) {
-        const beat = Math.sin(flow+side*.85);
-        const back = w*(.78+.32*stage+.136*beat);
-        const spread = side*w*(width*.63+.36+.11*stage+.149*beat);
-        const u = -back*forward-spread*vertical, v = -back*vertical+spread*forward;
-        const featherAngle = angle-side*(.21+.118*beat);
-        const color = this.linked ? (side < 0 ? 0xffda73 : c.glint) : side < 0 ? c.ink : c.light;
-        const size = w*(.67+.17*stage+.106*beat);
-        batch.stamp(feather,x+u,y+v*batch.upY,z+v*batch.upZ,size,
-          size*(spark ? .436 : ice ? .23 : .317),featherAngle,color,.72,false,swirl+side*.17);
-        if (stage === 3) {
-          const tx = u-size*.62*Math.cos(featherAngle), ty = v-size*.62*Math.sin(featherAngle);
-          const shine = w*(.46+.14*beat);
-          batch.stamp(Shape.Flare,x+tx,y+ty*batch.upY,z+ty*batch.upZ,shine,shine*.67,
-            angle+side*.51,c.glint,.74+.16*beat,false,swirl);
-        }
+    if (chord?.tier && detail && !batch.reduced && !ray && this.overlap < 1.3 && this.lastSpeed > .01 && this.length > 1) {
+      plumage(batch,chord,c,this.element,this.linked,x,y,z,angle,w,width,this.seed/TAU+now*1.23);
+    }
+    if (batch.vivid && shine && !ray && !wheel && !pod && this.length > 1 && this.lastSpeed > .1 && this.overlap < 1.6) {
+      // 高亮档在弹肩两侧扫过两道薄刃。只向已飞过的一侧移动，方向变化时随切线转向。
+      for (let i=0; i<(detail ? 2 : 1); i++) {
+        const age = (this.lastAge*2.43 + i*.5)%1, beat = Math.sin(age*Math.PI);
+        const d = -w*(.26+1.52*age);
+        batch.stamp(Shape.AirCut,x+forward*d,y+vertical*d*batch.upY,z+vertical*d*batch.upZ,
+          w*(.74+.47*age),w*width*(.88+.72*age),angle,i ? c.light : c.ink,.63*beat,false,age);
       }
     }
     // 薄壳、热芯和折光脊沿同一弹位。十二枚径向火矢在最低档也各用一片流动火丝。
-    if (jet) {
+    if (head !== undefined) {
+      batch.stamp(head,x,y,z,w*length,w*width,angle,c.ink,.992,false,swirl);
+    } else if (jet) {
       batch.stamp(Shape.Cinder,x,y,z,w*length,w*width,angle,
         ray ? 0xff9713 : minimal ? 0xff7812 : 0xff420c,.998,false,swirl);
     } else if (briar) {
@@ -344,16 +317,27 @@ export class SpellFlight {
       const cross = jet ? width*.642 : briar ? width*.711 : dart ? .84 : needle && ice ? .823 : needle ? .49
         : bolt ? 1.19 : wide ? .98 : kite ? 1.08 : .839;
       const twist = jet ? .094*Math.sin(phase*1.77) : briar ? .186*Math.sin(phase) : 0;
-      batch.stamp(etchOf(c),x,y,z,w*axial,w*cross,angle+twist,cut,.993,false,swirl+(jet || briar ? .26 : 0));
+      if (solar) {
+        // 星核留在原位，燃亮的弧锋随真实速度向前压，避免把火花弹画成第二道雷。
+        const nose = w*(.86+.21*speed);
+        batch.stamp(Shape.AirCut,x+nose*forward,y+nose*vertical*batch.upY,z+nose*vertical*batch.upZ,
+          w*.668,w*1.17,angle,c.light,.92,false,swirl);
+      } else if (fork || lance) {
+        batch.stamp(fork ? Shape.Discharge : Shape.IceVein,x,y,z,w*length*.914,w*width*(fork ? .75 : .47),
+          angle,c.light,.931,false,swirl);
+      } else {
+        batch.stamp(etchOf(c),x,y,z,w*axial,w*cross,angle+twist,cut,.993,false,swirl+(jet || briar ? .26 : 0));
+      }
 
-      if (detail && (spark || ice || flame || briar || c === palette.arcane)) {
+      if (shine && (spark || ice || flame || briar || c === palette.arcane)) {
         // 星芒不转成圆圈。火花弹以金色纵横芒为主，雷弧仅在分叉处保留小亮点。
-        const crest = dart ? 1.71 : bolt ? 1.08 : ice ? .825 : briar ? .574 : flame ? 1.031 : .91;
-        const pulse = .94+.13*Math.sin(phase*2.13);
-        const dx = w*(dart ? .07 : ice ? .235 : flame || briar ? .192 : 0);
+        const crest = solar ? 1.54 : fork ? .841 : lance ? .99 : dart ? 1.71 : bolt ? 1.08
+          : ice ? .825 : briar ? .574 : flame ? 1.031 : .91;
+        const pulse = (batch.vivid ? 1.19 : .94)+.13*Math.sin(phase*2.13);
+        const dx = w*(lance ? .39+.87*Math.sin(phase*1.54) : dart ? .07 : ice ? .235 : flame || briar ? .192 : 0);
         batch.stamp(Shape.Flare,x+dx*forward,y+dx*vertical*batch.upY,z+dx*vertical*batch.upZ,
           w*crest*pulse,w*crest*(dart ? 1.13 : flame ? .477 : .81),angle+(dart ? .43 : .14)+.09*Math.sin(phase),
-          dart ? c.light : jet ? 0xfff3ad : c.glint,dart || jet ? .982 : .819,false,swirl);
+          dart && !solar ? c.light : jet ? 0xfff3ad : c.glint,dart || jet ? .982 : .819,false,swirl);
       }
       if (!minimal && !ray && (this.split || this.homing || this.chain || this.leech || (full && (ice || bolt || this.pierce)))) {
         // 修正沿弹头背风面改变剪影。裂种增加外瓣，连锁形成电爪，穿刺拉出一对平行锋。
@@ -398,26 +382,29 @@ export class SpellFlight {
     const stage = batch.stage ?? 0;
     const clarity = 1/(1+.45*this.overlap);
     const c = this.pen, r = this.radius*(1+(.43+.098*stage)*clarity), path = this.path;
-    const spark = c === palette.lightning, fire = c === palette.fire, ice = c === palette.ice;
+    const spark = this.element === "lightning", fire = c === palette.fire, ice = this.element === "ice";
     const leaf = c === palette.poison;
+    const solar = this.art?.shape === Shape.Sunburst;
+    const lance = this.art?.shape === Shape.RimeLance;
+    const fork = this.art?.shape === Shape.Thunderhead;
     const helix = this.motion === "helix", wave = this.motion === "wave";
     const medium = this.medium && infusions[this.medium];
     const needle = this.shape === Shape.Needle, hammer = this.shape === Shape.Hammer;
     const braid = helix || (!medium && !hammer && c === palette.arcane);
     const ageLimit = (TAIL_LIFE-.03+.01*stage)*(full ? 1 : .626);
     const maxLength = (full ? 6.4 : 3.9) * (this.motion === "beam" ? 1.45 : 1);
-    const width = r*(hammer ? 1.07 : spark ? needle ? .846 : 1.06 : ice ? .799 : fire ? needle ? .695 : .968 : .831);
+    const width = r*(hammer ? 1.07 : solar ? .939 : spark ? needle ? .846 : 1.06 : ice ? .799 : fire ? needle ? .695 : .968 : .831);
     const elapsed = Math.max(0,now-this.lastTime)/ageLimit;
     const initial = (1-elapsed)*(1+.36*elapsed);
     if (initial <= 0 || this.length < 2) return 0;
     let px = this.x, py = this.y, pz = this.z, born = this.lastTime;
     let ax = px, ay = py, az = pz, sx = 0, sy = 0, sz = 0;
     let dist = 0, prev = initial, particles = 0, joint = -1;
-    let filament = -1;
+    let filament = -1, border = -1;
     let tint = spark || ice ? c.ink : c.light, startWidth = width*prev;
     // 以渐变区分主股和亮线。色带较宽时只柔化外缘，保留亮线的对比。
     const coverage = fire ? .72 : leaf ? .76 : .858;
-    const tail = medium?.color ?? (ice ? 0x6341ff : leaf ? 0x00b4c8 : c.tail);
+    const tail = medium?.color ?? (ice && !lance ? 0x6341ff : leaf ? 0x00b4c8 : c.tail);
     const quota = full ? COST.full : COST.lite;
     for (let n=1, read=1; read<this.length && n<HISTORY; n++) {
       // 仅在已有采样间补段。高速弹掉帧时也能留下色阶、火星和编织结构。
@@ -437,12 +424,14 @@ export class SpellFlight {
       const tx = px+dx*limit, ty = py+dy*limit, tz = pz+dz*limit;
       const side = Math.max(.001,Math.hypot(dx,dz));
       dist += segment*limit;
-      const phase = dist*(helix ? 3.4 : wave ? 1.9 : braid ? 2.7 : 3.6) - now*(braid ? 9 : 12) + this.seed;
+      const phase = dist*(helix ? 3.4 : wave ? 1.9 : solar ? 1.44 : braid ? 2.7 : 3.6)
+        - now*(batch.reduced ? 0 : solar ? 6.98 : braid ? 9 : 12) + this.seed;
       const roll = Math.min(1,dist*1.8) * r;
       const eddy = Math.sin(phase*.81)+.45*Math.cos(phase*1.34+dist);
       // 采样点出生时的电叉固定在历史路径上。不再每隔几帧把整条尾迹随机换位。
-      const discharge = spark ? hash01(Math.floor(birth*96)+this.seed*31)-.5 : 0;
-      const jitter = spark ? discharge*(needle ? 1.09 : 1.94)*(1-age*.95) : ice ? 0 : eddy*(fire ? .33 : .17);
+      const discharge = spark && !solar ? hash01(Math.floor(birth*96)+this.seed*31)-.5 : 0;
+      const jitter = solar ? Math.sin(phase)*.066 : spark ? discharge*(needle ? 1.09 : fork ? 2.23 : 1.94)*(1-age*.95)
+        : ice ? 0 : eddy*(fire ? .33 : .17);
       const bx = tx+dz/side*roll*jitter, bz = tz-dx/side*roll*jitter;
       const by = ty+(fire ? age*(1.17+eddy*.38) : 0);
       const next = spark || ice ? shade(tail,c.ink,alpha*alpha)
@@ -454,7 +443,7 @@ export class SpellFlight {
       joint = batch.quads > segmentIndex ? segmentIndex : -1;
       tint = next;
       if (full) {
-        const orbit = roll*(helix ? 1.31 : wave ? 1.14 : braid ? .98 : ice ? .67 : .84);
+        const orbit = roll*(helix ? 1.31 : wave ? 1.14 : braid ? .98 : solar ? .98+.19*stage : ice ? .67 : .84);
         const lateral = orbit*(helix || wave ? Math.cos(phase) : ice ? (.5+.5*alpha) : fire ? .55+.48*eddy : Math.cos(phase));
         const ox = lateral*dz/side, oz = -lateral*dx/side;
         const oy = helix ? orbit*Math.sin(phase) : ice ? 0 : orbit*(fire ? .62+.34*Math.sin(phase) : .8*Math.sin(phase));
@@ -464,15 +453,25 @@ export class SpellFlight {
             medium?.color ?? this.accent,prev,c.glint,alpha*.8);
           if (helix) batch.line(ax-sx,ay-sy,az-sz,bx-ox,by-oy,bz-oz,r*.27*prev,r*.24*alpha,
             c.light,prev*.94,c.ink,alpha*.62);
-        } else if (spark) {
-          // 紫电宽边与金色导线共用折点。分叉锚在旧轨迹上，接缝共享，正反折返不越过弹位。
+        } else if (solar) {
+          // 暖色彗尾的主光丝压住轴线，副丝在外沿穿进穿出。两者分别缝合，不共用折点。
           const end = batch.quads;
-          const gate = (needle ? .251 : .213)*r;
+          batch.line(ax,ay,az,bx,by,bz,r*.312*prev,r*.312*alpha,c.glint,.97*prev,c.light,.94*alpha,filament);
+          filament = batch.quads > end ? end : -1;
+          const edge = batch.quads;
+          batch.line(ax+sx,ay+sy,az+sz,bx+ox,by+oy,bz+oz,
+            r*.189*prev,r*.189*alpha,c.light,.88*prev,c.light,.88*alpha,border);
+          border = batch.quads > edge ? edge : -1;
+        } else if (spark) {
+          // 紫电宽边与亮色导线共用折点。分叉锚在旧轨迹上，接缝共享，正反折返不越过弹位。
+          const end = batch.quads;
+          const gate = (needle ? .251 : fork ? .268 : .213)*r;
           batch.line(ax,ay,az,bx,by,bz,gate*prev,gate*alpha,c.light,.962*prev,c.light,.962*alpha,filament);
           filament = batch.quads > end ? end : -1;
           if (n%3===1 && alpha>.057) {
             const sign = discharge > 0 ? 1 : -1;
-            const mx = sign*dz/side*roll*1.94, mz = -sign*dx/side*roll*1.94;
+            const reach = sign*roll*(fork ? 2.37 : 1.94);
+            const mx = dz/side*reach, mz = -dx/side*reach;
             const my = .34*roll*Math.sin(phase);
             const a = Math.atan2((dz+mz)*batch.upZ+(dy+my)*batch.upY,dx+mx);
             const extent = Math.hypot(dx+mx,(dz+mz)*batch.upZ+(dy+my)*batch.upY);
@@ -489,8 +488,11 @@ export class SpellFlight {
             const sign = turn>.47 ? 1 : -1;
             const tilt = Math.atan2(-dz*batch.upZ-dy*batch.upY,-dx);
             const len = r*(.67+.42*turn)*Math.sqrt(alpha);
-            batch.stamp(Shape.IceVein,bx+sign*ox,by+.11*roll,bz+sign*oz,len,len*.42,
-              tilt+sign*(.29+.21*turn),turn>.21 ? c.light : c.ink,.94*prev,false,birth*.9);
+            const spread = lance ? 1+age*3.82 : 1;
+            const height = lance ? age*(2.14-11.4*age) : 0;
+            batch.stamp(lance ? Shape.RimeLance : Shape.IceVein,bx+sign*ox*spread,by+.11*roll+height,
+              bz+sign*oz*spread,len,len*.42,tilt+sign*(.29+.21*turn+height),
+              turn>.37 ? c.light : c.ink,.94*prev,false,birth*.9);
           }
         } else if (hammer || this.shape === Shape.Kite) {
           const wing = r*(hammer ? .88 : 1.22)*alpha;
@@ -511,6 +513,15 @@ export class SpellFlight {
             batch.stamp(Shape.Cinder,bx-ox*.74,by+oy*.68,bz-oz*.74,len,len*.414,
               tilt+.327*eddy,n%4===1 ? 0xff7411 : c.light,.918*prev,false,birth*3.7+age*2.12);
           }
+        } else if (leaf) {
+          // 叶芽从同一条藤芯错开翻面。离开弹头后随气旋卷起，交替露出青绿背面。
+          const axis = Math.atan2(-dz*batch.upZ-dy*batch.upY,-dx);
+          const twist = .54*Math.sin(phase);
+          const side = n%4<2 ? -1 : 1;
+          const stem = r*(.66+.54*alpha)*Math.sqrt(alpha);
+          batch.line(ax+sx,ay+sy,az+sz,bx+ox,by+oy,bz+oz,r*.212*prev,r*.212*alpha,c.light,.84*prev,c.ink,.82*alpha);
+          if (n%2 || needle) batch.stamp(Shape.Petal,bx+side*ox,by+oy,bz+side*oz,
+            stem,stem*(.17+.54*Math.abs(twist)),axis+side*(.56+twist),side>0 ? c.light : c.glint,.89*alpha);
         } else {
           batch.line(ax+sx,ay+sy,az+sz,bx+ox,by+oy,bz+oz,r*.36*prev,r*.246*alpha,c.light,prev*.84,c.glint,alpha*.65);
           if (braid || needle) {
@@ -530,7 +541,8 @@ export class SpellFlight {
         const a = ice ? tilt+drift*.84 : fire ? tilt+drift*.52 : leaf ? tilt+phase*.45 : phase*.75;
         const drop = medium && n%2===1;
         const fleck = drop ? medium.shape : hammer ? Shape.Crystal : fire ? n%4===3 ? Shape.Flame : Shape.Flare
-          : ice && n%5===0 ? Shape.Snow : leaf && n%2 ? Shape.Star : c.speck;
+          : ice && n%5===0 ? Shape.Snow : solar && n%3 === 1 ? Shape.Crystal
+          : leaf && n%2 ? Shape.Star : c.speck;
         const thin = fleck===Shape.Crystal || (leaf && !drop);
         const color = drop ? medium.color : fire ? (n%3 ? 0xffe75c : 0xff9f24)
           : n%3===1 ? this.accent : drift>0 ? c.glint : c.light;

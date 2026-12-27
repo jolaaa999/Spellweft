@@ -55,6 +55,9 @@ export class VfxManager extends VfxEventStream {
   ready():boolean { return !this.disposed && this.weave.ready(); }
 
   setQuality(value: number): void { this.quality = rate(value); }
+  setFlair(level: "soft" | "full" | "vivid"): void {
+    if (!this.disposed) this.weave.setFlair(level);
+  }
   getQuality(): number { return this.quality; }
   setPaused(paused: boolean): void { if (!this.disposed) this.paused = paused; }
   isPaused(): boolean { return this.paused; }
