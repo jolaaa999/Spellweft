@@ -8,6 +8,16 @@
 
 [三名织者与星灵](docs/public/weavers.jpg) · [法杖组合](docs/public/grimoire.jpg) · [六域狩猎与护盾](docs/public/HUNTS.md) · [完整操作手册](docs/PLAY-WEB.md)
 
+## 看清一场法术
+
+![低语森林里对阵遗迹守卫，追踪金翎、霜矛和雷弧交织](docs/public/storm-crown.jpg)
+
+[第一站 · 残响遗迹](docs/public/ruin-court.jpg)　→　[中继门 · 菌潮秘境](docs/public/mooncap.jpg)　→　[第二站 · 双猎](docs/public/twilight-duet.jpg)
+
+在「试法庭」分别试射火花弹、雷弧、冰锥。看金色的弹芯散成星芒、紫色电枝向两侧跳跃、蓝色冰棱沿飞行方向裂开。回到远征，飞过身边的魔法还会在衣摆和岩壁上留下短暂的光。
+
+在设置里可将法术表现切为**柔和、标准或绚丽**，画质与引路萤火分别调整。想自己寻路，可以只在地图上标记目的地后才显示萤火。
+
 ## 开始游戏
 
 - **Windows**　从[发行页](https://github.com/jolaaa999/Spellweft/releases)下载 Windows 压缩包，完整解压后双击 `Spellweft.exe`。启动器只在本机提供游戏文件，退出前记得保存并关闭服务。
