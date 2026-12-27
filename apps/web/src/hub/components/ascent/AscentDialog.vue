@@ -21,6 +21,29 @@
           <p>{{ selected.detail }}<span v-if="tier >= 4"> {{ enduranceNote(selected.tier) }}</span></p>
         </section>
 
+        <button type="button" class="dual-choice" data-dual-choice
+                :disabled="locked || tier < DUAL_TIER" :aria-pressed="!!draft.dual"
+                aria-label="双猎 · 第二、三站同时挑战本域精英与上域残影" @click="toggleDuo">
+          <svg viewBox="0 0 54 42" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5">
+            <g transform="rotate(-24 18 20)">
+              <path d="M18 1L30 16 18 36 6 16Z M18 6V29 M8 16H28 M10 12L18 21 26 12" />
+              <path d="M18 9 23 16 18 24 13 16Z" fill="currentColor" opacity=".52" />
+            </g>
+            <g transform="rotate(24 36 20)" class="other-seal">
+              <path d="M36 1L48 16 36 36 24 16Z M36 6V29 M26 16H46 M28 12L36 21 44 12" />
+              <path d="M36 9 41 16 36 24 31 16Z" fill="currentColor" opacity=".52" />
+            </g>
+            <path d="M27 27L29 32 34 34 29 35 27 41 25 35 20 34 25 32Z" fill="currentColor"/>
+          </svg>
+          <strong>双猎</strong>
+          <span>
+            <b>第二、三站与上域残影再战，双敌尽灭才得猎印。</b>
+            每次双猎额外掉落 3 魔晶、2 特殊结晶。
+          </span>
+          <em v-if="tier < DUAL_TIER || locked"><HubIcon name="lock" :size="13" />{{ tier < DUAL_TIER ? "星蚀 III 起" : "尚未开放" }}</em>
+          <em v-else><i aria-hidden="true"></i>{{ draft.dual ? "已开启" : "未开启" }}</em>
+        </button>
+
         <div class="pledges">
           <section>
             <div class="section-heading"><h3>誓约</h3><span>履约并获胜可多得研究点</span></div>
@@ -76,7 +99,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { gifts } from "../../../game/draft/gifts";
 import { enduranceNote } from "../../../game/expedition/endurance";
-import { OATHS, SIGILS, TIERS, type AscentChoice, type OathId } from "../../../game/expedition/ascent";
+import { DUAL_TIER, OATHS, SIGILS, TIERS, type AscentChoice, type OathId } from "../../../game/expedition/ascent";
 import GiftSeal from "../../../ui/draft/GiftSeal.vue";
 import { dialogActions, wrapDialogTab } from "../../../ui/dialogFocus";
 import type { HubProfile } from "../../data/content";
@@ -94,9 +117,18 @@ const emit = defineEmits<{ confirm: [choice: AscentChoice]; close: [] }>();
 const layer = ref<HTMLDialogElement>();
 const campaign = computed(() => campaignOf(props.profile));
 const open = computed(() => unlockedTier(props.profile));
-const tier = ref(props.choice.tier);
+const selectedTier = ref(props.choice.tier);
 const oath = ref(props.choice.oath);
 const sigil = ref(props.choice.sigil);
+const dual = ref(props.choice.dual === true);
+// 变更阶位与清空不再适用的开关是同一个动作。不依赖视图的渲染时机。
+const tier = computed<AscentChoice["tier"]>({
+  get: () => selectedTier.value,
+  set(value) {
+    if (value < DUAL_TIER) dual.value = false;
+    selectedTier.value = value;
+  },
+});
 const inspect = ref(sigil.value);
 const selected = computed(() => TIERS[tier.value]);
 const locked = computed(() => tier.value > open.value);
@@ -109,6 +141,7 @@ const carried = computed(() => sigils.value.find(item => item.owned && item.id =
 const columns = Math.ceil((SIGILS.length + 1) / 2);
 const draft = computed<AscentChoice>(() => ({
   tier: tier.value, oath: oath.value, ...(carried.value && { sigil: carried.value.id }),
+  ...(tier.value >= DUAL_TIER && !locked.value && dual.value && { dual: true as const }),
 }));
 
 onMounted(() => {
@@ -147,7 +180,13 @@ function pickSigil(id?: string) {
   inspect.value = id;
   if (!id || hasSigil(props.profile, id)) sigil.value = id;
 }
+function toggleDuo() {
+  if (locked.value || tier.value < DUAL_TIER) return;
+  playHubSound("click");
+  dual.value = !dual.value;
+}
 function reset() {
+  dual.value = false;
   tier.value = 0;
   oath.value = null;
   pickSigil();

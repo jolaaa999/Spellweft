@@ -18,6 +18,9 @@
         <div>
           <h3 :class="{ jade: record.outcome === 'victory' }">{{ outcome(record) }} · {{ record.characterName }} {{ record.level }} 级</h3>
           <p>{{ date(record.endedAt) }} · 击杀 {{ record.kills }} · 存活 {{ formatSeconds(record.survivedSeconds) }}</p>
+          <p v-if="record.relic && validRelic(record.relic)" class="jade">
+            {{ relicById(record.relic.id).name }} · {{ record.relic.rank }} 阶　触发 {{ record.relic.count }} 次
+          </p>
           <p v-if="battle">实际伤害 {{ amount(battle.damage) }} · 最高连杀 {{ battle.bestCombo }} · 获得法术 {{ battle.obtained }} 次 · 进阶 {{ battle.evolutions }} 次</p>
         </div>
         <div>
@@ -81,6 +84,7 @@ import AscentHonours from "../ascent/AscentHonours.vue";
 import { honours, lastTier } from "../ascent/atlas";
 import { readableVoyage, voyageReport } from "../ascent/voyage";
 import { recordsOf, totalsOf } from "../../records";
+import { relicById, validRelic } from "../../../game/relics/catalog";
 import { amount } from "../records/ledger";
 import { medalTally, recordMedals } from "../../records/medals";
 import MilestoneList from "../records/MilestoneList.vue";

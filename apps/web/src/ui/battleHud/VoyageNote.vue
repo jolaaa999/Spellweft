@@ -18,6 +18,9 @@ const study = computed(() => studyEntries(hud.kills, "gameover", hud.voyage, fal
       <span v-if="sigil" class="sigil">星印 · {{ sigil.name }}</span>
     </div>
     <p v-if="hud.voyage.tier" class="effect">{{ rules.detail }} {{ enduranceNote(rules.tier) }}</p>
+    <p v-if="hud.voyage.dual" class="pledge"><b>双猎 {{ hud.voyage.duets }}/2</b>
+      第二、三站各有一道上域残影。击败两名精英获得一枚猎印和额外材料。
+    </p>
     <p v-if="pledge" class="pledge"><b>{{ pledge.name }}</b>
       {{ oathProgress(hud.voyage, hud.elapsedSeconds) }}　{{ pledge.detail }}
     </p>

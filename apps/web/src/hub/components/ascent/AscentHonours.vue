@@ -32,6 +32,11 @@
         <strong v-else>{{ tierRecord(campaign, tier) }}</strong>
         <span v-if="reward">{{ hasSigil(profile, reward.id) ? "已获得星印" : "首通星印" }} · {{ reward.name }}</span>
       </div>
+      <div v-if="tier >= DUAL_TIER" class="duo-tally">
+        <span>单猎 <b>{{ campaign.clears[tier] - dualWins }} 胜</b></span>
+        <span>双猎 <b>{{ dualWins }} 胜</b></span>
+        <span v-if="dualBest">双猎最快 <b>{{ formatSeconds(dualBest) }}</b></span>
+      </div>
       <div class="heroes">
         <span v-for="hero in CHARACTERS" :key="hero.id">
           <WeaverCameo :character="hero" />
@@ -44,8 +49,8 @@
 
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { OATHS, SIGILS, TIERS } from "../../../game/expedition/ascent";
-import { CHARACTERS, type HubProfile } from "../../data/content";
+import { DUAL_TIER, OATHS, SIGILS, TIERS } from "../../../game/expedition/ascent";
+import { CHARACTERS, formatSeconds, type HubProfile } from "../../data/content";
 import { campaignOf, hasSigil, unlockedTier } from "../../growth/campaign";
 import { navigateTo as go } from "../../state/navigation";
 import HubIcon from "../HubIcon.vue";
@@ -60,6 +65,8 @@ const campaign = computed(() => campaignOf(props.profile));
 const open = computed(() => unlockedTier(props.profile));
 const medals = computed(() => honours(campaign.value));
 const tier = ref(campaign.value.highest);
+const dualWins = computed(() => campaign.value.dual?.clears[tier.value] ?? 0);
+const dualBest = computed(() => campaign.value.dual?.bestSeconds[tier.value] ?? 0);
 const reward = computed(() => SIGILS.find(item => item.tier === tier.value));
 </script>
 
@@ -104,6 +111,9 @@ const reward = computed(() => SIGILS.find(item => item.tier === tier.value));
 .record-title h3 { font-size: 1.19em; }
 .record-title span { color: var(--muted); }
 .heroes { padding-top: .74em; }
+.duo-tally { display: flex; flex-wrap: wrap; align-items: baseline; gap: .32em 1.2em; padding-block: .42em;
+  color: var(--muted); border-block-end: 1px solid var(--sw-rule); }
+.duo-tally b { color: var(--jade); font-variant-numeric: tabular-nums; }
 @media (max-width: 1060px) {
   .medals li { flex-direction: column; text-align: center; }
   .medals h3 { margin-bottom: .16em; }

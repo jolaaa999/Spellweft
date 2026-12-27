@@ -11,7 +11,7 @@ export function oathName(id: OathId | null): string {
 
 export function choiceLabel(choice: AscentChoice): string {
   const sigil = SIGILS.find(item => item.id === choice.sigil);
-  return [TIERS[choice.tier].name, choice.oath && oathName(choice.oath), sigil?.name].filter(Boolean).join(" · ");
+  return [TIERS[choice.tier].name, choice.dual && "双猎", choice.oath && oathName(choice.oath), sigil?.name].filter(Boolean).join(" · ");
 }
 
 export function tierRecord(campaign: Campaign, tier: number): string {

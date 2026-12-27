@@ -1,9 +1,9 @@
-import { OATHS, SIGILS, TIERS, isTier, oathProgress, validChoice, type VoyageResult } from "../../../game/expedition/ascent";
+import { OATHS, SIGILS, TIERS, isTier, oathProgress, validChoice, validDuoFacts, type VoyageResult } from "../../../game/expedition/ascent";
 import { areas } from "../../../game/expedition/layout";
 
 /** 历史是可选的回顾页。单场缺失或损坏时只隐去新增明细，保留旧的材料与胜负记录。 */
 export function readableVoyage(record?: VoyageResult): VoyageResult | undefined {
-  if (!record || !validChoice(record)) return;
+  if (!record || !validChoice(record) || !validDuoFacts(record)) return;
   if (!Array.isArray(record.route) || !record.route.length || record.route.length > 3 ||
       !Array.from(record.route).every(id => typeof id === "string" && Object.hasOwn(areas, id))) return;
   const counts = [record.seals, record.trials, record.opened, record.risks];
@@ -23,6 +23,7 @@ export function voyageReport(record: VoyageResult, victory: boolean, elapsed: nu
   const unlocked = first && record.unlocked === record.tier + 1 && TIERS[record.unlocked];
   const oathMet = victory && record.oathMet;
   const notes = [
+    record.dual && "双猎 " + record.duets + "/2",
     first && "首次通关",
     victory && record.newBest && "刷新本阶纪录",
     carried && "携带 · " + carried.name,

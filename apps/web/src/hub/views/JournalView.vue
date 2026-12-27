@@ -68,7 +68,7 @@
     <CareerBoard v-else-if="mode === 'records'" :profile="profile" />
 
     <template v-else-if="mode === 'bestiary'">
-      <Bestiary :pages="pages" :initial-id="bookmark" @region="openGuide"
+      <Bestiary :pages="pages" :initial-id="bookmark" @region="openGuide" @forge="showForge(profile, $event)"
                 @records="openRecordPage(profile, { to: 'records', page: 'creatures', id: $event })" />
     </template>
 
@@ -163,6 +163,7 @@ import JourneyArchive from "../components/codex/JourneyArchive.vue";
 import DailyBoard from "../daily/DailyBoard.vue";
 import CareerBoard from "../components/records/CareerBoard.vue";
 import { recordsOf } from "../records";
+import { showForge } from "../relics/navigation";
 import { playTime } from "../components/records/ledger";
 import { openRecordPage } from "../components/records/links";
 import BookPage from "../components/codex/BookPage.vue";

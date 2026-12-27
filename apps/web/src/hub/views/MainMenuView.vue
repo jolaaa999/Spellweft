@@ -149,6 +149,7 @@
 import { computed, onMounted, ref } from "vue";
 import GameButton from "../components/GameButton.vue";
 import DailyShortcut from "../daily/DailyShortcut.vue";
+import { relicShelf } from "../relics/collection";
 import GamePanel from "../components/GamePanel.vue";
 import RestoreOverlay from "../components/RestoreOverlay.vue";
 import HubIcon from "../components/HubIcon.vue";
@@ -224,6 +225,15 @@ const challenge = computed(() => profile.value && challengeGoal(profile.value));
 const objectives = computed(() => {
   if (!profile.value) return [];
   const goals = questsFor(profile.value).filter(quest => quest.progress < quest.target);
+  const shelves = relicShelf(profile.value);
+  const available = shelves.find(r => r.ready && r.worn) ?? shelves.find(r => r.ready);
+  if (available && available.goal && (available.worn || !shelves.some(r => r.rank))) {
+    goals.unshift({
+      id: "quest.relic", title: available.rank ? "升阶 · " + available.name : "铸造第一件遗物",
+      description: available.guardian + "的战果和材料已备齐，前往遗物工坊。",
+      progress: available.rank, target: available.goal.rank, unit: "阶", link: "/workshop/relics",
+    });
+  }
   if (challenge.value) goals.unshift(challenge.value);
   return goals.slice(0, 3);
 });
@@ -247,7 +257,7 @@ const entries = computed(() => [
   },
   { id: "trial", label: "试法庭", sub: totalSpells + " 种法术 · 自由编杖试射", icon: "arcane", path: "", disabled: false },
   { id: "characters", label: "角色与技能", sub: character.value.name + " · " + character.value.title, icon: "character", path: "/characters", disabled: false },
-  { id: "workshop", label: "魔法工坊", sub: "研究 · 永久法术 · 仓库 · 设施", icon: "workshop", path: "/workshop", disabled: false },
+  { id: "workshop", label: "魔法工坊", sub: "研究 · 遗物 · 法术库 · 仓库", icon: "workshop", path: "/workshop", disabled: false },
   { id: "grimoire", label: "法术图鉴", sub: totalSpells + " 张织式 · 元素与组合", icon: "grimoire", path: "/grimoire", disabled: false },
   { id: "journal", label: "冒险日志", sub: challenge.value ? "星蚀荣誉 · 远征历史" : "任务 · 成就 · 历史 · 探索", icon: "journal", path: "/journal", disabled: false },
 ]);

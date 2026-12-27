@@ -51,6 +51,34 @@
 .tier-note .condition { display: flex; gap: 4px; align-items: center; color: #ffc29f; }
 .tier-note b, .pledge-row em { font-weight: 500; font-style: normal; color: var(--jade); }
 .tier-note p { margin: .3em 0 0; line-height: 1.62; text-wrap: pretty; }
+.dual-choice {
+  display: grid; grid-template-columns: 3em auto 1fr auto; align-items: center; gap: .6em 1em;
+  width: 100%; padding: .62em 1.14em; background: linear-gradient(90deg,#2834506b,#1228348c);
+  border: 0; border-block-end: 1px solid var(--seam); text-align: start; cursor: pointer;
+  color: var(--gold-bright); font: inherit;
+}
+.dual-choice svg { width: 100%; color: #ffbf87; }
+.dual-choice .other-seal, .dual-choice[aria-pressed=true] em { color: var(--jade); }
+.dual-choice strong { font: 600 1.22em var(--display); letter-spacing: .1em; white-space: nowrap; }
+.dual-choice span { color: var(--mist); line-height: 1.55; }
+.dual-choice span b { color: var(--text); font-weight: 500; }
+.dual-choice em { display: flex; align-items: center; gap: .48em; white-space: nowrap; font-style: normal; }
+.dual-choice:disabled em { color: #beb9b4; }
+.dual-choice:disabled { cursor: default; }
+.dual-choice:not(:disabled):hover { background-color: #c9bf7916; }
+.dual-choice[aria-pressed=true] { background: linear-gradient(95deg,#28544fc4,#144d5464); }
+.dual-choice i { display: inline-grid; align-items:center; width: 2.25em; height: 1.27em;
+  border-radius: 99px; padding-inline: .12em; box-shadow: inset 0 0 0 1px currentColor; }
+.dual-choice i::before { content: ""; width: .93em; height: .93em; background: currentColor; border-radius: 50%; }
+.dual-choice[aria-pressed=true] i::before { justify-self: end; }
+@media(max-width: 760px), (max-height: 520px) {
+  .dual-choice { grid-template-columns: 2.45em auto 1fr auto; gap: .55em; padding: .44em; }
+  .dual-choice span b { display: block; }
+}
+@media(max-width: 540px) {
+  .dual-choice { grid-template-columns: auto 1fr auto; }
+  .dual-choice svg { display: none; }
+}
 .pledges {
   display: grid; grid-template-columns: minmax(0,1.07fr) minmax(0,1fr);
   gap: var(--gutter); padding-block: 1em .35em;

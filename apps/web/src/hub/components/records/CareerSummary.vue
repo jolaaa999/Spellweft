@@ -56,6 +56,7 @@
         </tbody>
       </table>
     </section>
+    <RelicLedger :profile="profile" />
     <p class="footnote">结算后更新。伤害只计敌人实际损失的生命。主动放弃仍记录时长与实战战绩，不计入档案完成局数和每日委托。</p>
   </div>
 </template>
@@ -73,6 +74,7 @@ import HubIcon from "../HubIcon.vue";
 import RecordSeal from "./RecordSeal.vue";
 import { amount, medalAmount, playTime } from "./ledger";
 import { openRecordPage } from "./links";
+import RelicLedger from "../../relics/RelicLedger.vue";
 
 const props = defineProps<{ profile: HubProfile; career: Career; medals: RecordMedal[] }>();
 const next = computed(() => nextMedal(props.medals));

@@ -9,6 +9,7 @@
       <HudBar art="xp" :value="hud.xp" :max="hud.xpToNext" :label="'等级 ' + hud.level"
               :value-text="Math.floor(hud.xp) + ' / ' + hud.xpToNext" />
       <RunRhythm />
+      <RelicCharge v-if="hud.relic && !hud.entering" :item="hud.relic" />
     </div>
 
     <div class="upper">
@@ -17,7 +18,8 @@
         <HudMark icon="star" />
         <span class="kill-counter"><HudMark icon="kills" />击杀 {{ hud.kills }}</span>
       </div>
-      <EncounterBar v-if="hud.boss || hud.keeper" />
+      <DuetStrip v-if="hud.journey?.duelPair && !hud.boss" />
+      <EncounterBar v-else-if="hud.boss || hud.keeper" />
       <EclipseTell v-if="hud.eclipse && !hud.entering && hud.phase==='playing'" />
       <div v-if="hud.saveStatus && (!hud.eclipse || hud.saveStatus.includes('失败'))" class="save-status" role="status" aria-live="polite">
         {{ hud.perfVisible ? hud.saveStatus : hud.saveStatus.replace(/\s*·\s*Tick\s*\d+$/, '') }}
@@ -33,6 +35,7 @@
           </small>
           <HudMark icon="compass" /> {{ hud.regionLabel }}
         </div>
+        <div v-if="hud.voyage?.dual" class="pledge"><span>双猎</span> 完成 {{ hud.voyage.duets }}/2</div>
         <div v-if="hud.voyage?.oath" class="pledge">
           <span>{{ oathLabel }}</span> {{ oathProgress(hud.voyage, hud.elapsedSeconds) }}
         </div>
@@ -183,6 +186,8 @@ import { formatTime, hud, type HudMapPoi } from "./hud";
 const oathLabel = computed(() => OATHS.find(o => o.id === hud.voyage?.oath)?.name);
 import EncounterBar from "./battleHud/EncounterBar.vue";
 import EclipseTell from "./battleHud/EclipseTell.vue";
+import RelicCharge from "./battleHud/RelicCharge.vue";
+import DuetStrip from "./battleHud/DuetStrip.vue";
 import { TIERS, OATHS, oathProgress } from "../game/expedition/ascent";
 import FieldPrompts from "./battleHud/FieldPrompts.vue";
 import { screenBearing } from "./battleHud/cartography";

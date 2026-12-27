@@ -5,6 +5,7 @@ import PreviewTree from "./PreviewTree.vue";
 import { hud } from "./hud";
 import VoyageNote from "./battleHud/VoyageNote.vue";
 import FieldNotes from "./battleHud/FieldNotes.vue";
+import RelicCharge from "./battleHud/RelicCharge.vue";
 import { hub } from "../hub/state/hubStore";
 
 defineProps<{ inventoryMode: boolean }>();
@@ -19,6 +20,7 @@ defineProps<{ inventoryMode: boolean }>();
     </section>
     <VoyageNote v-if="!inventoryMode && hud.voyage" />
     <FieldNotes v-if="hud.battle && hub.profile" :record="hud.battle.record" />
+    <RelicCharge v-if="hud.relic" :item="hud.relic" expanded />
     <CriticalSummary v-if="hud.critical" :stats="hud.critical" rates />
     <div class="section-title"><h3>施法顺序</h3><small>按当前装配展开</small></div>
     <div v-if="hud.preview" class="preview">

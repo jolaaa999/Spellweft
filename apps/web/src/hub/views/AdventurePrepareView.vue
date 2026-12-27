@@ -9,7 +9,13 @@
           <span class="objective" title="每站探索宝箱与机关，按 G 挑战精英。任选中继门前往下一站。集齐三枚猎印后在终战祭坛召唤守卫。"><HubIcon name="sword" :size="16" />三域猎印 · 唤醒守卫</span>
         </div>
         <div class="route-options">
-          <div class="journey">
+          <button type="button" class="gear-trigger" :class="{ worn: !!gear, unlocked: readyRelics > 0 }"
+                  :aria-label="gearText + '，进入遗物工坊'" @click="navigateTo('/workshop/relics')">
+            <RelicIcon v-if="relic" :id="relic.id" :rank="gear?.rank" />
+            <WorkshopArt v-else item="purple-furnace" />
+            <span>{{ gearText }}</span>
+          </button>
+          <div v-if="!gear && !readyRelics" class="journey">
             <span v-if="profile.lastRegion">上次抵达 {{ profile.lastRegion.label }} · {{ biomeLabel(profile.lastRegion.biomeId) }}</span>
             <span v-else>尚未踏入遗迹</span>
             <span>已探索 {{ Object.keys(profile.exploration).length }} 处</span>
@@ -138,6 +144,9 @@ import { SPELLS } from "@spellweft/game-data";
 import { spellIconUrl } from "../../game/spellIcons";
 import { copyChoice, ordinary, type AscentChoice } from "../../game/expedition/ascent";
 import { campaignOf } from "../growth/campaign";
+import { activeRelic, relicShelf } from "../relics/collection";
+import { relicById } from "../../game/relics/catalog";
+import RelicIcon from "../components/relics/RelicIcon.vue";
 import AscentDialog from "../components/ascent/AscentDialog.vue";
 import MoonSeal from "../components/ascent/MoonSeal.vue";
 import { choiceLabel } from "../components/ascent/atlas";
@@ -160,6 +169,11 @@ import { hub, listWandInstances, needsAdventureIndex, requestStartAdventure, ret
 
 const profile = computed(() => hub.profile!);
 const character = computed(() => characterById(profile.value.selectedCharacterId));
+const gear = computed(() => activeRelic(profile.value));
+const relic = computed(() => gear.value && relicById(gear.value.id));
+const readyRelics = computed(() => relicShelf(profile.value).filter(r => r.ready).length);
+const gearText = computed(() => relic.value ? relic.value.name + " · " + gear.value!.rank + " 阶"
+  : readyRelics.value ? "可锻造 " + readyRelics.value + " 件" : "遗物工坊");
 const bonuses = computed(() => permanentBonuses(profile.value));
 const potionStock = computed(() => countItem(profile.value.meta.stash, "item.heal-potion"));
 const carry = ref(Math.min(2, hub.profile ? potionStock.value : 0));
@@ -353,6 +367,14 @@ async function start(): Promise<void> {
 .route-options { gap: 1.2em; min-width: 0; }
 .journey { gap: 1em; color: var(--mist); font-size: .95em; min-width: 0; white-space: nowrap; }
 .journey span:first-child { text-overflow: ellipsis; overflow: hidden; }
+.gear-trigger {
+  display: inline-flex; gap: .48em; align-items: center; flex: none;
+  padding: .18em .75em .18em .32em; background: #152c35c9; border: 1px solid var(--edge);
+  border-radius: 1.5em .2em; color: var(--mist); white-space: nowrap;
+}
+.gear-trigger :is(.relic-icon,.workshop-art) { width: 2.15em; height: 2.15em; }
+.gear-trigger.unlocked, .gear-trigger:hover { color: var(--gold-bright); border-color: var(--line-gold); }
+.gear-trigger.worn { color: var(--jade); border-color: #72c4b084; background: #0d342fba; }
 .ascent-trigger {
   flex: none; gap: .64em; padding: .16em .72em .16em .36em;
   color: var(--gold-bright); border: 1px solid var(--line-gold); border-radius: 19px 4px;
@@ -362,11 +384,17 @@ async function start(): Promise<void> {
 .ascent-trigger span { font: 600 1.1em var(--display); letter-spacing: .06em; }
 .ascent-trigger b { color: var(--jade); font-weight: 500; }
 .ascent-trigger:hover, .ascent-trigger:focus-visible { border-color: var(--gold); background: #1b4750; }
-@media (max-width: 1160px) {
+@media (max-width: 1350px) {
   .route-options .journey { display: none; }
 }
-@media (max-width: 840px) {
+@media (max-width: 1030px) {
+  .route-options { gap: .55em; }
   .page-head-main .objective { display: none; }
+}
+@media (max-width: 790px) {
+  .gear-trigger span { display: none; }
+  .gear-trigger { padding: .22em; border-radius: 50%; }
+  .ascent-trigger span { font-size: 1em; }
 }
 @media (max-width: 560px) {
   .route-options { width: 100%; }

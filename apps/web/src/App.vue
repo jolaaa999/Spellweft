@@ -16,7 +16,7 @@
 
     <GameModal />
     <Transition name="toast">
-      <div v-if="hub.notice" class="hub-toast" :class="hub.notice.tone" :role="hub.notice.tone==='error'?'alert':'status'" aria-atomic="true">{{ hub.notice.text }}</div>
+      <div v-if="hub.notice && (nav.path !== '/workshop/relics' || !hub.profile || nav.modal)" class="hub-toast" :class="hub.notice.tone" :role="hub.notice.tone==='error'?'alert':'status'" aria-atomic="true">{{ hub.notice.text }}</div>
     </Transition>
   </div>
 </template>

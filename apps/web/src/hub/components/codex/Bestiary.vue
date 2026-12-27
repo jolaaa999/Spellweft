@@ -106,6 +106,12 @@
           </div>
           <p v-else>集齐三枚猎印后，在终战祭坛主动唤醒遗迹守卫。</p>
         </section>
+        <button v-if="trophy" class="forge-link" type="button" @click="emit('forge', trophy.id)">
+          <RelicIcon :id="trophy.id" />
+          <span><b>{{ trophy.name }}</b>
+            <small>{{ active.kills ? '已取得锻造线索' : '击败它，取得锻造线索' }}</small></span>
+          遗物工坊 <HubIcon name="chevron" :size="14" />
+        </button>
         <div class="foot">
           <GameButton label="准备出发" icon="start" variant="gold" compact @click="go('/adventure/prepare')" />
           <button class="rank-link" type="button" @click="emit('records', active.id)">
@@ -124,6 +130,8 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import { regularHint, regularTechnique } from "../../../game/expedition/roster";
 import { isExpeditionElite } from "../../../game/expedition/elites";
+import { RELICS, type RelicKey } from "../../../game/relics/catalog";
+import RelicIcon from "../relics/RelicIcon.vue";
 import type { CreaturePage } from "../../data/codex";
 import { navigateTo as go } from "../../state/navigation";
 import HubIcon from "../HubIcon.vue";
@@ -132,13 +140,14 @@ import CreaturePortrait from "./CreaturePortrait.vue";
 import FigureShelf from "../figures/FigureShelf.vue";
 
 const props = defineProps<{ pages: CreaturePage[]; initialId?: string }>();
-const emit = defineEmits<{ region: [id: string]; records: [id: string] }>();
+const emit = defineEmits<{ region: [id: string]; records: [id: string]; forge: [id: RelicKey] }>();
 const list = ref<HTMLDivElement>();
 const record = ref<HTMLElement>();
 const selected = ref(props.initialId);
 const found = computed(() => props.pages.filter(p => p.known).length);
 const active = computed(() => props.pages.find(p => p.id === selected.value) ??
   props.pages.find(p => p.known) ?? props.pages[0]);
+const trophy = computed(() => active.value?.known && RELICS.find(r => "enemy.elite_" + r.id === active.value.id));
 const habitatHint = computed(() => active.value?.known ? regularHint(active.value.id) : undefined);
 const attacks = computed(() => {
   const entry = active.value;
@@ -409,6 +418,14 @@ section.fieldbook { padding: 0; overflow: hidden; }
   gap: .15em;
 }
 .habitat-links button:hover, .foot :is(.seek, .rank-link):hover { color: var(--gold-bright); border-color: var(--gold); }
+.forge-link {
+  display:flex; align-items:center; gap:.55em; text-align:left; padding:.55em .65em; width:100%; border:1px solid var(--sw-rule);
+  background:linear-gradient(90deg,#27705844,transparent); color:var(--gold-bright); cursor:pointer;
+}
+.forge-link:hover { border-color: var(--gold); }
+.forge-link .relic-icon { width:3.3em; }
+.forge-link span { flex:1; }
+.forge-link small { display:block; margin-top:.2em; font-size:max(12px,.9em); color:var(--jade); }
 .foot { flex-wrap: wrap; }
 .foot .gbtn { margin-top: 0; }
 @media (prefers-reduced-motion: no-preference) {

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { spellIconUrl } from "../game/spellIcons";
+import { relicById } from "../game/relics/catalog";
 import type { SettlementView } from "../hub/state/hubStore";
 import { readableVoyage } from "../hub/components/ascent/voyage";
 import WorkshopArt from "../hub/components/WorkshopArt.vue";
@@ -58,6 +59,7 @@ const rows = computed(() => {
         <span>有效伤害 <b>{{ Math.round(settlement.battle.damage).toLocaleString("zh-CN") }}</b></span>
         <span>最高连杀 <b>{{ settlement.battle.bestCombo }}</b></span>
         <span>法术进阶 <b>{{ settlement.battle.evolutions }}</b></span>
+        <span v-if="settlement.relic">{{ relicById(settlement.relic.id).name }}触发 <b>{{ settlement.relic.count }} 次</b></span>
       </div>
     </section>
 
@@ -72,6 +74,9 @@ const rows = computed(() => {
       </dl>
       <p v-if="settlement.readyDailies" class="daily-reward">
         每日委托 · {{ settlement.readyDailies }} 份奖励待领取
+      </p>
+      <p v-if="settlement.forgeReady?.length" class="collection-reward">
+        <WorkshopArt item="purple-furnace" />可锻造 · {{ settlement.forgeReady.join("、") }}
       </p>
       <p v-if="settlement.newWandNames?.length" class="collection-reward">
         <WorkshopArt item="wand-rack" />新入藏 · {{ settlement.newWandNames.join("、") }}

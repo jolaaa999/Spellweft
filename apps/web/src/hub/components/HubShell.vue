@@ -97,7 +97,7 @@ const screenNames: Record<ScreenKey, string> = {
   settings: "设置", profile: "织者档案",
 };
 const sectionNames: Partial<Record<ScreenKey, Record<string, string>>> = {
-  workshop: { research: "研究台", spells: "永久法术", storage: "仓库", facilities: "设施" },
+  workshop: { relics: "遗物工坊", research: "研究台", spells: "永久法术", storage: "仓库", facilities: "设施" },
   grimoire: { spells: "投射物", modifiers: "修正与多重", triggers: "触发器", wands: "法杖收藏" },
   journal: { daily: "每日委托", records: "终身战绩", quests: "任务", achievements: "成就", history: "历史", exploration: "区域与敌人", bestiary: "生灵图鉴" },
 };
