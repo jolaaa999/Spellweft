@@ -60,8 +60,9 @@ export function hammeredSurface(scene: Scene): RawTexture {
 /** 只在阶段改变时换一次配色。运动完全由关节驱动，不在每帧重传几何。 */
 export class Part {
   constructor(readonly mesh: Mesh, private readonly cool: Float32Array, private readonly hot: Float32Array) {}
+  palette(active: boolean) { return active ? this.hot : this.cool; }
   ignite(active: boolean): void {
-    this.mesh.updateVerticesData(VertexBuffer.ColorKind, active ? this.hot : this.cool, false);
+    this.mesh.updateVerticesData(VertexBuffer.ColorKind, this.palette(active), false);
   }
 }
 
@@ -78,6 +79,9 @@ export class Foundry {
   private readonly faces: number[] = [];
   private readonly cool: number[] = [];
   private readonly hot: number[] = [];
+
+  /** 以烘焙前的顶点序号划分机关。关节区域不会改变三角形索引。 */
+  get count() { return this.xyz.length / 3; }
 
   private point([x, y, z]: Point, ink: Ink, tone: number, alpha = 1): number {
     const i = this.xyz.length / 3;
@@ -196,7 +200,7 @@ export class Foundry {
       [.047, .47, .524, gilt, .54], [.068, .46, .513, edge, .81],
       [.083, .439, .493, brass, .47], [.091, .379, .425, joint, .24],
     ];
-    const steps = 12;
+    const steps = 10;
     let last = 0;
     for (const [offset, radius, depth, ink, tone] of rows) {
       const start = this.xyz.length / 3;

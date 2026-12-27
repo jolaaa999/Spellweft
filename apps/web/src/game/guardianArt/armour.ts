@@ -1,17 +1,18 @@
+import { forgeVane, type Hinges } from "./regalia";
 import {
   Foundry, TAU, basalt, brass, edge, gilt, heart, joint, light, lilac, rune, violet, voidInk,
   type Ink, type Point,
 } from "./foundry";
 
 /** 残缺的背轮。三块刻度石之间都有能透出背景的间隔。 */
-function dial(m: Foundry) {
+function dial(m: Foundry, hinges: Hinges) {
   const cy = .655;
   for (const [from, to, segments] of [[-.94, -.435, 5], [-.399, .353, 8], [.409, .92, 5]]) {
     m.arc(cy, from, to, segments, [
       [1.16, .515, joint, .1], [1.16, .329, brass, .22], [1.19, .304, gilt, .65],
-      [1.215, .331, basalt, .35], [1.31, .329, violet, .63], [1.322, .30, gilt, .81],
+      [1.215, .331, basalt, .35], [1.312, .329, violet, .66],
       [1.35, .324, gilt, .62], [1.35, .488, brass, .28], [1.32, .52, gilt, .49],
-      [1.2, .52, basalt, .29], [1.16, .515, brass, .17],
+      [1.16, .515, brass, .17],
     ]);
     for (const angle of [from, to]) {
       const p = (r: number, z: number): Point => [Math.sin(angle) * r, cy + Math.cos(angle) * r, z];
@@ -29,8 +30,10 @@ function dial(m: Foundry) {
     ]);
     m.arc(cy, angle - .097, angle + .097, 3, [[1.148, .231, violet, .44], [1.352, .23, lilac, .32]]);
     const x = Math.sin(angle) * 1.25, y = cy + Math.cos(angle) * 1.25;
-    m.jewel(rune, [x, y, .212], .085, .096, .032, angle === 0);
-    m.jewel(rune, [x, y, .57], .074, .088, -.036, true);
+    const stones = m.count;
+    m.jewel(rune, [x, y, .212], .116, .114, .044, angle === 0);
+    m.jewel(rune, [x, y, .57], .106, .114, -.048, true);
+    hinges.crown.push(forgeVane(m, x, y, stones));
   }
 }
 
@@ -53,8 +56,9 @@ function engine(m: Foundry, front: boolean) {
   m.jewel(heart, [0, y, z(-.722)], r(.286), r(.326), d * .121, true);
   m.jewel(light, [0, y, z(-.852)], r(.133), r(.191), d * .031, true);
   const orbit: Point[] = [];
-  for (let k = 0; k <= 32; k++) {
-    const a = TAU * k / 32;
+  const segments = front ? 16 : 12;
+  for (let k = 0; k <= segments; k++) {
+    const a = TAU * k / segments;
     orbit.push([r(.515) * Math.cos(a), y + r(.072 * Math.sin(a) + .062 * Math.cos(a)), z(-.726 - .162 * Math.sin(a))]);
   }
   m.trace(rune, .02, orbit, .86);
@@ -120,6 +124,8 @@ function helmet(m: Foundry) {
   m.jewel(rune, [0, 1.232, .408], .09, .114, -.047, true);
 }
 
+const verdigris: Ink = [0x163538, 0x377572, 0x94c7a0, 0x263237, 0x647054, 0xbda75c];
+
 function shoulder(m: Foundry, s: number) {
   const x = .996 * s;
   m.shell(x, 0, [
@@ -134,9 +140,9 @@ function shoulder(m: Foundry, s: number) {
     [x - s * .104, .611, -.497], [x - s * .017, .765, -.49], [x + s * .168, .689, -.466],
     [x + s * .069, .574, -.521], [x - s * .01, .643, -.533], [x + s * .033, .67, -.515],
   ]);
-  m.trace(brass, .058, [[x + .488 * s, .512, -.113], [x + .47 * s, .686, -.067],
+  m.trace(verdigris, .092, [[x + .488 * s, .512, -.113], [x + .47 * s, .686, -.067],
     [x + .35 * s, .845, -.05], [x + .211 * s, .938, -.015]]);
-  m.jewel(gilt, [x, .666, .49], .152, .147, -.044);
+  m.jewel(verdigris, [x, .666, .49], .197, .183, -.044);
   m.jewel(rune, [x, .665, .545], .087, .089, -.029, true);
   m.trace(voidInk, .018, [[x + s * .248, .832, -.319], [x + s * .221, .736, -.409],
     [x + s * .298, .688, -.395], [x + s * .302, .585, -.422]], .36);
@@ -155,13 +161,16 @@ function ivy(m: Foundry) {
   }
 }
 
-export function forgeArmour() {
+export function forgeArmour(hinges: Hinges = { crown:[], plates:[] }) {
   const m = new Foundry();
-  dial(m);
+  dial(m, hinges);
   cuirass(m);
   helmet(m);
-  shoulder(m, -1);
-  shoulder(m, 1);
-  ivy(m);
+  for (const side of [-1,1]) {
+    const start = m.count;
+    shoulder(m, side);
+    if (side === 1) ivy(m);
+    hinges.plates.push({ start, end:m.count, side });
+  }
   return m;
 }
