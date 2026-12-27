@@ -6,21 +6,41 @@ const SLOTS = 6;
 const scenes = new WeakMap<Scene,Lanterns>();
 const names = Array.from({length:SLOTS}, (_,i) => ["folioSource"+i,"folioTint"+i] as const);
 const sourceText = names.map(([p,c]) => "uniform vec4 "+p+", "+c+";").join("\n");
-const samples = names.map(([p,c]) => "  field += folioRay(point,"+p+","+c+");").join("\n");
+const falloff = `
+float folioWeight(float distance2,float inverseRange2) {
+  float s=max(0.,1.-distance2*inverseRange2);
+  return s*s*(.45+.55*s);
+}
+`;
 
-export const lightingGLSL = `
-vec3 folioRay(vec3 point, vec4 origin, vec4 tint) {
-  vec3 offset=origin.xyz-point;
-  float s=max(0.0,1.0-dot(offset,offset)*origin.w);
-  return tint.rgb*s*s*(0.45+0.55*s);
+export const lightingGLSL = falloff+`
+vec3 folioRay(vec3 point,vec4 origin,vec4 tint) {
+  vec3 ray=origin.xyz-point;
+  return tint.rgb*folioWeight(dot(ray,ray),origin.w);
 }
 vec3 folioLight(vec3 point) {
   vec3 field=vec3(0.);
-${samples}
+${names.map(([p,c]) => "  field += folioRay(point,"+p+","+c+");").join("\n")}
   return field/(vec3(1.)+field*.53);
 }
 `;
-export const actorLightingGLSL = sourceText+"\n"+lightingGLSL;
+
+// 角色需要分别照亮迎向火球的脸颊与背光的袖子。沿用地表的灯位与衰减，
+// 以一小片发光面近似贴身光源，避免杖头穿过高光中心时闪烁。
+export const actorLightingGLSL = sourceText+falloff+`
+vec3 folioRay(vec3 point,vec3 n,vec4 origin,vec4 tint) {
+  if(dot(tint.rgb,vec3(1.))<=0.)return vec3(0.);
+  vec3 ray=origin.xyz-point;
+  float d2=dot(ray,ray);
+  float wrap=min(1.,.56+.54*dot(n,ray)*inversesqrt(.035+d2));
+  return tint.rgb*folioWeight(d2,origin.w)*(.17+1.23*wrap*wrap);
+}
+vec3 folioLight(vec3 point,vec3 n) {
+  vec3 field=vec3(0.);
+${names.map(([p,c]) => "  field += folioRay(point,n,"+p+","+c+");").join("\n")}
+  return field/(vec3(1.)+field*.64);
+}
+`;
 export const lightUniformNames = names.flat();
 
 const pigment: Readonly<Record<string,V>> = {
@@ -36,7 +56,7 @@ interface Glow {
   x:number; y:number; z:number; colour:V;
   radius:number; strength:number; rank:number;
 }
-interface Ember extends Glow { age:number; life:number }
+interface Ember extends Glow { age:number; life:number; shown:boolean }
 
 function glow():Glow {
   return {x:0,y:0,z:0,colour:pigment.arcane,radius:1,strength:0,rank:-1};
@@ -45,11 +65,12 @@ function glow():Glow {
 /** 同一场景的地表、人物、岩壁共用固定个数的光源。无纹理、无额外全屏绘制。 */
 export class Lanterns {
   private readonly sources=Array.from({length:SLOTS},glow);
-  private readonly pool: Ember[] = Array.from({length:28},()=>({...glow(),age:1,life:0}));
+  private readonly pool: Ember[] = Array.from({length:28},()=>({...glow(),age:1,life:0,shown:false}));
   private tip: Glow = glow();
   private cursor = 0;
   private count = 0;
   private limit = SLOTS;
+  private gain = 1;
   private centerX = 0;
   private centerZ = 0;
   private constructor(scene:Scene) {
@@ -59,7 +80,13 @@ export class Lanterns {
   static for(scene: Scene):Lanterns { return scenes.get(scene) ?? new Lanterns(scene); }
 
   get active():number { return this.count; }
-  get points() { return this.sources.slice(0,this.count).map(s=>({...s})); }
+  get points() { return this.sources.slice(0,this.count).map(s=>({...s,strength:s.strength*this.gain})); }
+
+  /** 在筛选与排序后统一调光，减少亮度不改变灯位和画质预算。中低档保留命中时的暖边。 */
+  setSpellLight(level:number):void {
+    const t=Number.isFinite(level) ? Math.max(0,Math.min(1,level)) : 1;
+    this.gain=t*(1+.4*(1-t));
+  }
 
   trackTip(at:V | undefined, element:string, pulse:number) {
     if (!at) {this.tip.strength=0; return;}
@@ -93,7 +120,7 @@ export class Lanterns {
       const p=event.position;
       if(!Number.isFinite(p.x+p.y+p.z))continue;
       const b=this.pool[this.cursor++%this.pool.length];
-      b.x=p.x;b.y=Math.max(.5,p.y);b.z=p.z;b.colour=c;b.radius=r;b.strength=force;b.age=0;b.life=duration;
+      b.x=p.x;b.y=Math.max(.5,p.y);b.z=p.z;b.colour=c;b.radius=r;b.strength=force;b.age=0;b.life=duration;b.shown=false;
     }
   }
 
@@ -134,16 +161,20 @@ export class Lanterns {
       const p=field.position;
       this.submit(p.x,.45,p.z,auraColour(field.kind==="mend"?"mend":field.element),.7+Math.min(5,field.radius),.32);
     }
+    const elapsed=Math.max(0,Math.min(.075,dt));
     for(const b of this.pool) {
+      if(b.age>=b.life)continue;
+      // 新灯保留第一帧峰值，同一时刻重复绘制应得到完全相同的颜色。
+      if(b.shown)b.age+=elapsed;
+      b.shown=true;
       if(b.age>=b.life)continue;
       const t=b.age/b.life;
       this.submit(b.x,b.y,b.z,b.colour,b.radius*(.84+.25*t),b.strength*(1-t)*(1-t));
-      b.age+=Math.max(0,Math.min(.075,dt));
     }
   }
   bind(effect:Effect | UniformBuffer) {
     for(let i=0;i<SLOTS;i++){
-      const a=this.sources[i],c=a.colour,s=i<this.count?a.strength:0;
+      const a=this.sources[i],c=a.colour,s=i<this.count?a.strength*this.gain:0;
       const [p,t]=names[i];
       if('updateFloat4' in effect){
         effect.updateFloat4(p,a.x,a.y,a.z,1/(a.radius*a.radius));

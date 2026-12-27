@@ -29,9 +29,12 @@ export class Footing {
   private dashing = false;
   vx = 0;
   vz = 0;
+  travel = 0;
+  elapsed = 0;
 
   sample(player: PlayerState, time: number, dt: number) {
     const dx = player.position.x - this.x, dz = player.position.z - this.z;
+    this.travel = this.elapsed = 0;
     const elapsed = time - this.time;
     const fresh = this.time < 0;
     if (fresh || elapsed < 0 || elapsed > .21 || Math.hypot(dx, dz) > 2.85) {
@@ -49,6 +52,8 @@ export class Footing {
       if (this.dashing && player.dashTimer <= 0) this.landing = 1;
       const previous = Math.max(4.3, Math.hypot(this.vx, this.vz));
       const ax = this.vx / previous, az = this.vz / previous;
+      this.travel = Math.hypot(dx, dz);
+      this.elapsed = elapsed;
       this.vx = dx / elapsed;
       this.vz = dz / elapsed;
       const scale = Math.max(4.3, Math.hypot(this.vx, this.vz));

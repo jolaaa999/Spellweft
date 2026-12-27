@@ -1,4 +1,4 @@
-import type { Knot, Tool, V } from "../sculpt";
+import type { Animate, Knot, Motion, Tool, V } from "../sculpt";
 import { type Design, bronze, gilt, gold, metal, mix, star, tau } from "./forms";
 import { grip } from "./limbs";
 
@@ -18,7 +18,15 @@ function handle(t: Tool, d: Design) {
   { seg: 10, metal: 0.43, sharp: 0.57 });
 }
 
-function orrery(t: Tool, d: Design) {
+// 仅让机械活动件跟随持杖手的发力。冷却末段允许轻微收拢，不提前闪光或出弹。
+function free(m: Motion) {
+  return (1 - m.fall) * (1 - m.victory) * (1 - m.hurt) * (1 - m.dash) * (m.reducedMotion ? .35 : 1);
+}
+function exertion(m: Motion) {
+  return Math.max(m.extension ?? m.cast, m.flourish ?? m.special);
+}
+
+function orrery(t: Tool, d: Design, wrist: number): Animate {
   t.stem([[...at(0.144), 0.03], [...at(0.228), 0.044], [...at(0.254), 0.075],
     [...at(0.273), 0.073], [...at(0.294), 0.105], [...at(0.313), 0.087]],
   (_u, v) => [gold, bronze, gold, d.coat, gilt, bronze][Math.round(v * 5)], { ...metal, seg: 12 });
@@ -38,6 +46,10 @@ function orrery(t: Tool, d: Design) {
     }
     t.stem(arc, gold, { ...metal, seg: 7 });
   }
+  // 星轨可围绕宝珠独立转动，施法锚点仍在珠顶。
+  t.mark("tip", [x + 0.02, y + 0.135, z + 0.019]);
+  const ring = t.joint([x, y, z], wrist);
+  t.use(ring);
   const orbit: Knot[] = [];
   for (let i = 0; i <= 23; i++) {
     const a = tau * i / 23;
@@ -45,11 +57,18 @@ function orrery(t: Tool, d: Design) {
       z + 0.156 * Math.cos(a), 0.009]);
   }
   t.stem(orbit, gilt, { ...metal, seg: 5 });
-  star(t, [x + 0.146, y + 0.111, z + 0.016], 0.063, 0.076, gilt, 4, [-0.57, 0, -0.24]);
-  t.mark("tip", [x + 0.02, y + 0.135, z + 0.019]);
+  const north: V = [x + .184, y + .089, z];
+  star(t, north, .066, .082, gilt, 4, [-.57, 0, -.24]);
+  t.mark("orrery", north);
+  return (p, m) => {
+    const tilt = .29 * Math.sin(m.time * 1.75) + .93 * exertion(m)
+      - .38 * (m.prepare ?? 0) + .17 * (m.stroke ?? 0);
+    const a = free(m) * tilt;
+    p.set(ring, [-.23 * a, a, .29 * a]);
+  };
 }
 
-function snowflake(t: Tool, d: Design) {
+function snowflake(t: Tool, d: Design, wrist: number): Animate {
   t.stem([[...at(0.145), 0.028], [...at(0.211, 0.031), 0.033], [...at(0.252, 0.026), 0.029],
     [...at(0.305, -0.031), 0.026], [...at(0.341, -0.036), 0.025], [...at(0.396), 0.024],
     [...at(0.431), 0.065]], gold, { ...metal, seg: 9 });
@@ -59,6 +78,8 @@ function snowflake(t: Tool, d: Design) {
     return [centre[0] + Math.sin(a) * r + Math.cos(a) * w, centre[1] + 0.896 * vertical + 0.444 * z,
       centre[2] - 0.444 * vertical + 0.896 * z];
   };
+  const petals = t.joint(centre, wrist);
+  t.use(petals);
   for (let i = 0; i < 6; i++) {
     const a = tau * i / 6 + 0.17;
     const levels = [[0.022, 0.022], [0.089, 0.052], [0.106, 0.048], [0.187, 0.001]];
@@ -71,31 +92,49 @@ function snowflake(t: Tool, d: Design) {
         d.fire, { seg: 5, glow: 0.41 });
     }
   }
-  t.oval(centre, [0.067, 0.067, 0.067], 0xf0ffff, { seg: 8, rows: 5, glow: 0.77, sharp: 0.87 });
   t.mark("tip", point(0.17, 0.187));
+  t.mark("petal", point(0.17 + tau / 6, 0.187));
+  t.use(wrist).oval(centre, [0.067, 0.067, 0.067], 0xf0ffff, { seg: 8, rows: 5, glow: 0.77, sharp: 0.87 });
+  return (p, m) => {
+    const bloom = free(m) * (exertion(m) - .51 * (m.prepare ?? 0));
+    const size = 1 + .265 * bloom;
+    // 冰晶倾向天空，绕花面法线小幅拧转。最高花瓣连着可见的出弹点。
+    p.set(petals, [0, .105 * bloom, .212 * bloom], undefined, [size, size, size]);
+  };
 }
 
-function tuningFork(t: Tool, d: Design) {
+function tuningFork(t: Tool, d: Design, wrist: number): Animate {
   t.stem([[...at(0.143), 0.039], [...at(0.194), 0.047], [...at(0.211), 0.067],
     [...at(0.24), 0.063], [...at(0.278), 0.049], [...at(0.297), 0.055]],
   (_u, v) => [bronze, gold, bronze, gilt, bronze, gold][Math.round(v * 5)], { ...metal, seg: 10 });
   t.stem([[...at(0.391, -0.109), 0.036], [...at(0.321, -0.098), 0.043], [...at(0.292, -0.061), 0.043],
     [...at(0.286), 0.045], [...at(0.292, 0.061), 0.043], [...at(0.321, 0.098), 0.043],
     [...at(0.391, 0.109), 0.036]], gold, { ...metal, seg: 9 });
-  for (const s of [-1, 1]) {
+  const tines = [-1, 1].map(s => {
     const x = 0.109 * s;
+    const bone = t.joint(at(.381, x), wrist);
+    t.use(bone);
+    if (s > 0) t.mark("tine", at(.581, x));
     t.stem([[...at(0.365, x), 0.035], [...at(0.391, x), 0.039], [...at(0.424, x), 0.034],
       [...at(0.548, x), 0.034], [...at(0.575, x), 0.028], [...at(0.581, x), 0.015]],
     (_u, v) => [bronze, gold, d.gem, d.fire, 0xfffcd3, d.fire][Math.round(v * 5)], { seg: 8, glow: 0.4, metal: 0.54 });
-  }
-  t.stem([[...at(0.343, 0), 0.004], [...at(0.429, 0.029), 0.022], [...at(0.436, -0.027), 0.021],
+    return bone;
+  });
+  t.use(wrist).stem([[...at(0.343, 0), 0.004], [...at(0.429, 0.029), 0.022], [...at(0.436, -0.027), 0.021],
     [...at(0.53), 0.002]], 0xfff8bf, { seg: 5, glow: 0.92, sharp: 1 });
   t.mark("tip", at(0.572));
+  return (p, m) => {
+    // 两枚音叉反向张开，后坐时回弹，电芯固定在叉根。
+    const spread = free(m) * (.208 * exertion(m) + .094 * (m.follow ?? 0)
+      - .147 * (m.recoil ?? 0) - .14 * (m.prepare ?? 0));
+    p.set(tines[0], [0, 0, spread]);
+    p.set(tines[1], [0, 0, -spread]);
+  };
 }
 
-export function wand(t: Tool, d: Design) {
-  handle(t, d);
-  if (d.kind === "ember") orrery(t, d);
-  else if (d.kind === "frost") snowflake(t, d);
-  else tuningFork(t, d);
+export function wand(t: Tool, d: Design, wrist = 0): Animate {
+  handle(t.use(wrist), d);
+  if (d.kind === "ember") return orrery(t, d, wrist);
+  if (d.kind === "frost") return snowflake(t, d, wrist);
+  return tuningFork(t, d, wrist);
 }

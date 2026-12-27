@@ -1,6 +1,7 @@
 import type { Animate, Tool } from "../sculpt";
 import { cloak, gown, tunic } from "./costume";
 import { designFor } from "./forms";
+import { ornaments } from "./finials";
 import { headwear } from "./headwear";
 import { buildArm, buildLeg, hipY } from "./limbs";
 import { animateHero } from "./motion";
@@ -26,9 +27,16 @@ export function craftHero(t: Tool, characterId: string): Animate {
 
   const right = buildArm(t, d, 1, torso);
   const left = buildArm(t, d, -1, torso);
-  wand(t.use(right.wrist), d);
+  const mechanism = wand(t, d, right.wrist);
   const rear = buildLeg(t, d, 1);
   const lead = buildLeg(t, d, -1);
+  t.use(hat).mark("crown", [0, 1.65, -.06]);
+  const trim = ornaments(t, d, hat);
+  const animate = animateHero(d, { torso, head, eyes, hat, cape, skirt, right, left, rear, lead });
   t.use(0);
-  return animateHero(d, { torso, head, eyes, hat, cape, skirt, right, left, rear, lead });
+  return (pose, motion) => {
+    animate(pose, motion);
+    mechanism(pose, motion);
+    trim(pose, motion);
+  };
 }

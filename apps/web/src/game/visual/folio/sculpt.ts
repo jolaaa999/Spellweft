@@ -25,6 +25,9 @@ export interface Motion {
  // 表现层的地面加减速、急转、落地、受击回弹与狩猎精英阶段动作。独立图鉴没有这些瞬态。
  driveX?:number; driveZ?:number; plant?:number; turn?:number; landing?:number;
  follow?:number; recoil?:number; rebound?:number; gather?:number; unfurl?:number;
+ // 可选的角速度响应与前臂伸展。静态图鉴可直接指定 cast / special 姿态。
+ prepare?:number; extension?:number; flourish?:number; stroke?:number;
+ clothTwist?:number; clothPitch?:number; reducedMotion?:boolean;
  steer:number; // 走向相对上身朝向的夹角，弧度，-π..π
 }
 export interface Pose {

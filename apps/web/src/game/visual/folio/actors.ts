@@ -5,6 +5,9 @@ import { canopyLight } from "../../ridgeModel";
 import { ecotoneAt } from "../../biomes/ecotone";
 import { keeperClearance } from "../actorFocus";
 import { Workshop, type Puppet } from "./workshop";
+import { advanceStride, HeroCadence } from "./heroes/cadence";
+import { HeroBearing } from "./heroes/bearing";
+import { Fall, type Contact } from "./fall";
 import type { Motion, V } from "./sculpt";
 import { auraColour, Lanterns } from "./lanterns";
 import { compression, contactWeight, ContactResponse, Footing, pulse } from "./response";
@@ -17,6 +20,8 @@ interface Actor {
   motion:Motion;
   rx:number;
   rz:number;
+  lightX:number;
+  lightZ:number;
   yaw:number;
   direction:number;
   dashLeft:number;
@@ -25,12 +30,14 @@ interface Actor {
   specialLeft:number;
   contact:ContactResponse;
   attackLeft:number;
-  dying:boolean;
+  enemy?: EnemyState;
+  fall?: Fall;
   arrival:number;
   weight:number;
   initial:boolean;
 }
 
+const neutral=[.59,.8,.94,.91] as const;
 const hue:Record<string,V>={
   forest:[.61,.9,.8], frontier:[1.06,.704,.53], mine:[.55,.69,.94], ice:[.69,.89,1.12],
   ruins:[.86,.74,.93], fungal:[.59,.83,.97], abyss:[.7,.55,1.08],
@@ -44,7 +51,7 @@ function drift(a:Actor,x:number,z:number,yaw:number,step:number,hero:boolean,aim
   if(a.initial || distance>1.6 || step===0 && distance>.32){
     a.rx=x; a.rz=z; a.yaw=yaw;
   }else if(step>0){
-    const k=walk(step,a.motion.dash>.1?46:hero?32:26);
+    const k=walk(step,a.motion.dash>.1?57:hero?37:26);
     a.rx+=(x-a.rx)*k;a.rz+=(z-a.rz)*k;
     const maxTurn=step*(aim?23.6:hero?17.4:13.5);
     const angle=wrap(yaw-a.yaw);
@@ -53,8 +60,8 @@ function drift(a:Actor,x:number,z:number,yaw:number,step:number,hero:boolean,aim
 }
 
 function warmth(out:Float32Array,world:WorldRuntime | undefined,x:number,z:number){
-  if(!world){out.set([.59,.8,.94,.91]);return;}
-  const biome=ecotoneAt(world,world.world.regions,x,z);
+  const biome=world && ecotoneAt(world,world.world.regions,x,z);
+  if(!biome?.length){out.set(neutral);return;}
   const day=canopyLight(x,z);
   let r=0,g=0,b=0, sun=0;
   for(const {id,weight} of biome){
@@ -66,8 +73,7 @@ function warmth(out:Float32Array,world:WorldRuntime | undefined,x:number,z:numbe
   out[0]=r;out[1]=g;out[2]=b;out[3]=Math.max(.4,sun);
 }
 
-function angularSpeed(speed:number,hero:boolean,id:string){
-  if(hero)return Math.min(18.7,3.64*speed);
+function angularSpeed(speed:number,id:string){
   const scale=id.includes("crystal_brute")?4.65:id.includes("slime")?4.4:7.4;
   return Math.min(21,scale*speed);
 }
@@ -82,6 +88,7 @@ function impact(m:Motion,a:Actor,dt:number){
   m.special=smooth(clip(a.specialLeft/.62));
 }
 
+const affinity=(id:string)=>id==="character.frostbell"?"ice":id==="character.stormcaller"?"lightning":"fire";
 const enemySize=(e:EnemyState)=> Math.max(.75,Math.min(2.25,e.radius*2.48));
 
 export class FolioActors {
@@ -91,23 +98,19 @@ export class FolioActors {
   private readonly enemies=new Map<number,Actor>();
   private readonly shadows:ShadowTarget[]=[];
   private readonly active=new Set<number>();
-  private readonly recent=new Map<number,{force:number;strike:boolean;element?:string}>();
+  private readonly recent=new Map<number,Contact>();
+  private readonly reduced = typeof window !== "undefined" &&
+    !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  private cadence: HeroCadence;
+  private bearing=new HeroBearing();
   private footing=new Footing();
-  private pointerYaw?:number;
-  private skillYaw?:number;
-  private skillLeft=0;
   private nextMob = 0;
   private lastPoint?:V;
-  private spell="fire";
+  private spell:string;
   private phase=0;
   private alive=true;
   private power=1;
   private close=false;
-  private hadAction=false;
-  private pendingAim:number | null | undefined;
-  private manualAim=false;
-  private specialYaw?:number;
-  private previousYaw=0;
   private readonly shotTrace: string[] = [];
   private readonly signals: Array<{position:V;power:number}> = [];
   private oldHero="";
@@ -119,6 +122,8 @@ export class FolioActors {
     this.lamps=Lanterns.for(scene);
     this.hero=this.spawn(characterId,"folio.hero",0);
     this.oldHero=characterId;
+    this.spell=affinity(characterId);
+    this.cadence=new HeroCadence(characterId);
   }
 
   private spawn(id:string,tag:string,key:number):Actor{
@@ -126,8 +131,12 @@ export class FolioActors {
     const phase=key*2.39996323 % 6.283185;
     const motion: Motion={time:phase,dt:0,stride:phase,move:0,cast:0,special:0,hurt:0,dash:0,
       attack:0,windup:0,fall:0,victory:0,steer:0};
-    return {id,handle,motion,initial:true,rx:0,rz:0,yaw:Math.PI,direction:0,dashLeft:0,recovery:0,
-      actionLeft:0,specialLeft:0,attackLeft:0,contact:new ContactResponse(),dying:false,arrival:0,weight:1};
+    if (key === 0) {
+      motion.extension = motion.flourish = 0;
+      motion.reducedMotion = this.reduced;
+    }
+    return {id,handle,motion,initial:true,rx:0,rz:0,lightX:0,lightZ:0,yaw:Math.PI,direction:0,dashLeft:0,recovery:0,
+      actionLeft:0,specialLeft:0,attackLeft:0,contact:new ContactResponse(),arrival:0,weight:1};
   }
 
   get debug(){
@@ -137,13 +146,14 @@ export class FolioActors {
       tip:this.lastPoint,yaw:h.yaw,motion:{...h.motion},traces:this.shotTrace.slice(-8),
       activeLights:this.lamps.active,lights:this.lamps.points,
       tint:Array.from(h.handle.light),shadows:this.shadows.length,
-      roster:Array.from(this.enemies,([index,u])=>({index,id:u.id,yaw:u.yaw,position:[u.rx,u.rz],
-        triangles:u.handle.triangles,death:u.dying,phase:u.motion.stride,hit:u.motion.hurt,cast:u.motion.attack,
+      roster:Array.from(this.enemies,([index,u])=>({index,id:u.id,yaw:u.yaw,position:[u.handle.mesh.position.x,u.handle.mesh.position.z],
+        triangles:u.handle.triangles,death:!!u.fall,phase:u.motion.stride,hit:u.motion.hurt,cast:u.motion.attack,
         windup:u.motion.windup,rebound:u.motion.rebound,compression:u.handle.mesh.scaling.y,
         gather:u.motion.gather,unfurl:u.motion.unfurl,arrival:u.arrival,visible:u.handle.mesh.isEnabled()}))};
   }
 
   setQuality(level:number){this.power=level;}
+  setSpellLight(level:number):void {this.lamps.setSpellLight(level);}
   setCharacter(id:string){
     if(id===this.oldHero)return;
     const next=this.spawn(id,"folio.hero",0);
@@ -154,30 +164,26 @@ export class FolioActors {
   }
 
   private clearMovement(){
-    this.hadAction=false;this.pendingAim=undefined;this.manualAim=false;
-    this.specialYaw=undefined;this.previousYaw=0;this.lastPoint=undefined;
-    this.skillYaw=undefined;this.skillLeft=0;this.pointerYaw=undefined;
+    this.lastPoint=undefined;
+    this.spell=affinity(this.oldHero);
+    this.shotTrace.length=0;
+    this.lamps.trackTip(undefined,this.spell,0);
+    this.bearing=new HeroBearing();
     this.footing=new Footing();
+    this.cadence=new HeroCadence(this.oldHero);
   }
 
   /** 只读当前瞄准方向。实际出杖始终等待成功施法的事件。 */
   setAimIntent(intent:CastIntent | null) {
-    const aim=intent?.aimSource==="manual"?intent.aimDirection:null;
-    this.pointerYaw=aim&&Math.hypot(aim.x,aim.z)>.001?Math.atan2(aim.x,aim.z):undefined;
+    this.bearing.intend(intent);
   }
 
   notifySkillCast(slot:"E"|"Q", yaw?:number){
-    if(slot==="Q"){
-      this.hero.specialLeft=.62;
-      this.specialYaw=yaw;
-    }
-    else {
-      this.hero.actionLeft=.32;
-      this.skillYaw=yaw;
-      this.skillLeft=.165;
-    }
-    this.spell=this.hero.id.includes("frost")?"ice":this.hero.id.includes("storm")?"lightning":"fire";
-    this.hadAction=true;
+    this.cadence.release(slot==="Q" ? 5 : 2);
+    this.bearing.gesture(slot,yaw);
+    if(slot==="Q")this.hero.specialLeft=.62;
+    else this.hero.actionLeft=.32;
+    this.spell=affinity(this.hero.id);
     this.trace(slot);
   }
   private trace(name:string){
@@ -189,19 +195,19 @@ export class FolioActors {
     this.lamps.handle(events);
     for(const e of events){
       if(e.type==="cast"&&e.projectileCount>0){
+        this.cadence.release(e.projectileCount);
         this.hero.actionLeft=.32;
-        this.pendingAim=e.targetId;
-        this.manualAim=e.aimSource==="manual";
-        this.hadAction=true;
+        this.bearing.cast(e);
         this.spell=e.element??"arcane";
         this.trace("cast");
       }else if(e.type==="player-hit")this.hero.contact.strike(contactWeight(e));
-      else if(e.type==="projectile-hit"||e.type==="enemy-fired"||e.type==="enemy-attack-missed"){
-        const v=this.recent.get(e.enemyId)??{force:0,strike:false};
+      else if(e.type==="projectile-hit"||e.type==="enemy-fired"||e.type==="enemy-attack-missed"||e.type==="enemy-died"){
+        const v:Contact=this.recent.get(e.enemyId)??{force:0,strike:false};
         if(e.type==="projectile-hit"){
           const force=contactWeight(e);
-          if(force>=v.force){v.force=force;v.element=e.element;}
-        }else v.strike=true;
+          if(force>=v.force){v.force=force;v.hit=e;}
+        }else if(e.type==="enemy-died")v.defeat=e;
+        else v.strike=true;
         this.recent.set(e.enemyId,v);
       }
     }
@@ -215,7 +221,11 @@ export class FolioActors {
     const width=scale/Math.sqrt(height);
     mesh.scaling.set(width,scale*height,width);
     this.workshop.move(a.handle,a.motion);
-    if(a.initial||dt>0)warmth(a.handle.light,this.world?.(),a.rx,a.rz);
+    // 同一落脚点的地貌权重和树影保持不变，静止时省去重复的分区与噪声采样。
+    if(a.initial||dt>0&&Math.abs(a.rx-a.lightX)+Math.abs(a.rz-a.lightZ)>.052){
+      warmth(a.handle.light,this.world?.(),a.rx,a.rz);
+      a.lightX=a.rx;a.lightZ=a.rz;
+    }
     a.initial=false;
   }
 
@@ -226,18 +236,21 @@ export class FolioActors {
     if(speed>.18)a.direction=Math.atan2(vx,vz);
     const factor=a.initial?1:walk(dt,hero?(moving>m.move?21:17):13);
     m.move+=(moving-m.move)*factor;
-    m.steer+=wrap(wrap(a.direction-a.yaw)-m.steer)*factor;
+    const steer=wrap(a.direction-a.yaw);
+    const gain=hero&&!a.initial?walk(dt,27):factor;
+    if(gain>0)m.steer=wrap(m.steer+wrap(steer-m.steer)*gain);
     m.time+=dt;
     m.dt=dt;
-    m.stride+=angularSpeed(speed,hero,a.id)*dt;
-    m.stride%=2*Math.PI;
+    if (hero) {
+      const {travel, elapsed} = this.footing;
+      m.stride=advanceStride(m.stride,travel,elapsed,this.world?1.1:1.07,m.dash);
+    } else m.stride=(m.stride+angularSpeed(speed,a.id)*dt)%(2*Math.PI);
   }
 
   private player(state:CombatState,dt:number){
     const player=state.player,h=this.hero,m=h.motion;
     this.footing.sample(player,state.time,dt);
     const {vx,vz}=this.footing;
-    const speed=Math.hypot(vx,vz);
     // 续局只恢复当前冲刺，不因冷却尚未结束而重放起手。
     if(h.initial)h.recovery=player.dashCooldown;
     if(player.dashTimer>0&&h.dashLeft<=0 || player.dashCooldown>h.recovery+.01){
@@ -246,46 +259,18 @@ export class FolioActors {
     h.dashLeft=Math.max(0,h.dashLeft-dt);
     h.recovery=player.dashCooldown;
     m.dash=smooth(clip(h.dashLeft/.26));
-    if(speed>.17||Math.abs(player.yaw)>.001||this.pointerYaw!==undefined)this.hadAction=true;
-    const moving=Math.atan2(vx,vz);
-    // 玩家可以一边后退一边瞄准，方向在释放后短暂保持，减少自动施法时的来回抽动。
-    const turned=player.yaw!==this.previousYaw;
-    this.previousYaw=player.yaw;
-    if(h.initial)h.weight=player.yaw;
-    if(h.specialLeft>=.24&&this.specialYaw!==undefined){
-      h.weight=this.specialYaw;
-      this.pendingAim=undefined;
-    }else if(this.skillLeft>0&&this.skillYaw!==undefined){
-      h.weight=this.skillYaw;
-      this.pendingAim=undefined;
-    }else if(this.pointerYaw!==undefined){
-      h.weight=this.pointerYaw;
-      this.pendingAim=undefined;
-    }else if(this.pendingAim!==undefined){
-      const aim=this.manualAim?undefined:state.enemies.find(e=>e.id===this.pendingAim);
-      if(aim)h.weight=Math.atan2(aim.position.x-player.position.x,aim.position.z-player.position.z);
-      else if(this.manualAim)h.weight=player.yaw;
-      else {
-        for(let i=state.projectiles.length-1;i>=0;i--){
-          const shot=state.projectiles[i];
-          if(shot.owner!=="player"||shot.age>.19||shot.spellId.startsWith("gift."))continue;
-          h.weight=Math.atan2(shot.velocity.x,shot.velocity.z);break;
-        }
-      }
-      this.pendingAim=undefined;
-    }else if(h.specialLeft>.57)h.weight=player.yaw;
-    const aiming=this.pointerYaw!==undefined||h.actionLeft>=.1||h.specialLeft>=.24;
-    const target=!this.hadAction?Math.PI-.35:m.dash>.32&&speed>.3?moving:
-      aiming?h.weight:speed>.3?moving:turned?player.yaw:h.yaw;
-    drift(h,player.position.x,player.position.z,target,dt,true,aiming);
+    const wand=state.weapon.state;
+    const wait=Math.max(wand.nextCastAt,wand.rechargeUntil)-state.time;
+    const target=this.bearing.direction(state,this.enemies,h,this.footing,wait,dt);
+    drift(h,player.position.x,player.position.z,target,dt,true,this.bearing.aiming);
     this.walk(h,vx,vz,dt,true);
     this.footing.project(m,h.yaw,target,dt);
-    this.skillLeft=Math.max(0,this.skillLeft-dt);
     impact(m,h,dt);
     const release=.32-h.actionLeft;
     const special=.62-h.specialLeft;
     m.follow=Math.max(pulse(release,0,.064,.16),pulse(special,0,.107,.255));
     m.recoil=Math.max(pulse(release,.09,.194,.316),pulse(special,.191,.345,.551));
+    this.cadence.advance(m,h.yaw,wait,this.bearing.wantsFire && state.run.phase==="playing");
     const victory=state.run.phase==="victory";
     this.alive=player.alive||victory;
     m.victory=clip(m.victory+(victory?dt*2.2:-dt*6));
@@ -294,14 +279,20 @@ export class FolioActors {
     this.draw(h,dt,goal);
     this.lastPoint=this.workshop.pin(h.handle,"tip");
     this.lamps.trackTip(this.alive?this.lastPoint:undefined,this.spell,
-      Math.max(m.cast*.87,m.special,m.dash*.29));
-    if(this.alive)this.shadows.push({x:h.rx,z:h.rz,size:1.54,strength:.99,rise:2.1});
+      Math.max(m.cast*.87,m.special,m.dash*.29)*(this.reduced ? .55 : 1));
+    if(this.alive || m.fall<1){
+      const soleL=this.workshop.pin(h.handle,"leftSole");
+      const soleR=this.workshop.pin(h.handle,"rightSole");
+      const head=this.workshop.pin(h.handle,"crown");
+      this.shadows.push({x:h.rx,z:h.rz,size:1.54,soleL,soleR,
+        strength:(.83+.14*Math.min(1,h.handle.light[3]))*(1-smooth(m.fall)),rise:(head?.[1]??1.8)+.2});
+    }
   }
 
   private mob(e:EnemyState,state:CombatState,dt:number) {
     const p=e.position;
     const k=this.enemies.get(e.id);
-    if(k&&(k.id!==e.definitionId||k.dying)){
+    if(k&&(k.id!==e.definitionId||k.fall)){
       this.workshop.release(k.id,k.handle);
       this.enemies.delete(e.id);
     }
@@ -312,6 +303,8 @@ export class FolioActors {
       if(this.nextMob && e.id>=this.nextMob && dt>0)a.arrival=.245;
       this.enemies.set(e.id,a);
     }
+    // 只读保留这一帧的实体，结算后沿用真实的击退方向。
+    a.enemy=e;
     a.arrival=Math.max(0,a.arrival-dt);
     const m=a.motion;
     m.attackKind=e.ai.attackKind;
@@ -319,7 +312,7 @@ export class FolioActors {
     const lunging=e.ai.lungeLeft>0;
     m.dash=lunging?1:Math.max(0,m.dash-dt*8);
     const hit=this.recent.get(e.id);
-    if(hit?.force){a.contact.strike(hit.force);a.handle.edge=auraColour(hit.element);}
+    if(hit?.force){a.contact.strike(hit.force);a.handle.edge=auraColour(hit.hit?.element);}
     if(hit?.strike||(!winding&&m.windup>0))a.attackLeft=.32;
     const dist=Math.hypot(p.x-state.player.position.x,p.z-state.player.position.z);
     const target=winding||lunging?Math.atan2(e.ai.aimX,e.ai.aimZ):
@@ -362,24 +355,33 @@ export class FolioActors {
     }
     for(const [id,u] of this.enemies){
       if(this.active.has(id))continue;
-      u.dying=true;
-      const finalHit=this.recent.get(id);
-      if(finalHit?.force){
-        u.contact.strike(finalHit.force);
-        u.handle.edge=auraColour(finalHit.element);
+      if(!u.fall){
+        const hit=this.recent.get(id), enemy=u.enemy;
+        // 中继门与区域卸载也会移除仍活着的生灵；它们没有击杀证据。
+        if (!enemy || !u.handle.mesh.isEnabled() ||
+            !((!enemy.alive && enemy.hp<=0 && enemy.ai.behavior==="dead") || hit?.defeat?.definitionId===u.id)){
+          this.workshop.release(u.id,u.handle);this.enemies.delete(id);continue;
+        }
+        u.fall=new Fall(u.rx,u.rz,u.yaw,enemy,state,hit,this.reduced);
+        u.enemy=undefined;
+        if(hit?.force){
+          u.contact.strike(hit.force);
+          u.handle.edge=auraColour(hit.hit?.element);
+        }
       }
       const m=u.motion;
       m.dt=dt;m.time+=dt;
-      m.fall=clip(m.fall+dt*1.99);m.move*=1-walk(dt,12);
+      m.fall=clip(m.fall+dt*u.fall.rate);m.move*=1-walk(dt,12);
       m.windup=m.dash=0;
       impact(m,u,dt);
       if(m.fall>=1){
         this.workshop.release(u.id,u.handle);this.enemies.delete(id);continue;
       }
-      if(!u.handle.mesh.isEnabled())continue;
-      const fade=smooth(clip((m.fall-.45)/.55));
+      const fade=smooth(clip((m.fall-.365)/.635));
       this.draw(u,dt,1-.36*fade);u.handle.vanish=fade;
-      this.shadows.push({x:u.rx,z:u.rz,size:u.weight,strength:.8*(1-fade),rise:.6});
+      const rise=u.fall.project(u.handle.mesh,m.fall);
+      const {x,z}=u.handle.mesh.position;
+      this.shadows.push({x,z,size:u.weight*(1-.19*fade),strength:(.8-rise)*(1-fade),rise:.6+rise});
     }
     this.recent.clear();
     this.nextMob=state.nextEnemyId;
@@ -405,11 +407,13 @@ export class FolioActors {
     this.workshop.release(this.oldHero,this.hero.handle);
     this.hero=this.spawn(this.oldHero,"folio.hero",0);
     this.clearMovement();this.phase=0;this.alive=true;
-    this.shotTrace.length=0;this.signals.length=0;this.recent.clear();
+    this.signals.length=0;this.recent.clear();
     this.nextMob=0;this.lamps.clear();
   }
   dispose(){
     if(this.disposed)return;this.disposed=true;
     this.workshop.dispose();this.enemies.clear();this.recent.clear();this.lamps.clear();
+    this.active.clear();this.shadows.length=this.signals.length=0;
+    this.lastPoint=undefined;
   }
 }
