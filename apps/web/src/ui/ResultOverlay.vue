@@ -10,31 +10,50 @@
     @keydown="scrollResult"
   >
     <div class="dialog" :class="hud.phase">
-      <div ref="resultBody" class="result-body">
-        <header class="result-header">
-          <div class="badge" :class="hud.phase" aria-hidden="true">
-            <img class="badge-art" :src="badgeArt" alt="" decoding="async" draggable="false" />
-          </div>
-          <div>
-            <div class="badge-label"><HudMark icon="star" />{{ isVictory ? "遗迹征服者" : "倒下的编织者" }}</div>
-            <h2>{{ isVictory ? "击败最终Boss" : "阵亡" }}</h2>
-            <p class="sub">
-              {{ isVictory
-                ? "用时 " + formatTime(hud.elapsedSeconds) + "，遗迹守卫已被击败。"
-                : "坚持了 " + formatTime(hud.elapsedSeconds) + "，生命归零。" }}
-            </p>
-          </div>
-        </header>
+      <div ref="resultBody" class="result-body" tabindex="-1" :aria-busy="hub.closing">
+        <div class="spread">
+          <header class="result-header">
+            <RunSeal :hero="caster" :badge="badgeArt" :victory="isVictory" />
+            <div>
+              <div class="badge-label">
+                <span v-if="caster" class="caster" :data-weaver="caster.id">{{ caster.name }}</span>
+                <HudMark icon="star" />{{ isVictory ? "遗迹征服者" : "倒下的编织者" }}
+              </div>
+              <h2>{{ isVictory ? "击败最终Boss" : "阵亡" }}</h2>
+              <p class="sub">
+                {{ isVictory
+                  ? "用时 " + formatTime(hud.elapsedSeconds) + "，遗迹守卫已被击败。"
+                  : "坚持了 " + formatTime(hud.elapsedSeconds) + "，生命归零。" }}
+              </p>
+            </div>
+          </header>
 
-        <div class="stats">
-          <div class="stat"><HudMark icon="kills" /><span class="stat-label">击杀</span><span class="stat-value">{{ stats.kills }}</span></div>
-          <div class="stat"><HudMark icon="xp" /><span class="stat-label">等级</span><span class="stat-value">{{ stats.level }}</span></div>
-          <div class="stat"><HudMark icon="timer" /><span class="stat-label">存活</span><span class="stat-value">{{ formatTime(hud.elapsedSeconds) }}</span></div>
+          <div class="stats">
+            <div class="stat"><HudMark icon="kills" /><span class="stat-label">击杀</span><span class="stat-value">{{ stats.kills }}</span></div>
+            <div class="stat"><HudMark icon="xp" /><span class="stat-label">等级</span><span class="stat-value">{{ stats.level }}</span></div>
+            <div class="stat"><HudMark icon="timer" /><span class="stat-label">存活</span><span class="stat-value">{{ formatTime(hud.elapsedSeconds) }}</span></div>
+          </div>
         </div>
         <VoyageRibbon v-if="report" :report="report" :victory="isVictory" />
         <section v-if="route" class="route-result" aria-label="本局远征">
-          <span>{{ route.itinerary.join("　›　") }}</span>
-          <div>猎印 <b>{{ route.seals }}/{{ hud.journey?.required ?? REQUIRED }}</b>　踏盘 <b>{{ route.trials }}</b>　宝箱 <b>{{ route.opened }}</b>　冒险开箱 <b>{{ route.risks }}</b></div>
+          <span class="itinerary-line">
+            <HudMark icon="compass" />{{ route.itinerary.join("　›　") }}
+          </span>
+          <div class="trail-totals">
+            <span class="seals">
+              <svg aria-hidden="true" viewBox="0 0 48 20" fill="none" stroke="currentColor">
+                <g v-for="n in REQUIRED" :key="n" :transform="'translate('+((n-1)*16)+' 0)'"
+                   :class="{ earned:n <= route.seals }">
+                  <path d="M8 1 14 5 13 14 8 19 3 14 2 5Z" fill="currentColor" fill-opacity=".13" />
+                  <path v-if="n <= route.seals" d="M8 4 11 9 8 15 5 9Z" fill="currentColor" />
+                </g>
+              </svg>
+              猎印 <b>{{ route.seals }}/{{ hud.journey?.required ?? REQUIRED }}</b>
+            </span>
+            <span>踏盘 <b>{{ route.trials }}</b></span>
+            <span>宝箱 <b>{{ route.opened }}</b></span>
+            <span>冒险开箱 <b>{{ route.risks }}</b></span>
+          </div>
         </section>
         <CriticalSummary v-if="hud.critical" :stats="hud.critical" />
 
@@ -69,6 +88,8 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import ResultLedger from "./ResultLedger.vue";
+import RunSeal from "./results/RunSeal.vue";
+import { CHARACTERS } from "../hub/data/content";
 import VoyageRibbon from "./results/VoyageRibbon.vue";
 import { readableVoyage, voyageReport } from "../hub/components/ascent/voyage";
 import { REQUIRED } from "../game/expedition/progress";
@@ -79,6 +100,8 @@ import { formatTime, hud } from "./hud";
 import CriticalSummary from "./battleHud/CriticalSummary.vue";
 import { hub, retrySettlement, returnToHub, startNewRunFromResult } from "../hub/state/hubStore";
 
+// 继续冒险前，玩家可能在大厅另选过角色。只认这局真正上场的织者。
+const caster = computed(() => CHARACTERS.find(hero => hero.id === hub.session.characterId));
 const activeWand = computed(() => hud.wandStash.find(wand => wand.equipped));
 const isVictory = computed(() => hud.phase === "victory");
 const report = computed(() => {
@@ -148,6 +171,12 @@ function focusResultTarget(decision: ResultTabDecision): void {
  * 监听挂在 document 上：焦点已经跑到背景时，只有 document 级监听还能收到 keydown。
  */
 function handleTabTrap(event: KeyboardEvent): void {
+  // 长按跳过时焦点会交到主按钮，同一次按压不能再触发一次重开。
+  if (event.repeat && (event.key === "Enter" || event.key === " " || event.code === "Space")) {
+    event.preventDefault();
+    event.stopPropagation();
+    return;
+  }
   if (event.key !== "Tab") return;
   const buttons = dialogButtons();
   const current = buttons.indexOf(document.activeElement as HTMLButtonElement);
