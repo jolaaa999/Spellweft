@@ -67,6 +67,7 @@ export class SpellPulse {
   y = 0;
   z = 0;
   weight = 1;
+  leading = true;
   overlap = 0;
   get reach() { return Math.min(2,this.radius*.77); }
   private fx = 0;
@@ -113,6 +114,7 @@ export class SpellPulse {
     // 尾声的碎片不能一直压暗同点的下一轮命中。
     const life = this.start < 0 ? 1 : Math.max(0,1-(now-this.start)/lifetime[this.kind]);
     this.weight = life*life;
+    this.leading = true;
   }
 
   /** 只作用于短暂的光和碎屑。越拥挤越靠近原尺寸，所有落地边界单独取模拟半径。 */
@@ -145,8 +147,14 @@ export class SpellPulse {
     b.stamp(Shape.Glow,x,y,z,(heavy ? 1.48 : 1.12)*spray,.91*spray,facing,c.ink,.62*flash);
     if (quality>.45 && t<.38) b.stamp(Shape.Glow,x,.051,z,.81,.81,0,c.ink,.29*flash,true);
     const entry = heavy ? facing+Math.PI*.5 : solar ? facing+.33 : facing;
-    b.stamp(Shape.Flare,x,y,z,(needle ? 1.44 : heavy ? 1.51 : 1.17)*accentScale,(needle ? .53 : .79)*spray,
-      entry+.12,whiteHeat,(b.reduced ? .56 : .94)*flash,false,seed/TAU+t);
+    // 先给方向明确的硬切，再散开。只保护一条短促的亮脊，不提高周围光晕或碎片的饱和度。
+    const gain = b.gain;
+    if (this.leading && !b.reduced && age < .114)
+      b.gain = Math.max(gain,.87*Math.min(1,(.114-age)/.044));
+    const snap = b.reduced ? flash : flash*(1+.52*Math.min(1,age/.046));
+    b.stamp(Shape.Flare,x,y,z,(needle ? 1.52 : heavy ? 1.64 : 1.21)*accentScale,(needle ? .51 : .69)*spray,
+      entry+.12,whiteHeat,(b.reduced ? .56 : .97)*snap,false,seed/TAU+t);
+    b.gain = gain;
     if (heavy || spinCut) {
       // 前方短促弧痕强调重击方向。轮刃的两道切口沿圆周收束。
       const r = (.43+(heavy ? .92 : .63)*(1-flash))*spray;

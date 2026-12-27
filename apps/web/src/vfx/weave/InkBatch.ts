@@ -24,11 +24,13 @@ attribute vec3 position;
 attribute vec3 uv;
 attribute vec4 color;
 uniform mat4 worldViewProjection;
-varying vec3 ink;
+varying vec4 ink;
 varying vec4 tint;
 void main(void) {
   gl_Position = worldViewProjection * vec4(position,1.);
-  ink = uv;
+  // 普通四角 X 是 ±1。实体弹的四角用 ±2 携带标记，在插值之前还原坐标。
+  // 复用现有顶点，不增加纹理、顶点流或绘制批次。四角的 w 完全一致。
+  ink = vec4(clamp(uv.x,-1.,1.),uv.yz,step(1.5,abs(uv.x)));
   if(ink.z>=64.){
     ink.z-=64.;
     if(gl_Position.w>1.2) gl_Position.z-=.378/max(1.,gl_Position.w-1.9);
@@ -39,7 +41,7 @@ void main(void) {
 // 预乘混色让芯部有覆盖力、外围发光而不糊成白团。笔触从负端到正端取 [-1,1]。
 const fragmentSource = `
 precision highp float;
-varying vec3 ink;
+varying vec4 ink;
 varying vec4 tint;
 float bell(float x) { float f = max(0.,1.-x); return f*f; }
 float rim(float d, float width) { return 1.-smoothstep(0.,width,abs(d)); }
@@ -57,6 +59,7 @@ void main(void) {
 #else
   float edgeAA = .057;
 #endif
+  bool solidHead = ink.w > .5;
   float opacity = .16, hot = 0., intensity = 0., shade = 1.;
   if (k < .5) {
     // 窄亮芯和有色半影分开衰减，四边自然归零。
@@ -207,7 +210,23 @@ void main(void) {
       float body = 1.-smoothstep(-edgeAA,edgeAA,d);
       intensity = body*.96+.16*rim(d,.135);
       float bevel = 1.-smoothstep(-.17,-.028,d);
-      if (k > 23.5) {
+      if (solidHead) {
+        // 弹身用覆盖率刻出外形。切面和窄脊只调节明暗，不再让背景从暗部透出来。
+        // 使用原距离场，旋轮、叶隙和回旋刃的开口仍能看见地面。
+        float silhouette = 1.-smoothstep(.063-edgeAA,.063+edgeAA,d);
+        float bevelLight = rim(d+.094,.112);
+        float upper = smoothstep(-.055,.055,p.y+.143*p.x);
+        float facet = .56+.21*upper+.13*bevel+.10*glass;
+        float reflection = .0;
+        if (k > 23.5) {
+          vec2 focus=(p-vec2(.19,.31))*vec2(3.8,4.9);
+          reflection = .62*bell(length(focus));
+        }
+        intensity = silhouette;
+        shade = mix(.174,min(1.,facet+.15*bevelLight+.083*spine),body);
+        hot = body*min(.88,.61*hot+.17*spine+.54*glints+.254*bevelLight+reflection);
+        opacity = 1.;
+      } else if (k > 23.5) {
         // 透光的孢液。反光和冷色小边缘随液滴一起旋转，短片段没有黑线。
         float glint = bell(length((p-vec2(.23,.32))*vec2(3.3,4.9)));
         intensity = body*(.53+.32*bevel)+.26*rim(d+.05,.18)+glint*.47;
@@ -320,9 +339,14 @@ void main(void) {
 #ifdef FLIGHT_INK
   // 预乘覆盖，所有色道都受覆盖率约束。无论多少发叠在同一点也不会累加成白屏。
   float alpha = min(.99,s*(.46+.54*opacity));
+  if (solidHead) {
+    // 火舌、藤刺、电弧等没有统一距离场。保留它们的细尖和中心留白，压实主轮廓。
+    float mask = (k>=19. && k<25.) ? intensity : smoothstep(.031,.64,intensity);
+    alpha = min(.998, mask*tint.a);
+  }
   // 亮部仍保留本元素色相，火焰不偏蓝，冰刺不显黄。颜色始终按覆盖率预乘。
   vec3 glint = mix(sqrt(max(tint.rgb,vec3(0.))),vec3(1.),.65);
-  vec3 pigment = mix(tint.rgb,glint,clamp(hot,0.,.73));
+  vec3 pigment = mix(tint.rgb,glint,clamp(hot,0.,solidHead ? .80 : .73));
   gl_FragColor = vec4(pigment*shade*alpha,alpha);
 #else
   gl_FragColor = vec4(mix(tint.rgb,vec3(1.),hot)*s,min(.98,s*opacity));
@@ -424,26 +448,29 @@ export class InkBatch {
     data[i+6] = (c >>> 16) / 255;
     data[i+7] = ((c >> 8) & 255) / 255;
     data[i+8] = (c & 255) / 255;
-    data[i+9] = a*this.gain;
+    data[i+9] = a;
   }
 
   /** rx、ry 是半轴。法阵平铺在地面，其余笔触始终面向镜头。 */
   stamp(shape: Shape, x: number,y: number,z: number, rx: number,ry: number,
-        angle: number, color: number, alpha: number, ground = false, phase = 0): void {
+        angle: number, color: number, alpha: number, ground = false, phase = 0, solidHead = false): void {
     if (shape >= Shape.Cinder) shape += Math.min(.9999, phase - Math.floor(phase));
     if (shape === Shape.Plume) shape += Math.min(.9999, phase - Math.floor(phase));
     if (shape === Shape.Fuse || shape === Shape.Husk) shape += Math.min(.9999,Math.max(0,phase));
     if (this.cover && !ground) alpha *= this.visibility(x,y,z);
+    // 只有每枚弹的第一层享有独立覆盖率，近身避让仍在上一步生效。
+    const extent = solidHead ? 2 : 1;
+    if (!solidHead) alpha *= this.gain;
     if (alpha < .008 || rx <= 0 || ry <= 0) return;
     if (this.quads >= this.capacity) { this.dropped++; return; }
     const cos = Math.cos(angle), sin = Math.sin(angle);
     const i = this.quads++ * 4 * STRIDE;
     const ux = rx*cos, uy = rx*sin, vx = -ry*sin, vy = ry*cos;
     const sy = ground ? 0 : this.upY, sz = ground ? 1 : this.upZ;
-    this.vertex(i, x-ux-vx, y-(uy+vy)*sy, z-(uy+vy)*sz, -1,-1,shape,color,alpha);
-    this.vertex(i+10, x+ux-vx, y+(uy-vy)*sy, z+(uy-vy)*sz, 1,-1,shape,color,alpha);
-    this.vertex(i+20, x-ux+vx, y-(uy-vy)*sy, z-(uy-vy)*sz, -1,1,shape,color,alpha);
-    this.vertex(i+30, x+ux+vx, y+(uy+vy)*sy, z+(uy+vy)*sz, 1,1,shape,color,alpha);
+    this.vertex(i, x-ux-vx, y-(uy+vy)*sy, z-(uy+vy)*sz, -extent,-1,shape,color,alpha);
+    this.vertex(i+10, x+ux-vx, y+(uy-vy)*sy, z+(uy-vy)*sz, extent,-1,shape,color,alpha);
+    this.vertex(i+20, x-ux+vx, y-(uy-vy)*sy, z-(uy-vy)*sz, -extent,1,shape,color,alpha);
+    this.vertex(i+30, x+ux+vx, y+(uy+vy)*sy, z+(uy+vy)*sz, extent,1,shape,color,alpha);
   }
 
   /** 两端独立宽度、色调与不透明度。join 是同一条尾迹前一段的四边形编号。 */
@@ -454,6 +481,8 @@ export class InkBatch {
       a *= this.visibility(x,y,z);
       a2 *= this.visibility(bx,by,bz);
     }
+    a *= this.gain;
+    a2 *= this.gain;
     const dx = bx-x, dy = (by-y)*this.upY + (bz-z)*this.upZ;
     const length = Math.sqrt(dx*dx+dy*dy);
     if (length < .0001) return;

@@ -256,7 +256,8 @@ export class SpellFlight {
     // 连发时只收起边饰。弹心保持实色和模拟坐标，宽度不借共鸣阶位反复放大。
     const stage = batch.stage ?? 0;
     const bloom = minimal ? 1 : 1+.061/(1+this.overlap);
-    const scale = (1.09 + .034*stage - .126*pressure)/(1+.04*Math.min(3,this.overlap));
+    // 压力高时让装饰先退。细冰梭和回旋刃仍维持可辨识的宽度。
+    const scale = (1.13 + .031*stage - .042*pressure)/(1+.022*Math.min(3,this.overlap));
     const w = r*bloom*scale*(ray ? .866 : briar ? .85 : needle && ice ? .9 : 1);
     // 起手先挤压，约 80ms 拉至峰值，160ms 恢复。只伸缩轮廓，不外推真实弹心。
     const launch = !batch.reduced && !minimal && this.lastAge<.16 && this.lastSpeed>.01 && !wheel && !pod
@@ -267,8 +268,8 @@ export class SpellFlight {
     const width = (solar ? 1.51 : fork ? 1.66 : lance ? 1.076 : ray ? .829
       : dart ? 1.24 : needle ? ice ? .966 : .827 : kite ? 1.59 : pod || wheel ? 1.49
       : hammer ? 1.32 : drop || shape === Shape.Pearl ? 1.36 : bolt ? 1.43 : 1.15)*(1-.61*launch);
-    const tone = drop && medium ? medium.color : minimal && (dart || bolt) ? c.light
-      : spark || ice || wheel || hammer || pod || shape === Shape.Pearl || shape === Shape.Flame ? c.ink : c.light;
+    // 底色与内刻分开。低档的单片电光沿用亮色，其他实体保留饱和的元素色。
+    const tone = drop && medium ? medium.color : minimal && (dart || bolt) ? c.light : c.ink;
     const detail = full && pressure < .75 && this.overlap < 2 && batch.quads < batch.capacity*.59;
     // 低画质仅在前两枚轻量弹上保留绚丽档的主高光和一层掠风，不给极简档追加顶点。
     const shine = detail || (batch.vivid && !minimal && pressure < .58 && this.overlap < 1.5 && batch.quads < batch.capacity*.41);
@@ -295,17 +296,15 @@ export class SpellFlight {
     }
     // 薄壳、热芯和折光脊沿同一弹位。十二枚径向火矢在最低档也各用一片流动火丝。
     if (head !== undefined) {
-      batch.stamp(head,x,y,z,w*length,w*width,angle,c.ink,.992,false,swirl);
+      batch.stamp(head,x,y,z,w*length,w*width,angle,c.ink,.994,false,swirl,true);
     } else if (jet) {
       batch.stamp(Shape.Cinder,x,y,z,w*length,w*width,angle,
-        ray ? 0xff9713 : minimal ? 0xff7812 : 0xff420c,.998,false,swirl);
+        ray ? 0xff9713 : minimal ? 0xff7812 : 0xff420c,.998,false,swirl,true);
     } else if (briar) {
       batch.stamp(Shape.Bramble,x,y,z,w*length,w*width,angle,
-        minimal ? 0x8aeb34 : 0x14e88b,.982,false,swirl);
+        minimal ? 0x8aeb34 : 0x14e88b,.99,false,swirl,true);
     } else {
-      const cover = shape===Shape.Pearl ? .88 : minimal ? .98 : ice && needle ? .83 : kite ? .81
-        : pod || drop ? .80 : bolt ? .84 : dart ? .81 : 1;
-      batch.stamp(shape,x,y,z,w*length,w*width,turn,tone,cover);
+      batch.stamp(shape,x,y,z,w*length,w*width,turn,tone,.992,false,0,true);
     }
     if (!minimal || (drop && medium)) {
       const wide = hammer || wheel || pod;
@@ -403,7 +402,7 @@ export class SpellFlight {
     let filament = -1, border = -1;
     let tint = spark || ice ? c.ink : c.light, startWidth = width*prev;
     // 以渐变区分主股和亮线。色带较宽时只柔化外缘，保留亮线的对比。
-    const coverage = fire ? .65 : leaf ? .66 : .76;
+    const coverage = fire ? .84 : leaf ? .82 : .91;
     const tail = medium?.color ?? (ice && !lance ? 0x6341ff : leaf ? 0x00b4c8 : c.tail);
     const quota = full ? COST.full : COST.lite;
     for (let n=1, read=1; read<this.length && n<HISTORY; n++) {

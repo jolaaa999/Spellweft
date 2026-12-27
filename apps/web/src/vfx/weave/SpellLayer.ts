@@ -28,6 +28,9 @@ function meter(ink: InkBatch, marks: readonly (SpellFlight | SpellPulse)[]): voi
       const t = 1-(dx*dx+dy*dy)/(span*span);
       if (t <= 0) continue;
       const overlap = t*t;
+      // 按事件顺序保留同一小块屏幕上最新的一次击中，散布在不同敌人身上的落点互不抢占。
+      if (m instanceof SpellPulse && m.kind === "hit" && m.weight > .48 &&
+          other instanceof SpellPulse && other.kind === "hit" && dx*dx+dy*dy < .64) other.leading = false;
       m.overlap += overlap*other.weight;
       other.overlap += overlap*m.weight;
     }
@@ -310,7 +313,7 @@ export class SpellLayer {
     this.ink.cover = actor ? .76 : 0;
     for (const path of this.paths.values()) {
       if (path.tier === "minimal") continue;
-      this.ink.gain = (this.ink.reduced ? .64 : .92)*(1-.35*pressure)/(1+.76*path.overlap);
+      this.ink.gain = (this.ink.reduced ? .64 : .96)*(1-.22*pressure)/(1+.58*path.overlap);
       // 先让退场的长尾降到单股，再省下拥挤处的装饰。弹芯和触发壳不参与降档。
       const tight = pressure > .68 || this.ink.quads > this.ink.capacity*(path.active ? .4 : .26);
       this.activeParticles += path.trail(this.ink,now,tight ? Math.min(.4,deco) : deco,pressure);
@@ -340,9 +343,9 @@ export class SpellLayer {
     }
     this.ink.cover = actor ? .38 : 0;
     for (const path of this.visible) {
-      // 单次扇射的相邻弹头要有足够亮度，重叠密集后再迅速衰减。
+      // 只衰减内刻、星芒和副翼。每发有且只有一片保留实色的主形。
       const attenuation = .235+.30*Math.max(0,Math.min(1,(path.overlap-4)/5));
-      this.ink.gain = Math.max(.30,1/(1+attenuation*path.overlap));
+      this.ink.gain = Math.max(.215,(1-.15*pressure)/(1+attenuation*path.overlap));
       path.core(this.ink,now,this.chords.frame,pressure);
     }
     this.ink.gain = 1;
