@@ -5,7 +5,8 @@
               :class="card.id" @click="emit('go', card.path)">
         <span class="workshop-card-art" :class="'art-' + card.id">
           <FolioDial v-if="card.id === 'research'" />
-          <WorkshopArt :item="card.art" />
+          <RelicIcon v-if="card.id === 'relics'" :id="featured.id" :rank="featured.rank" />
+          <WorkshopArt v-else :item="card.art" />
           <span v-if="card.id === 'research' && path" class="pinned-rune" aria-hidden="true">
             <img :src="spellIconUrl(path.goal.spellId, spellView(path.goal.spellId)?.kind ?? 'projectile')" alt="" />
           </span>
@@ -59,6 +60,8 @@ import GameButton from "../GameButton.vue";
 import HubIcon from "../HubIcon.vue";
 import WorkshopArt from "../WorkshopArt.vue";
 import FolioDial from "../codex/FolioDial.vue";
+import RelicIcon from "../relics/RelicIcon.vue";
+import { relicShelf } from "../../relics/collection";
 import { researchPath } from "./researchPath";
 import { researchEffect, researchRows } from "./workshop";
 
@@ -67,6 +70,8 @@ const emit = defineEmits<{ go: [path: string] }>();
 const completed = computed(() => props.profile.research.completed);
 const path = computed(() => researchPath(props.profile));
 const recent = computed(() => completed.value.slice(-4).reverse().map(researchProject).filter(project => !!project));
+const relics = computed(() => relicShelf(props.profile));
+const featured = computed(() => relics.value.find(r => r.worn) ?? relics.value.find(r => r.ready) ?? relics.value[0]);
 const cards = computed(() => {
   const { meta, facilityUpgrades } = props.profile;
   const available = researchRows(props.profile).filter(entry => entry.state === "available").length;
@@ -83,6 +88,12 @@ const cards = computed(() => {
       id: "spells", title: "永久法术库", path: "/workshop/spells", art: "open-grimoire",
       description: "查阅法术，试射不同元素的织式。",
       stats: [["已解锁", meta.library.unlocked.length + "/" + SPELL_VIEWS.length], ["研究点", meta.library.researchPoints]],
+    },
+    {
+      id: "relics", title: "遗物工坊", path: "/workshop/relics", art: "astrolabe-large",
+      description: featured.value.worn ? "正在佩戴 · " + featured.value.name + " " + featured.value.rank + " 阶"
+        : "击败各地精英，锻造能随行出战的遗物。",
+      stats: [["已铸成", relics.value.filter(r => r.rank).length + "/6"], ["可锻造", relics.value.filter(r => r.ready).length]],
     },
     {
       id: "storage", title: "仓库", path: "/workshop/storage", art: "arcane-chest",
@@ -108,7 +119,7 @@ const cards = computed(() => {
 .workshop-hero {
   display: grid;
   grid-template-columns: minmax(0, 1.22fr) minmax(0, 1fr);
-  grid-template-rows: repeat(3, 1fr);
+  grid-template-rows: repeat(4, minmax(0, 1fr));
   background: linear-gradient(105deg, #15303ab3, #07191ee0 60%, #11263190);
   border-block: 1px solid var(--edge);
 }
@@ -127,8 +138,11 @@ const cards = computed(() => {
   cursor: pointer;
 }
 .workshop-card:last-child { border-bottom: 0; }
+.workshop-card.relics { background: linear-gradient(90deg, #56dfb211, transparent); }
+.workshop-card.relics strong { color: var(--sea); }
+.workshop-card.relics .relic-icon { width: 100%; max-height: 7.4em; }
 .workshop-card.research {
-  grid-row: 1 / span 3;
+  grid-row: 1 / span 4;
   grid-template-columns: 50% minmax(0, 1fr) auto;
   padding-block: 1.6em;
   border: 0;
@@ -151,8 +165,8 @@ const cards = computed(() => {
   content: ""; position: absolute; inset: 0;
   background: radial-gradient(closest-side, #b1a5ed38, transparent);
 }
-.workshop-card-art .workshop-art {
-  width: 100%; height: clamp(72px, 11vh, 130px);
+.workshop-card-art :is(.workshop-art, .relic-icon) {
+  width: 100%; height: clamp(61px, 9.2vh, 110px);
   filter: drop-shadow(0 .55em .43em #020c1e9c);
 }
 .research .workshop-card-art { aspect-ratio: 1; }

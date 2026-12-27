@@ -11,6 +11,8 @@ export const stations = [
     description: "消耗材料与研究点，永久解锁一张织式。" },
   { mode: "spells", label: "永久法术", title: "永久法术库", path: "/workshop/spells",
     description: "查阅全部织式。永久解锁的法术可以带入冒险。" },
+  { mode: "relics", label: "遗物", title: "遗物工坊", path: "/workshop/relics",
+    description: "收集精英战果，锻造与升阶六域遗物。一次佩戴一件。" },
   { mode: "storage", label: "仓库", title: "仓库与材料", path: "/workshop/storage",
     description: "清点药剂与材料，消耗矿石可扩建仓库。" },
   { mode: "facilities", label: "设施", title: "工坊设施", path: "/workshop/facilities",

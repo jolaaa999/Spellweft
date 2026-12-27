@@ -31,6 +31,7 @@
       <div class="page-body" :key="mode">
         <WorkshopHome v-if="mode === 'index'" :profile="profile" @go="go" />
         <WorkshopCatalogue v-else-if="mode === 'research' || mode === 'spells'" :profile="profile" :mode="mode" />
+        <RelicForge v-else-if="mode === 'relics'" :profile="profile" :initial="selection" />
         <WorkshopStores v-else :profile="profile" :facilities="mode === 'facilities'" />
       </div>
     </div>
@@ -38,12 +39,15 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref, watch } from "vue";
 import HubIcon from "../components/HubIcon.vue";
 import HubShell from "../components/HubShell.vue";
 import PageBackdrop from "../components/PageBackdrop.vue";
 import ResourceCounter from "../components/ResourceCounter.vue";
 import WorkshopHome from "../components/workshop/WorkshopHome.vue";
+import RelicForge from "../components/relics/RelicForge.vue";
+import { takeForgeSelection } from "../relics/navigation";
+import type { RelicKey } from "../../game/relics/catalog";
 import WorkshopCatalogue from "../components/workshop/WorkshopCatalogue.vue";
 import WorkshopStores from "../components/workshop/WorkshopStores.vue";
 import { stations, type Station } from "../components/workshop/workshop";
@@ -55,6 +59,10 @@ const props = defineProps<{ mode: Station }>();
 const station = computed(() => stations.find(item => item.mode === props.mode) ?? stations[0]);
 const profile = computed(() => hub.profile!);
 const wallet = computed(() => profile.value.meta.resources.wallet);
+const selection = ref<RelicKey>();
+watch(() => props.mode, mode => {
+  selection.value = mode === "relics" && profile.value ? takeForgeSelection(profile.value) : undefined;
+}, { immediate: true });
 
 function back() {
   playHubSound("back");
@@ -83,7 +91,9 @@ function go(path: string) {
 .workshop .page-body { padding-bottom: 0; }
 @media (max-width: 1050px), (max-height: 620px) {
   .workshop .page-titles p { display: none; }
-  .workshop .page-tab { padding: 7px 10px; }
+  .workshop .page-tab { padding: 7px 9px; }
+  .workshop .page-head-side { max-width: 75%; }
+  .workshop .page-head { gap: 7px; }
 }
 @media (max-width: 680px) {
   .workshop .page-head { flex-wrap: wrap; gap: 7px; }
