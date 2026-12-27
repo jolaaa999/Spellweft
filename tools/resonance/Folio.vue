@@ -89,7 +89,7 @@
    <dl><dt>← →</dt><dd>翻看配方</dd><dt>空格 / R</dt><dd>暂停或继续 / 从头重放</dd>
     <dt>V / Esc</dt><dd>展开 / 收起大画面</dd><dt>W A S D</dt><dd>移动，Shift 冲刺，E 与 Q 施法</dd>
     <dt>鼠标左键</dt><dd>在场内按住连射，松开回到自动瞄准</dd></dl>
-   <p>静音单文件。使用 RC18 的战斗与绘制程序，不读取冒险存档。本次浏览的触发记录在关闭页面后清空。</p>
+   <p>静音单文件。使用正式远征的战斗与绘制程序，不读取冒险存档。本次浏览的触发记录在关闭页面后清空。</p>
    <details><summary>许可与署名</summary><pre v-text="licenses"></pre></details>
   </dialog>
  </div>

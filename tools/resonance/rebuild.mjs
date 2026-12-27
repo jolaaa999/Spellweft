@@ -1,7 +1,7 @@
 // Rebuild the self-contained illustrated reference from the published Spellweft source.
 // Run node tools/resonance/rebuild.mjs <new-output.html> from the project root.
 import fs from "node:fs";
-import {dirname,resolve,join} from "node:path";
+import {basename,dirname,resolve,join} from "node:path";
 import {fileURLToPath,pathToFileURL} from "node:url";
 import {createRequire} from "node:module";
 import {createHash} from "node:crypto";
@@ -55,7 +55,8 @@ const html=`<!doctype html>
 <body><div id="app"><p>正在整理星图…</p></div><div id="notices" hidden>${notices}</div><script>${code.code}</script>
 </body></html>`;
 save(target,html);
-const summary={hash:hash(html),bytes:Buffer.byteLength(html),version:"RC18",simulatedSeconds:8,
+const version=basename(target).match(/(?:^|[-_])(RC\d+)(?=\.html$)/i)?.[1].toUpperCase() ?? "local";
+const summary={hash:hash(html),bytes:Buffer.byteLength(html),version,simulatedSeconds:8,
  tests:measurements.map(([linked,comparison])=>({linked,comparison})),gameModules:used.filter(s=>s.startsWith(source.replaceAll("\\","/")+"/")).length};
 save(target.slice(0,-5)+".json",JSON.stringify(summary,null,2));
 console.log(summary.hash,summary.bytes,summary.gameModules);
