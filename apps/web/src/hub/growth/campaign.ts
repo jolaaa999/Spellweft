@@ -1,5 +1,5 @@
 import {
-  MAX_TIER, OATHS, SIGILS, TIERS, copyChoice, oathFulfilled, validChoice,
+  DUAL_TIER, MAX_TIER, OATHS, SIGILS, TIERS, copyChoice, oathFulfilled, validChoice, validDuoFacts,
   type AscentChoice, type EclipseTier, type OathId, type VoyageFacts, type VoyageResult,
 } from "../../game/expedition/ascent";
 import type { AdventureRecord, HubProfile } from "../data/content";
@@ -11,6 +11,8 @@ export interface Campaign {
   highest: EclipseTier;
   clears: number[];
   bestSeconds: number[];
+  /** 双猎胜场也是该阶普通战绩的一部分。独立保留更苛刻挑战的最佳时间。 */
+  dual?: { clears: number[]; bestSeconds: number[] };
   oaths: Record<OathId, number>;
   heroes: Record<string, number[]>;
 }
@@ -51,6 +53,18 @@ export function campaignOf(profile: HubProfile): Campaign {
     const total = Math.min(count(saved.oaths?.[id]), unclaimed);
     result.oaths[id] = total;
     unclaimed -= total;
+  }
+  if (Array.isArray(saved.dual?.clears)) {
+    const dual = { clears: zeros(), bestSeconds: zeros() };
+    for (const { tier } of TIERS) {
+      if (tier < DUAL_TIER) continue;
+      const wins = count(saved.dual.clears[tier]);
+      if (!wins || wins > result.clears[tier]) continue;
+      dual.clears[tier] = wins;
+      const time = saved.dual.bestSeconds?.[tier];
+      if (Number.isFinite(time) && time > 0) dual.bestSeconds[tier] = time;
+    }
+    result.dual = dual;
   }
   const slots = result.clears.slice();
   for (const id of Object.keys(profile.meta.characters ?? {})) {
@@ -94,11 +108,12 @@ function checkFacts(profile: HubProfile, report: JourneyReport, facts: VoyageFac
   const route = facts?.route;
   if (!choiceAllowed(profile, facts) || !Array.isArray(route) || route.length < 1 || route.length > 3 ||
       new Set(route).size !== route.length || Array.from(route).some(x => !regions.has(x)) ||
+      !validDuoFacts(facts, report.kills) ||
       !within(facts.seals, route.length) || facts.seals < route.length - 1 || facts.seals > report.kills ||
       !within(facts.trials, route.length) || !within(facts.opened, route.length) || !within(facts.risks, facts.opened) ||
       !Number.isFinite(report.survivedSeconds) || report.survivedSeconds < 0 ||
       !within(report.kills, Number.MAX_SAFE_INTEGER) ||
-      (report.outcome === "victory" && (facts.seals !== 3 || report.survivedSeconds <= 0 || report.kills < 4))) {
+      (report.outcome === "victory" && (facts.seals !== 3 || report.survivedSeconds <= 0 || report.kills < 4 + (facts.duets ?? 0)))) {
     throw new Error("本局的星蚀阶位或远征记录与档案不符");
   }
 }
@@ -122,6 +137,11 @@ export function scoreVoyage(profile: HubProfile, report: JourneyReport) {
     book.clears[tier]++;
     if (tier > book.highest) book.highest = tier;
     if (newBest) book.bestSeconds[tier] = survivedSeconds;
+    if (facts?.dual) {
+      const dual = book.dual ??= { clears: zeros(), bestSeconds: zeros() };
+      dual.clears[tier]++;
+      if (!dual.bestSeconds[tier] || survivedSeconds < dual.bestSeconds[tier]) dual.bestSeconds[tier] = survivedSeconds;
+    }
     if (oathMet && facts?.oath) book.oaths[facts.oath]++;
     if (characterId.startsWith("character.") && Object.hasOwn(profile.meta.characters, characterId)) {
       const hero = book.heroes[characterId] ??= zeros();
@@ -129,7 +149,8 @@ export function scoreVoyage(profile: HubProfile, report: JourneyReport) {
     }
   }
   const voyage: VoyageResult | undefined = facts && {
-    ...copyChoice(facts), route: [...facts.route], seals: facts.seals, trials: facts.trials,
+    ...copyChoice(facts), ...(facts.dual && { duets: facts.duets }),
+    route: [...facts.route], seals: facts.seals, trials: facts.trials,
     opened: facts.opened, risks: facts.risks, firstClear, newBest, oathMet, study,
     ...(firstClear && tier < MAX_TIER ? { unlocked: TIERS[tier + 1].tier } : {}),
   };

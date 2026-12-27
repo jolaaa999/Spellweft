@@ -374,6 +374,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
 };
 
 export interface AdventureRecord {
+  relic?: import("../relics/collection").RelicUse;
   battle?: import("../records").BattleTotals;
   /** 发行版 0.1 RC19 起记录，不从旧战绩反推路线。 */
   voyage?: import("../../game/expedition/ascent").VoyageResult;
@@ -427,6 +428,7 @@ export interface HubProfile {
   campaign?: import("../growth/campaign").Campaign;
   daily?: import("../daily").DailyBook;
   records?: import("../records").Career;
+  relics?: import("../relics/collection").RelicCollection;
   achievements: Record<string, number>;
   history: AdventureRecord[];
   /** 已结束的真实冒险槽。删档失败或浏览器禁用 localStorage 时同样挡住旧局。 */

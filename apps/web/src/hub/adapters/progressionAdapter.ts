@@ -5,6 +5,7 @@ import { unlockStudy } from "../growth/grants";
 import { addRecord, totalsOf, type BattleRecord } from "../records";
 import { advanceDailies } from "../daily/book";
 import { dayKey } from "../daily/tasks";
+import { registerRelicRun, type RelicUse } from "../relics/collection";
 /**
  * 成长适配层：把 progression-core 的纯函数接到遗迹大厅的状态上。
  *
@@ -272,6 +273,7 @@ export function expandStash(profile: HubProfile): MutationResult {
 // ---------------------------------------------------------------------------
 
 export interface AdventureResultInput {
+  relic?: RelicUse;
   battle?: BattleRecord;
   voyage?: VoyageFacts;
   sightings?: EncounterNotes;
@@ -420,6 +422,11 @@ export function settleAdventure(profile: HubProfile, input: AdventureResultInput
 
   const record = buildRecord(profile, input, receipt ?? { granted: emptyWalletValue(), lost: emptyWalletValue() }, gainedResearch, now);
   if (score.voyage) record.voyage = score.voyage;
+  if (input.relic) {
+    next = { ...next, relics: registerRelicRun(profile, input.relic, input.survivedSeconds) };
+    const { id, rank, count } = input.relic;
+    record.relic = { id, rank, count };
+  }
   if (input.battle) {
     record.battle = totalsOf(input.battle);
     if (input.outcome !== "abandoned") {

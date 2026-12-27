@@ -158,6 +158,8 @@ export function belongsToProfile(id: string, profileKey?: string, legacySlot?: s
 
 /** 随当局存档冻结，读档不从大厅重新扣除或叠加。 */
 export interface AdventureKit {
+  /** 本局接受的开局身份。冷却与计数由单独的运行记录保存。 */
+  relic?: import("../relics/catalog").EquippedRelic;
   sightings?: import("../encounterNotes").EncounterNotes;
   /** 出发当时的人物与有序点亮记录，旧档仅含织火者。 */
   character?: CharacterProgressState;

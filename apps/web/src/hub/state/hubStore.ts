@@ -3,6 +3,8 @@ import { RUN_SETTINGS } from "@spellweft/game-data";
 import { normalizeDailyBook } from "../daily/book";
 import { claimDailyReward, dailyBoard } from "../daily";
 import { recordsOf } from "../records";
+import { activeRelic, canRestoreRelic, changeRelic, forgeRelic, ownedRelics, relicShelf } from "../relics/collection";
+import type { RelicKey, RelicRank } from "../../game/relics/catalog";
 import { isLegacyAdventureSlot, runIdFor } from "../../game/save/types";
 /**
  * 遗迹大厅的状态中枢。
@@ -121,10 +123,12 @@ export interface SessionView {
 
 export interface SettlementView {
   battle?: import("../records").BattleTotals;
+  relic?: import("../relics/collection").RelicUse;
   readyDailies?: number;
   voyage?: VoyageResult;
   /** 本次结算实际新增的收藏实例，包含战绩解锁和胜利带出的掉落。 */
   newWandNames?: string[];
+  forgeReady?: string[];
   outcome: "victory" | "gameover" | "abandoned";
   grants: { "mana-crystal": number; ore: number; "special-crystal": number };
   lost: { "mana-crystal": number; ore: number; "special-crystal": number };
@@ -542,6 +546,7 @@ async function openProfile(accountId: string | null, nickname: string | undefine
       else delete normalized.daily;
     }
     if (source.records !== undefined) normalized.records = recordsOf(source);
+    if (source.relics !== undefined) normalized.relics = ownedRelics(source);
     const profile = { ...normalized, accountId, accountMode: mode,
       nickname: mode === "local" && nickname !== undefined ? nickname : normalized.nickname };
     const changed = !restored || nickname !== undefined || !restored.wandCollection ||
@@ -810,6 +815,21 @@ export async function claimDaily(day: string, id: string): Promise<boolean> {
     return false;
   }
   return commitProfileChange(source, result.profile, result.message);
+}
+
+async function commitRelic(mutate: (profile: HubProfile) => ReturnType<typeof forgeRelic>): Promise<boolean> {
+  const source = hub.profile;
+  if (!source || hub.phase === "game" || hub.closing || hub.recordingReward) return false;
+  const result = mutate(source);
+  if (!result.ok) { setNotice(result.message, "error"); return false; }
+  return commitProfileChange(source, result.profile, result.message);
+}
+
+export function craftRelic(id: RelicKey, rank: RelicRank): Promise<boolean> {
+  return commitRelic(source => forgeRelic(source, id, rank));
+}
+export function wearRelic(id: RelicKey | null): Promise<boolean> {
+  return commitRelic(source => changeRelic(source, id));
 }
 
 export function upgradeStash(): boolean {
@@ -1273,6 +1293,8 @@ async function startAdventure(loadout: FrozenLoadout, force: boolean, resume = f
     availableSpells: [...hub.profile.meta.library.unlocked],
     ascent: resume ? ordinary() : copyChoice(loadout.ascent ?? ordinary()),
     acceptAscent: choice => !!hub.profile && choiceAllowed(hub.profile, choice),
+    relic: resume ? undefined : activeRelic(hub.profile),
+    acceptRelic: gear => !!hub.profile && canRestoreRelic(hub.profile, gear),
     profileKey: adapter?.runId,
     legacySlot: resume && hub.restorable.runId && isLegacyAdventureSlot(hub.restorable.runId)
       ? hub.restorable.runId : undefined,
@@ -2004,6 +2026,7 @@ function toSettlementView(settlement: AdventureSettlement): SettlementView {
   return {
     ...(settlement.record.voyage && { voyage: settlement.record.voyage }),
     ...(settlement.record.battle && { battle: settlement.record.battle }),
+    ...(settlement.record.relic && { relic: settlement.record.relic }),
     readyDailies: dailyBoard(settlement.profile).ready,
     outcome: settlement.record.outcome,
     grants: settlement.record.granted,
@@ -2072,7 +2095,7 @@ function commitAdventure(abandon: boolean): Promise<boolean> {
       const settlement = settleAdventure(base, {
         runId, outcome, survivedSeconds: summary.survivedSeconds, kills: summary.kills,
         level: summary.level, characterId: session.characterId, startedAt: session.startedAt,
-        sightings: summary.sightings, voyage: summary.voyage, battle: summary.battle,
+        sightings: summary.sightings, voyage: summary.voyage, battle: summary.battle, relic: summary.relic,
         unusedPotions: summary.potionsLeft, harvested: abandon ? [] : summary.harvest ?? [],
       });
       const victory = !replay && outcome === "victory" && settlement.receipt?.outcome === "extracted";
@@ -2112,7 +2135,9 @@ function commitAdventure(abandon: boolean): Promise<boolean> {
     }
     const newWandNames = victory ? listWandInstances().filter(item => !owned.has(item.instanceId))
       .map(item => wandById(item.templateId, candidate).name) : [];
-    hub.lastSettlement = { ...toSettlementView(settlement), newWandNames };
+    const already = new Set(relicShelf(expected).filter(item => item.ready).map(item => item.id));
+    const forgeReady = relicShelf(candidate).filter(item => item.ready && !already.has(item.id)).map(item => item.name);
+    hub.lastSettlement = { ...toSettlementView(settlement), newWandNames, forgeReady };
     session.finalized = true;
     return true;
   }).catch((error: unknown) => {

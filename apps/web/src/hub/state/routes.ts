@@ -4,7 +4,7 @@ const direct={
   "/characters":"characters", "/talents":"talents", "/settings":"settings", "/profile":"profile",
 } as const;
 const sections={
-  workshop:["research","spells","storage","facilities"],
+  workshop:["research","spells","relics","storage","facilities"],
   grimoire:["spells","modifiers","triggers","wands"],
   journal:["daily","records","quests","achievements","history","exploration","bestiary"],
 } as const;

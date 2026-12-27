@@ -1,3 +1,5 @@
+import { captureRelic, restoreRelic, type RelicSave } from "../../relics";
+import { validRelic } from "../../relics/catalog";
 import { captureLedger, startLedger, type LedgerSnapshot } from "../../records/ledger";
 import { savedRests, type WandRest } from "../../draft/resonance/beat";
 import { captureExpedition, restoreExpedition, type Expedition } from "../../expedition/progress";
@@ -19,6 +21,7 @@ import { COMPONENT, type AdventureKit, type SaveTarget } from "../types.ts";
  */
 export interface RunStateSnapshot {
   ledger?: LedgerSnapshot;
+  relic?: RelicSave;
   kit?: AdventureKit;
   runId: string;
   phase: RunPhase;
@@ -45,6 +48,12 @@ export interface RunStateSnapshot {
   presetIndex: number | null;
 }
 
+function matchesRelic(kit: AdventureKit | undefined, data: RelicSave | undefined): boolean {
+  const expected = kit?.relic;
+  if (data === undefined) return expected === undefined;
+  return validRelic(data) && validRelic(expected) && data.id === expected.id && data.rank === expected.rank;
+}
+
 function validKit(kit: AdventureKit, kills: number): boolean {
   if (!kit || !Number.isSafeInteger(kit.potions) || kit.potions < 0 || kit.potions > 5) return false;
   if (kit.sightings !== undefined && !validNotes(kit.sightings, kills)) return false;
@@ -69,12 +78,15 @@ export function createRunStateProvider(target: SaveTarget): SnapshotProvider<Run
     capture(context: SnapshotContext): RunStateSnapshot {
       const run = target.combat.run;
       const ledger = captureLedger(target.combat);
+      const relic = captureRelic(target.combat);
+      const kit = target.readKit && structuredClone(target.readKit());
+      if (!matchesRelic(kit, relic)) throw Error("遗物与出发装配不符");
       const journey = captureExpedition(target.combat);
       const gifts = captureGifts(target.combat);
       const wandRests=savedRests(target.combat);
       return {
         runId: context.runId,
-        ...(target.readKit && { kit: structuredClone(target.readKit()) }),
+        ...(kit && { kit }),
         // 暂停界面里保存是常态：恢复时不该把玩家按在暂停菜单里，所以存的是「继续游玩」的语义
         phase: run.phase === "paused" ? "playing" : run.phase,
         savedPhase: run.phase,
@@ -92,6 +104,7 @@ export function createRunStateProvider(target: SaveTarget): SnapshotProvider<Run
         takenUpgrades: [...run.takenUpgrades],
         ...(journey && { expedition:journey }),
         ...(ledger && { ledger }),
+        ...(relic && { relic }),
         ...(gifts && { gifts }),
         ...(wandRests && { wandRests }),
         stats: run.stats ? { ...run.stats, finalWand: [...run.stats.finalWand] } : null,
@@ -112,6 +125,7 @@ export function createRunStateProvider(target: SaveTarget): SnapshotProvider<Run
       for (const spellId of data.inventory) {
         if (!SPELLS[spellId]) throw new Error("存档背包里的法术 " + spellId + " 在当前内容表里不存在");
       }
+      if (!matchesRelic(data.kit, data.relic)) throw Error("遗物与出发装配不符");
       if (data.kit !== undefined) {
         if (!validKit(data.kit, data.kills)) throw new Error("冒险补给记录无效");
         target.scratch.kit = structuredClone(data.kit);
@@ -133,6 +147,10 @@ export function createRunStateProvider(target: SaveTarget): SnapshotProvider<Run
       run.takenUpgrades = [...data.takenUpgrades];
       restoreAdventure(combat, data.gifts, data.kit?.character?.characterId, data.wandRests);
       restoreExpedition(combat,data.expedition,target.scratch.world,data.kit?.sightings);
+      if (data.relic !== undefined && (!data.expedition?.ascent || !data.ledger)) {
+        throw Error("遗物缺少冒险履历");
+      }
+      restoreRelic(combat, data.relic);
       if (data.ledger !== undefined) {
         if (!target.scratch.wandRun || !combat.run.progressionEnabled) throw Error("本局战绩缺少冒险来源");
         startLedger(combat, target.scratch.wandRun, data.ledger);
@@ -150,6 +168,7 @@ export function createRunStateProvider(target: SaveTarget): SnapshotProvider<Run
     validate(raw: unknown): { ok: true } | { ok: false; message: string } {
       const data = raw as RunStateSnapshot;
       if (!data || typeof data.runId !== "string") return { ok: false, message: "runId 缺失" };
+      if (!matchesRelic(data.kit, data.relic)) return { ok: false, message: "遗物与出发装配不符" };
       if (data.kit !== undefined && !validKit(data.kit, data.kills)) return { ok: false, message: "冒险补给记录无效" };
       if (!Number.isInteger(data.level) || data.level < 1) return { ok: false, message: "等级非法" };
       if (!Number.isFinite(data.elapsed) || data.elapsed < 0) return { ok: false, message: "局内时长非法" };

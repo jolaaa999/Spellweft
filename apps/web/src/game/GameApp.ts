@@ -41,6 +41,9 @@ import { startSigil } from "./expedition/startSigil";
 import { resumeEclipse, eclipseStatus } from "./expedition/eclipse";
 import { EclipseView } from "./expedition/eclipse/view";
 import { AscentMarks } from "./expedition/ascentMarks";
+import { afterRelicSkill, afterRelicStep, attachRelic, clearRelicScene, readRelic } from "./relics";
+import { RelicView } from "./relics/view";
+import type { EquippedRelic } from "./relics/catalog";
 import { reserveSites } from "./expedition/reservations";
 import { hasOpenChest, nearSite, beforeJourneyStep, recordHunt, useSite, type JourneyPort } from "./expedition/runtime";
 import { readJourney, routePois, sceneFrame } from "./expedition/readout";
@@ -269,6 +272,8 @@ export type GameQuality = "low" | "medium" | "high";
 const SPELL_QUALITY = { low: 0.3, medium: 0.65, high: 1 } as const;
 
 export interface GameBootOptions {
+  relic?: EquippedRelic;
+  acceptRelic?: (gear: EquippedRelic) => boolean;
   ascent?: AscentChoice;
   acceptAscent?: (value: AscentChoice) => boolean;
   /** 会话结算 id 不等于由地图种子派生的存档槽 id。 */
@@ -321,6 +326,7 @@ export interface GameBootOptions {
 
 /** 一局结束/返回大厅时交给大厅的真实结算数据（只读汇总，不参与规则） */
 export interface RunSummary {
+  relic?: import("../hub/relics/collection").RelicUse;
   battle?: import("../hub/records").BattleRecord;
   voyage?: VoyageFacts;
   sightings?: EncounterNotes;
@@ -444,6 +450,8 @@ export class GameApp {
   private readonly wards: WardView;
   private readonly eclipse: EclipseView;
   private readonly ascentMarks: AscentMarks;
+  private readonly relicView: RelicView;
+  private initialRelic?: EquippedRelic;
   private readonly response=new BattleResponse();
   /** Boss 专属形象：不依赖美术资源，素材缺失时也有清晰轮廓 */
   private readonly bossView: BossView;
@@ -695,6 +703,7 @@ export class GameApp {
     this.wards=new WardView(this.scene);
     this.eclipse=new EclipseView(this.scene);
     this.ascentMarks=new AscentMarks(this.scene);
+    this.relicView = new RelicView(this.scene);
     this.bossView = new BossView(this.scene);
     if (!import.meta.env.DEV || new URLSearchParams(window.location.search).get("actors") !== "sprites") {
       try {
@@ -911,6 +920,8 @@ export class GameApp {
       }
       this.combat.player.position.x = worldX;
       this.combat.player.position.z = worldZ;
+      clearRelicScene(this.combat);
+      this.relicView?.reset();
       // 传送是瞬时的：把新位置周围一次性补齐，避免落地后立刻撞上未加载边界
       this.world.ensureAround(worldX, worldZ, STREAM_RADIUS_CHUNKS);
       // 位置是瞬变的：精灵层的平滑插值必须清零，否则会看到角色从旧位置一路飞过来
@@ -1286,7 +1297,16 @@ export class GameApp {
     }
     const regenBonus = Math.max(0, this.boot.manaRegenBonus ?? 0);
     if (regenBonus > 0) state.weapon.wand.manaRegen += regenBonus;
-    if (!bossDevEnabled()) startLedger(state, this.wandRun);
+    if (!bossDevEnabled()) {
+      this.initialRelic = undefined;
+      const relic = this.boot.relic;
+      if (relic) {
+        if (!this.boot.acceptRelic?.(relic)) throw Error("这件遗物尚未铸成");
+        this.initialRelic = { id: relic.id, rank: relic.rank };
+        attachRelic(state, { ...this.initialRelic });
+      }
+      startLedger(state, this.wandRun);
+    }
     return state;
   }
 
@@ -1492,6 +1512,7 @@ export class GameApp {
       profileKey: this.boot.profileKey,
       legacySlot: this.boot.legacySlot,
       readKit: () => ({
+        ...(this.initialRelic && { relic: { ...this.initialRelic } }),
         sightings: { ...this.sightings },
         character: { ...this.skillProgress, unlocked: [...this.skillProgress.unlocked] },
         potions: this.potions, familiar: this.familiar, mods: { ...this.combat.playerMods },
@@ -1680,6 +1701,8 @@ export class GameApp {
    * 再换运行时，最后整体重置表现层与 HUD 缓存。
    */
   private adoptRestored(restored: RestoredRuntime): void {
+    const loadedGear = readRelic(restored.combat);
+    if (loadedGear && !this.boot.acceptRelic?.(loadedGear)) throw Error("存档中的遗物与档案不符");
     const choice = expedition(restored.combat)?.ascent;
     if (choice && this.boot.acceptAscent && !this.boot.acceptAscent(choice)) {
       throw Error("这份存档的星蚀进度与当前档案不匹配");
@@ -1723,6 +1746,7 @@ export class GameApp {
     this.refreshObjectives();
     this.explore.restore(restored.exploration ?? null, restored.combat.enemies);
     this.combat = restored.combat;
+    this.initialRelic = restored.kit?.relic && { ...restored.kit.relic };
     resumeEclipse(expedition(this.combat)?.eclipse);
     this.expeditionScenery?.reset();
     hud.pauseTarget = undefined;
@@ -2122,6 +2146,7 @@ export class GameApp {
     const canvas=pointer?.valid?this.engine?.getRenderingCanvas():null;
     const ground=canvas&&pointer?this.aimRig.resolve(canvas,pointer.clientX,pointer.clientY)?.groundPoint:null;
     const aimPoint=ground??this.lastAimPoint??null;
+    const initialEvents = this.combat.events.length;
     const result = castAdventureSkill(this.combat, spec, {
       point: aimPoint === null ? undefined : { x: aimPoint.x, y: aimPoint.y, z: aimPoint.z },
     });
@@ -2132,6 +2157,7 @@ export class GameApp {
       at: this.combat.time,
     };
     if (result.ok) {
+      afterRelicSkill(this.combat, slot, initialEvents);
       // 瞬发击杀在按键回调发生，同帧把实际死亡事件交给掉落与图鉴，再处理巢穴保存。
       if (this.renderRunning) this.handleEvents(drainEvents(this.combat));
       if (this.explore?.activeEncounters.length) this.updatePendingNest();
@@ -2356,7 +2382,8 @@ export class GameApp {
     const prior = hud.voyage;
     if (!active) hud.voyage = undefined;
     else if (!prior || prior.tier !== (active.ascent?.tier ?? 0) || prior.oath !== (active.ascent?.oath ?? null) ||
-        prior.sigil !== (active.ascent?.sigil ?? null) || prior.seals !== hud.journey?.seals ||
+        prior.sigil !== active.ascent?.sigil || prior.dual !== active.ascent?.dual ||
+        prior.seals !== hud.journey?.seals ||
         prior.trials !== active.trials || prior.opened !== active.opened || prior.risks !== active.risks ||
         prior.route.length !== active.route.length || prior.route.at(-1) !== active.camp.biome) {
       hud.voyage = recordedVoyage(this.combat);
@@ -2734,6 +2761,7 @@ export class GameApp {
       return;
     }
     stepAdventure(s,input,FIXED_DT,undefined,before);
+    afterRelicStep(s, before);
     for(let i=before;i<s.events.length;i++){
       const event=s.events[i];
       if(event.type==="enemy-died")recordHunt(s,event,this.journeyPort());
@@ -3219,6 +3247,7 @@ export class GameApp {
     const cue=latestCue(state);
     if (run.phase !== "playing" || this.traitFrame !== traitFrame) {
       this.traitFrame = traitFrame;
+      hud.relic = readRelic(state);
       hud.traits = traitsFor(state);
       hud.resonance = resonanceView(state);
     } else if (cue!==this.displayedCue || (hud.resonance?.goal && hud.resonance.beat!==fired(state)%hud.resonance.goal)) {
@@ -3332,6 +3361,8 @@ export class GameApp {
     this.wards?.reset();
     this.eclipse?.reset();
     this.ascentMarks?.reset();
+    this.relicView?.reset();
+    hud.relic = undefined;
     hud.eclipse = undefined;
     hud.voyage = undefined;
     hud.enemyGuard=undefined;
@@ -3494,6 +3525,7 @@ export class GameApp {
       const guards = wardFrame(this.combat);
       this.wards?.update(guards, effectDt, this.surfaceQuality);
       this.ascentMarks?.update(this.combat, effectDt);
+      this.relicView?.update(this.combat, effectDt, this.surfaceQuality);
       this.eclipse?.update(expedition(this.combat)?.eclipse, this.combat, effectDt, this.surfaceQuality);
       this.audioBinding?.wards?.(guards, effectDt > 0 && !hold && !this.saveGate.capturesState);
       this.air.update(playerPosition, this.explore?.region?.biomeId ?? hud.biomeLabel, this.combat.time, this.surfaceQuality);
@@ -3602,7 +3634,9 @@ export class GameApp {
 
   getRunSummary(): RunSummary {
     const run = this.combat.run;
+    const gear = readRelic(this.combat);
     return {
+      ...(gear && { relic: { id: gear.id, rank: gear.rank, count: gear.count } }),
       adventureRunId: this.wandRun.runId,
       battle: battleRecord(this.combat),
       voyage: recordedVoyage(this.combat),
@@ -3962,6 +3996,8 @@ export class GameApp {
     this.wards?.dispose();
     this.eclipse?.dispose();
     this.ascentMarks?.dispose();
+    this.relicView?.dispose();
+    hud.relic = undefined;
     hud.eclipse = undefined;
     hud.voyage = undefined;
     hud.enemyGuard=undefined;
