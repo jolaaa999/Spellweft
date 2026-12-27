@@ -1,7 +1,7 @@
 import type { TrailContact, TrailSignal } from "../game/expedition/feedback";
 import type { CombatEvent, RunPhase } from "@spellweft/combat-core";
 import type { GameAudioService } from "./GameAudioService";
-import { ELEMENT_SOUNDS } from "./library";
+import { ELEMENT_SOUNDS, SOUNDS } from "./library";
 import type { SoundId } from "./types";
 import type { WardFrame } from "../game/expedition/wards/types";
 import { WardSoundTracker } from "./wardSound";
@@ -181,6 +181,7 @@ export function resolveCombatSounds(event: CombatEvent, listener?: Listener): So
       return [{ id: "player.dash", key: "dash:" + event.position.x.toFixed(2) + ":" + event.position.z.toFixed(2) }];
     }
     case "xp-picked": {
+      if (!(event.amount > 0) || !Number.isFinite(event.amount)) return [];
       return [
         {
           id: "loot.xp",
@@ -262,6 +263,9 @@ export class CombatAudioBinding {
   private readonly shields = new WardSoundTracker();
   private nextFootAt = 0;
   private focusUntil = 0;
+  private softXpUntil = 0;
+  private lastXpAt = -Infinity;
+  private xpChain = 0;
 
   constructor(
     private readonly audio: GameAudioService,
@@ -302,7 +306,26 @@ export class CombatAudioBinding {
   handlePhase(phase: RunPhase): void {
     if (this.lastPhase === phase) return;
     this.lastPhase = phase;
+    if (phase === "playing") this.lastXpAt = -Infinity;
     this.audio.setPhase(phase);
+  }
+
+  /** 只对真正响过的收取声计连捡。短间隔时音色渐亮、响度回落，停下后恢复原色。 */
+  private collect(cue: SoundCue, amount: number, now: number): boolean {
+    if (this.lastPhase && this.lastPhase !== "playing" && this.lastPhase !== "levelup") return false;
+    if (typeof document !== "undefined" && document.hidden) return false;
+    const delta = now - this.lastXpAt;
+    if (delta < (SOUNDS["loot.xp"].minIntervalMs ?? 0)) return false;
+    const chain = delta > 520 ? 0 : this.xpChain + 1;
+    const lift = 1 - Math.exp(-chain / 2.6);
+    const weight = Math.min(1, Math.max(0, (amount - 8) / 18));
+    const quiet = now < Math.max(this.focusUntil, this.softXpUntil) || this.lastPhase === "levelup";
+    const gainScale = (quiet ? .48 : 1) * (1 + .16 * weight - .17 * lift);
+    const rateScale = 1 + .21 * lift + .014 * Math.sin(chain * 2.4) - .105 * weight;
+    if (!this.audio.playSfx(cue.id, { position: this.listener ?? cue.position, gainScale, rateScale })) return false;
+    this.lastXpAt = now;
+    this.xpChain = chain;
+    return true;
   }
 
   /**
@@ -316,6 +339,8 @@ export class CombatAudioBinding {
     let reactions: Set<SoundId> | undefined;
     let deaths: Set<number> | undefined;
     let near: SoundCue | undefined;
+    let pickup: SoundCue | undefined;
+    let amount = 0;
     const play = (cue: SoundCue) => {
       if (!this.audio.playSfx(cue.id, { position: cue.position, gainScale: cue.gainScale })) return false;
       played.push({ id: cue.id, key: cue.key });
@@ -325,6 +350,14 @@ export class CombatAudioBinding {
     for (const event of events) {
       if (this.processed.has(event)) continue;
       this.processed.add(event);
+      if (event.type === "xp-picked") {
+        // 同一帧可能跨过多个模拟步。整批只取一声，按总量改变厚度，绝不排队补播。
+        if (event.amount > 0 && Number.isFinite(event.amount)) {
+          pickup ??= resolveCombatSounds(event, this.listener)[0];
+          amount += event.amount;
+        }
+        continue;
+      }
       if (event.type === "enemy-died") {
         deaths ??= new Set<number>();
         if (deaths.size >= 3 || deaths.has(event.enemyId)) continue;
@@ -343,6 +376,10 @@ export class CombatAudioBinding {
         if (bucket) left[bucket]--;
         if (bucket === "reaction") (reactions ??= new Set<SoundId>()).add(cue.id);
         if (bucket === "explosion" || cue.id === "combat.terrain-break") this.nextFootAt = now + 220;
+        if (bucket === "explosion" || cue.id === "enemy.telegraph" || cue.id === "ui.levelup" ||
+            (event.type === "cast" && event.projectileCount >= 5)) {
+          this.softXpUntil = Math.max(this.softXpUntil, now + 185);
+        }
         if (cue.id.startsWith("critical.") || event.type === "player-hit" ||
             event.type === "player-died" || event.type === "victory") {
           this.focusUntil = Math.max(this.focusUntil, now + 210);
@@ -353,6 +390,7 @@ export class CombatAudioBinding {
       if (near) play(near);
       else if (deaths?.size === 3) play({ id: "combat.momentum", key: "momentum" });
     }
+    if (pickup && this.collect(pickup, amount, now)) played.push({ id: pickup.id, key: pickup.key });
     return played;
   }
 
@@ -361,7 +399,9 @@ export class CombatAudioBinding {
    */
   notifyBoss(event: BossAudioEvent): boolean {
     const id: SoundId = event.kind === "telegraph" ? "boss.telegraph" : event.kind === "skill" ? "boss.skill" : "boss.defeat";
-    return this.audio.playSfx(id, { position: event.position });
+    const played = this.audio.playSfx(id, { position: event.position });
+    if (played) this.softXpUntil = this.now() + 300;
+    return played;
   }
 
   reset(): void {
@@ -371,5 +411,7 @@ export class CombatAudioBinding {
     this.listener = undefined;
     this.focusUntil = 0;
     this.nextFootAt = 0;
+    this.lastXpAt = -Infinity;
+    this.softXpUntil = this.xpChain = 0;
   }
 }

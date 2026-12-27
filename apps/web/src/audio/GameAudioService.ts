@@ -113,6 +113,7 @@ export class GameAudioService {
   private volumes: Volumes = readStoredVolumes();
   private phase: GameAudioPhase = "playing";
   private visibilitySuspended = false;
+  private runRequested = false;
 
   private readonly clipBuffers = new Map<ClipId, AudioBuffer>();
   private readonly clipStates = new Map<ClipId, ClipState>();
@@ -270,7 +271,11 @@ export class GameAudioService {
         return;
       }
       this.applyVolumes();
-      void this.resumeOutput();
+      if (this.unlocked) void this.resumeOutput();
+      else if (this.runRequested) {
+        // 加载对局期间切到后台，等音频线程完成挂起后再判定是不是仍在同一前台冒险。
+        void Promise.resolve(this.suspending).then(() => this.tryRunUnlock());
+      }
     });
   }
 
@@ -389,6 +394,7 @@ export class GameAudioService {
   setPhase(phase: GameAudioPhase): void {
     if (this.phase === phase) return;
     this.phase = phase;
+    if (phase === "menu" || phase === "gameover" || phase === "victory") this.runRequested = false;
     this.applyVolumes();
   }
 
@@ -484,7 +490,7 @@ export class GameAudioService {
    * @param position 世界坐标（可选）；只有 spec 声明了 distance 才生效
    * @returns 是否真的发声（自检与"一次事件只响一次"验证都读这个返回值）
    */
-  playSfx(id: SoundId, options: { position?: { x: number; z: number }; gainScale?: number } = {}): boolean {
+  playSfx(id: SoundId, options: { position?: { x: number; z: number }; gainScale?: number; rateScale?: number } = {}): boolean {
     const spec = SOUNDS[id];
     if (!spec) return false;
     const ctx = this.ctx;
@@ -497,7 +503,8 @@ export class GameAudioService {
       this.recordDrop("locked");
       return false;
     }
-    if (this.volumes.muted || this.visibilitySuspended) {
+    if (this.volumes.muted || this.visibilitySuspended ||
+        (id === "loot.xp" && (!this.volumes.master || !this.volumes.sfx))) {
       this.recordDrop("muted");
       return false;
     }
@@ -544,13 +551,14 @@ export class GameAudioService {
     const jitter = spec.pitchJitter
       ? spec.pitchJitter[0] + Math.random() * (spec.pitchJitter[1] - spec.pitchJitter[0])
       : 1;
+    const rate = options.rateScale ?? 1;
     const target = this.buses[spec.bus];
     let voice: SpawnedVoice;
     try {
       voice = spawnLayers(ctx, target, spec.layers, {
         resolveClip: this.resolveClip,
         gainScale: spec.gain * distance * (options.gainScale ?? 1),
-        rateScale: jitter,
+        rateScale: jitter * (Number.isFinite(rate) ? Math.max(.8, Math.min(1.3, rate)) : 1),
       });
     } catch (error) {
       this.recordDrop("spawn-error");
@@ -628,8 +636,17 @@ export class GameAudioService {
   /** 进局：战斗阶段 + 战斗音乐 */
   enterRun(): void {
     this.stopAllTransient();
+    this.runRequested = true;
     this.setPhase("playing");
     void this.playMusic("battle", 900);
+    this.tryRunUnlock();
+  }
+
+  private tryRunUnlock(): void {
+    // 「继续冒险」会先加载战斗模块。这里只接续玩家在当前页面的真实操作。
+    if (this.runRequested && this.phase === "playing" && !this.unlocked && !this.disposed &&
+        !this.visibilitySuspended && typeof navigator !== "undefined" && navigator.userActivation?.hasBeenActive &&
+        typeof document !== "undefined" && !document.hidden) void this.unlock();
   }
 
   /** 返回大厅：停战斗音、切大厅音乐（任务书 §9 的"不能留着上一局爆炸"） */

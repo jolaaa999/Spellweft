@@ -76,6 +76,7 @@ void main() {
 
 const fragment = `
 precision highp float;
+// 球龄、起始相位、牵引强度、晶体品级。每颗共享几何和材质。
 uniform vec4 mark;
 varying vec3 local;
 varying vec3 facet;
@@ -92,11 +93,12 @@ void main() {
     float d = length(uv);
     float glow = 1.-smoothstep(.09,.96,d);
     vec2 q = vec2(uv.x, (uv.y-.24*uv.x)*2.24);
-    float ring = (1. - smoothstep(.016,.094,abs(length(q)-.637))) * .47;
-    float peak = shine((uv-vec2(.45+.057*cos(t),.235+.13*sin(t)))*5.6);
-    float spark = shine((uv-vec2(-.36,-.38+.12*cos(t)))*7.1);
-    vec3 rgb = vec3(.03,.71,.49)*glow*glow*.81;
-    rgb += vec3(.33,.98,.72)*ring + vec3(.9,1.,.66)*(peak + .63*spark);
+    float ring = (1.-smoothstep(.018,.135,abs(length(q)-.637))) * (.22+.26*mark.w);
+    float peak = shine((uv-vec2(.45+.057*cos(t),.235+.13*sin(t)))*3.7);
+    float spark = shine((uv-vec2(-.36,-.38+.12*cos(t)))*4.3);
+    vec3 rgb = vec3(.03,.71,.49)*glow*glow*(.66+.33*mark.z);
+    vec3 rim = mix(vec3(.33,.98,.72),vec3(1.,.76,.29),mark.w);
+    rgb += rim*ring + vec3(.9,1.,.66)*(peak + (.31+.53*mark.w)*spark);
     gl_FragColor = vec4(rgb, .28*glow+ring*.5);
     return;
   }
@@ -110,12 +112,13 @@ void main() {
   float spec = pow(max(0.,dot(normalize(light+eye),facet)),12.);
   float edge = (1.-front)*(1.-front);
   float depth = smoothstep(-.328,.254,local.y);
-  vec3 jade = mix(vec3(.004,.09,.128), vec3(.071,1.,.58),day*(.6+.4*depth));
+  vec3 jade = mix(vec3(.004,.11,.153), vec3(.098,1.,.612),day*(.6+.4*depth));
   jade += vec3(.0,.083,.13)*depth + vec3(.48,1.,.82)*edge*.67;
+  jade += vec3(.21,.19,.11)*depth*mark.z;
   jade += vec3(.7,.97,.8)*spec;
-  if (local.y >= .004 && local.y <= .036) {
-    jade = mix(vec3(.52,.20,.049),vec3(1.,.898,.465),day);
-  }
+  float belt = 1.-smoothstep(.014,.035+.014*mark.w,abs(local.y-.020));
+  vec3 gold = mix(vec3(.52,.20,.049),vec3(1.,.898,.465),day);
+  jade = mix(jade,gold,belt*(.61+.39*mark.w));
   gl_FragColor = vec4(jade,1.);
 }
 `;

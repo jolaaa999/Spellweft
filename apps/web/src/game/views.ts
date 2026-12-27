@@ -10,9 +10,11 @@ import type { CombatState, EnemyState, ProjectileState, XpOrbState } from "@spel
 import type { ElementId } from "@spellweft/spell-core";
 
 import { isKnownElement } from "../vfx/elements";
+import { InkBatch } from "../vfx/weave/InkBatch";
 import { boltStyle, createBoltInk } from "./battleArt/bolt";
 import { createCrystalInk, crystalTemplate } from "./battleArt/crystal";
 import type { BattleInk } from "./battleArt/ink";
+import { drawCrystal } from "./experience/flight";
 
 /** 法术元素 → 投射物颜色；渲染层做映射，逻辑层只关心 element 字符串 */
 export const ELEMENT_COLORS: Record<string, string> = {
@@ -44,6 +46,7 @@ export class SceneViews {
   private readonly orbTemplate: Mesh;
   private readonly boltInk: BattleInk;
   private readonly crystalInk: BattleInk;
+  private orbTrails?: InkBatch;
   private readonly reducedMotion: boolean;
   private readonly liveShots = new Set<number>();
   private readonly liveOrbs = new Set<number>();
@@ -143,20 +146,13 @@ export class SceneViews {
       this.reducedMotion ? Math.min(.105, projectile.age) : projectile.age, boltStyle(projectile));
   }
 
-  private syncOrb(orb: XpOrbState): void {
+  private syncOrb(orb: XpOrbState, state: CombatState, quality: number): void {
     let mesh = this.orbMeshes.get(orb.id);
     if (!mesh) {
       mesh = this.borrow(this.orbPool, this.orbTemplate, "orb", this.crystalInk, 1);
       this.orbMeshes.set(orb.id, mesh);
     }
-    // 自转与伴星只读取实际球龄。暂停、读档和池复用都不积累旧角度。
-    const age = this.reducedMotion ? 0 : orb.age;
-    const phase = (orb.id * 2.399963) % (Math.PI * 2);
-    const bob = this.reducedMotion ? 0 : Math.sin(age * 3.8 + phase) * .086;
-    mesh.position.set(orb.position.x, orb.position.y + bob, orb.position.z);
-    mesh.rotation.y = phase + age * 1.76;
-    mesh.scaling.setAll(.96 + Math.min(.23, Math.max(0, orb.value) * .008));
-    this.crystalInk.set(mesh, age, phase, 0, 0);
+    drawCrystal(mesh, this.crystalInk, orb, state, this.orbTrails, quality);
   }
 
   /** 角色接管不影响敌弹、未被光流接管的玩家弹或经验晶体。 */
@@ -192,10 +188,10 @@ export class SceneViews {
 
   }
 
-  update(state: CombatState, dt: number, spellLayer = false, coverage?: ActorCoverage | null): void {
+  update(state: CombatState, dt: number, spellLayer = false, coverage?: ActorCoverage | null, quality = 1): void {
     this.syncActors(state, dt, coverage);
     this.syncProjectiles(state, spellLayer);
-    this.syncOrbsOnly(state);
+    this.syncOrbsOnly(state, quality);
   }
 
   /** 实战光流已接管的弹体不再叠加默认球。敌弹和缺少画笔的弹体继续使用几何体。 */
@@ -217,14 +213,22 @@ export class SceneViews {
   }
 
   /** 精简同步：只维护经验球（美术接管时的路径） */
-  private syncOrbsOnly(state: CombatState): void {
+  private syncOrbsOnly(state: CombatState, quality: number): void {
+    if (!state.pickups.length && !this.orbMeshes.size) return;
     const aliveOrbs = this.liveOrbs;
     aliveOrbs.clear();
+    // 试法庭和减少动态模式不分配尾迹网格。高档每颗最多三笔，低档只保留一笔。
+    if (!this.reducedMotion && state.pickups.length) {
+      this.orbTrails ??= new InkBatch(this.scene, 144, "scenery.experience");
+    }
+    this.orbTrails?.begin();
+    const detail = this.orbTrails && state.pickups.length * 3 > this.orbTrails.capacity ? .3 : quality;
     for (const orb of state.pickups) {
       if (!orb.alive) continue;
       aliveOrbs.add(orb.id);
-      this.syncOrb(orb);
+      this.syncOrb(orb, state, detail);
     }
+    this.orbTrails?.flush();
     for (const [id, mesh] of this.orbMeshes) {
       if (aliveOrbs.has(id)) continue;
       mesh.isVisible = false;
@@ -235,6 +239,8 @@ export class SceneViews {
 
   reset(): void {
     this.elapsed = 0;
+    this.orbTrails?.begin();
+    this.orbTrails?.flush();
     this.liveShots.clear();
     this.liveOrbs.clear();
     for (const mesh of this.enemyMeshes.values()) mesh.dispose();
@@ -268,6 +274,7 @@ export class SceneViews {
     for (const template of Object.values(this.enemyTemplates)) template.dispose();
     this.projectileTemplate.dispose();
     this.orbTemplate.dispose();
+    this.orbTrails?.dispose();
     this.boltInk.dispose();
     this.crystalInk.dispose();
     this.playerMesh.dispose();

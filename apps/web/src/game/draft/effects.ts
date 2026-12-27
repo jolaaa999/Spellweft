@@ -4,6 +4,8 @@ import {
 } from "@spellweft/combat-core";
 import { angle, field, nearest, ring, shoot, type Shot } from "./shot";
 import { fired } from "./resonance/beat";
+import { wardTier } from "../expedition/wards/director";
+import { killInterval } from "../expedition/endurance";
 import { announce, type Score } from "./resonance/score";
 import { handoff, onBeat, onDash, onSkill, onHarvest, onWell } from "./resonance/perform";
 
@@ -36,8 +38,13 @@ function onKill(s: CombatState, c: Clocks, at: Vec3, score?: Score) {
   const ward = c.get("gift.hero.ward");
   const guarded = !!ward && ++ward.count % 8 === 0;
   if (guarded) {
+    // 每次八杀仍刷新冲刺与卫星联动。只有连续免疫在高阶需要恢复。
     s.player.dashCooldown = 0;
-    s.player.invulnerableTimer = Math.max(s.player.invulnerableTimer, 1.2);
+    const interval = killInterval(wardTier(s) ?? 0, "gift.hero.ward");
+    if (!interval || ward.ready <= s.time) {
+      s.player.invulnerableTimer = Math.max(s.player.invulnerableTimer, 1.2);
+      if (interval) ward.ready = s.time + interval;
+    }
   }
   const spikes = c.get("gift.talent.bloom");
   const blooming = !!spikes && ++spikes.count % 3 === 0;
@@ -52,12 +59,15 @@ function onKill(s: CombatState, c: Clocks, at: Vec3, score?: Score) {
   const collect = c.get("gift.talent.harvest");
   const picking = !!collect && ++collect.count % 6 === 0;
   if (picking) {
-    s.player.hp = Math.min(s.player.maxHp, s.player.hp + 6);
+    const interval = killInterval(wardTier(s) ?? 0, "gift.talent.harvest");
+    if (s.player.hp < s.player.maxHp && (!interval || collect.ready <= s.time)) {
+      s.player.hp = Math.min(s.player.maxHp, s.player.hp + 6);
+      if (interval) collect.ready = s.time + interval;
+    }
     for (const orb of s.pickups) {
       if (!orb.alive) continue;
-      // 仍由战斗核心在下一步拾取、记账和升级。
-      orb.position.x = s.player.position.x;
-      orb.position.z = s.player.position.z;
+      // 全场晶体加速追向玩家，真正进入拾取范围时再由战斗核心记账。
+      orb.magnet = true;
     }
   }
   if (score && (blooming || picking || guarded)) onHarvest(s,score,at,blooming,picking,guarded);
@@ -94,10 +104,19 @@ function onCast(s: CombatState, c: Clocks, event: Extract<CombatEvent, {type:"ca
   if (score?.tier) onBeat(s,score,at,yaw,echoed);
 }
 
+export function counterHit(s: CombatState, c: Clocks, score?: Score) {
+  const thorns = c.get("gift.hero.counter");
+  if (!thorns || !s.player.alive || s.time < thorns.ready) return;
+  thorns.ready = s.time + 2;
+  const bounce = score?.active.has("shatter");
+  const before = s.nextProjectileId;
+  ring(s, "gift.hero.counter", s.player.position, 10, bounce ? { ...counter, weave: { pierce: 2, bounces: 2 } } : counter);
+  if (score && bounce && before < s.nextProjectileId) announce(s, score, "shatter", s.player.position, 2.55);
+}
+
 export function afterStep(s: CombatState, c: Clocks, from: number, firstId: number, score?:Score) {
   if (!s.player.alive || s.run.phase === "victory" || s.run.phase === "gameover") return;
   const trail = c.get("gift.hero.dash");
-  const thorns = c.get("gift.hero.counter");
   // 只消费这一个固定步刚生成的事件。显示层稍后 drainEvents，与帧率无关。
   const end = s.events.length;
   for (let i = from; i < end; i++) {
@@ -106,13 +125,7 @@ export function afterStep(s: CombatState, c: Clocks, from: number, firstId: numb
     if (e.type === "cast") onCast(s, c, e, firstId, score);
     if (score?.tier && (e.type==="terrain-hit" || e.type==="trigger-activated")) handoff(s,score,e);
     if (score?.tier && e.type==="player-dash") onDash(s,score,e.position);
-    if (e.type === "player-hit" && thorns && s.time >= thorns.ready) {
-      thorns.ready = s.time + 2;
-      const bounce=score?.active.has("shatter");
-      const before=s.nextProjectileId;
-      ring(s, "gift.hero.counter", s.player.position, 10, bounce ? {...counter,weave:{pierce:2,bounces:2}} : counter);
-      if (score && bounce && before<s.nextProjectileId) announce(s,score,"shatter",s.player.position,2.55);
-    }
+    if (e.type === "player-hit") counterHit(s, c, score);
     if (e.type === "player-dash" && trail) {
       field(s, "gift.hero.dash", e.position, "burn");
       trail.count = 2;
