@@ -324,6 +324,9 @@ export interface HudCritical {
 export interface HudState {
   critical?: HudCritical;
   journey?: import("../game/expedition/readout").JourneyReadout;
+  voyage?: import("../game/expedition/ascent").VoyageFacts;
+  battle?: { tick: number; record: import("../hub/records").BattleRecord };
+  eclipse?: ReturnType<typeof import("../game/expedition/eclipse").eclipseStatus>;
   resonance?: ResonanceView;
   pauseTarget?: "inventory";
   entering: boolean;

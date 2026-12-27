@@ -88,6 +88,7 @@
           {{ toPlayerFacingRestoreError(session.restoreError) }}
         </p>
 
+        <DailyShortcut v-if="profile" :profile="profile" />
         <GamePanel title="探索足迹" sigil="codex" :framed="false">
           <button type="button" class="region-card" title="查看区域攻略" @click="go('/journal/exploration')">
             <span class="region-art" aria-hidden="true" />
@@ -147,6 +148,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
 import GameButton from "../components/GameButton.vue";
+import DailyShortcut from "../daily/DailyShortcut.vue";
 import GamePanel from "../components/GamePanel.vue";
 import RestoreOverlay from "../components/RestoreOverlay.vue";
 import HubIcon from "../components/HubIcon.vue";
@@ -156,6 +158,7 @@ import { hallArtEnabled } from "../hallLayers";
 import HubShell from "../components/HubShell.vue";
 import { trySpells } from "../state/trySpell";
 import { growthRows, savedTick } from "../components/hallSummary";
+import { challengeGoal } from "../components/ascent/atlas";
 import { weaverSigil, weaverTheme } from "../components/characters/weaverTheme";
 import { CHARACTERS, characterById, SPELL_VIEWS, formatSeconds, questsFor } from "../data/content";
 import { biomeLabel } from "../adapters/progressionAdapter";
@@ -217,11 +220,16 @@ const canResume = computed(() => sessionActive.value || (!session.value.active &
 const saveProblem = computed(() => !canResume.value && !restorable.value.available && restorable.value.state !== "none");
 const summaryKills = computed(() => hub.session.summary?.kills ?? 0);
 const summaryTime = computed(() => formatSeconds(hub.session.summary?.survivedSeconds ?? 0));
-const objectives = computed(() => profile.value
-  ? questsFor(profile.value).filter((quest) => quest.progress < quest.target).slice(0, 3) : []);
+const challenge = computed(() => profile.value && challengeGoal(profile.value));
+const objectives = computed(() => {
+  if (!profile.value) return [];
+  const goals = questsFor(profile.value).filter(quest => quest.progress < quest.target);
+  if (challenge.value) goals.unshift(challenge.value);
+  return goals.slice(0, 3);
+});
 
 const entries = computed(() => [
-  { id: "adventure", label: "开始冒险", sub: "选择法杖与装配织式", icon: "start", path: "/adventure/prepare", disabled: false },
+  { id: "adventure", label: "开始冒险", sub: challenge.value?.link === "/adventure/prepare" ? challenge.value.title : "选择法杖与装配织式", icon: "start", path: "/adventure/prepare", disabled: false },
   {
     id: "continue",
     label: "继续冒险",
@@ -241,7 +249,7 @@ const entries = computed(() => [
   { id: "characters", label: "角色与技能", sub: character.value.name + " · " + character.value.title, icon: "character", path: "/characters", disabled: false },
   { id: "workshop", label: "魔法工坊", sub: "研究 · 永久法术 · 仓库 · 设施", icon: "workshop", path: "/workshop", disabled: false },
   { id: "grimoire", label: "法术图鉴", sub: totalSpells + " 张织式 · 元素与组合", icon: "grimoire", path: "/grimoire", disabled: false },
-  { id: "journal", label: "冒险日志", sub: "任务 · 成就 · 历史 · 探索", icon: "journal", path: "/journal", disabled: false },
+  { id: "journal", label: "冒险日志", sub: challenge.value ? "星蚀荣誉 · 远征历史" : "任务 · 成就 · 历史 · 探索", icon: "journal", path: "/journal", disabled: false },
 ]);
 
 const shortcuts = computed(() => [

@@ -18,15 +18,24 @@
         <span class="kill-counter"><HudMark icon="kills" />击杀 {{ hud.kills }}</span>
       </div>
       <EncounterBar v-if="hud.boss || hud.keeper" />
-      <div v-if="hud.saveStatus" class="save-status" role="status" aria-live="polite">
+      <EclipseTell v-if="hud.eclipse && !hud.entering && hud.phase==='playing'" />
+      <div v-if="hud.saveStatus && (!hud.eclipse || hud.saveStatus.includes('失败'))" class="save-status" role="status" aria-live="polite">
         {{ hud.perfVisible ? hud.saveStatus : hud.saveStatus.replace(/\s*·\s*Tick\s*\d+$/, '') }}
       </div>
-      <div v-if="hud.toast" class="toast" role="status">{{ hud.toast }}</div>
+      <div v-if="hud.toast && !hud.eclipse" class="toast" role="status">{{ hud.toast }}</div>
     </div>
 
     <div class="hud-right-col">
       <div class="hud-region-info">
-        <div class="region-name"><HudMark icon="compass" /> {{ hud.regionLabel }}</div>
+        <div class="region-name">
+          <small v-if="hud.voyage?.tier" class="eclipse-tier" :data-eclipse-tier="hud.voyage.tier">
+            {{ TIERS[hud.voyage.tier].name }}
+          </small>
+          <HudMark icon="compass" /> {{ hud.regionLabel }}
+        </div>
+        <div v-if="hud.voyage?.oath" class="pledge">
+          <span>{{ oathLabel }}</span> {{ oathProgress(hud.voyage, hud.elapsedSeconds) }}
+        </div>
         <ExpeditionCompass v-if="hud.journey && !hud.boss && !hud.map.open" />
         <div v-else-if="hud.nearestLocation && hud.nearestLocation !== '-'" class="nearest">
           <span>最近</span>{{ hud.nearestLocation }}
@@ -171,7 +180,10 @@ import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { bridge } from "../game/bridge";
 import HudBar from "./HudBar.vue";
 import { formatTime, hud, type HudMapPoi } from "./hud";
+const oathLabel = computed(() => OATHS.find(o => o.id === hud.voyage?.oath)?.name);
 import EncounterBar from "./battleHud/EncounterBar.vue";
+import EclipseTell from "./battleHud/EclipseTell.vue";
+import { TIERS, OATHS, oathProgress } from "../game/expedition/ascent";
 import FieldPrompts from "./battleHud/FieldPrompts.vue";
 import { screenBearing } from "./battleHud/cartography";
 import CriticalHud from "./battleHud/CriticalHud.vue";
@@ -403,6 +415,16 @@ function muteTips(): void {
   letter-spacing: .05em;
 }
 .region-name .rune { color: var(--brass); font-size: 1.28em; }
+.eclipse-tier {
+  font: 700 max(12px,.75em)/1.55 var(--display); color:#efd3ff; white-space:nowrap;
+  margin-right:auto; letter-spacing:.035em;
+}
+.pledge { font-size:max(11px,.9em); line-height:1.5; color:var(--mint); }
+.pledge span { color:var(--brass); margin-right:.36em; }
+@media(max-height:620px),(max-width:930px){
+  .region-name:has(.eclipse-tier) { font-size:1.12em; letter-spacing:0; gap:.26em; }
+  .region-name:has(.eclipse-tier) .rune { display:none; }
+}
 .nearest { margin-top: .26em; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
 .nearest span { margin-right: .7em; color: #abc1bb; }
 .harvest { margin: .37em 0 .9em; display: flex; flex-wrap: wrap; gap: .24em .74em; justify-content: flex-end; }

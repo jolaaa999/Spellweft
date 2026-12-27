@@ -53,8 +53,14 @@
               <div class="stat"><span class="stat-label">累计击杀</span><span class="stat-value">{{ profile.stats.totalKills }}</span></div>
               <div class="stat"><span class="stat-label">最佳存活</span><span class="stat-value">{{ formatSeconds(profile.stats.bestSurvival) }}</span></div>
               <div class="stat"><span class="stat-label">永久法术</span><span class="stat-value">{{ profile.meta.library.unlocked.length }}</span></div>
-              <div class="stat"><span class="stat-label">成就</span><span class="stat-value">{{ achievements }}</span></div>
+              <div class="stat"><span class="stat-label">常规成就</span><span class="stat-value">{{ achievements }}/{{ ACHIEVEMENTS.length }}</span></div>
             </div>
+            <button type="button" class="career-link" @click="navigateTo('/journal/records')">
+              <WorkshopArt item="hourglass" />
+              <span><b>终身战绩</b>　{{ career.partial ? '已记录' : '实战' }} {{ playTime(career.seconds) }}</span>
+              <span>计数成就 <b>{{ tally.earned }}/{{ tally.total }}</b></span>
+              <HubIcon name="chevron" :size="16" />
+            </button>
 
             <GamePanel title="资源与仓库" sigil="gem" class="profile-vault" :framed="false">
               <WorkshopArt item="rune-chest" />
@@ -92,12 +98,17 @@ import WeaverCameo from "../components/characters/WeaverCameo.vue";
 import { ACHIEVEMENTS, characterById, formatSeconds } from "../data/content";
 import { usedSlots } from "@spellweft/progression-core";
 import WorkshopArt from "../components/WorkshopArt.vue";
+import { recordsOf } from "../records";
+import { playTime } from "../components/records/ledger";
+import { medalTally, recordMedals } from "../records/medals";
 import { saveTimeLabel } from "../components/hallSummary";
 import { weaverTheme } from "../components/characters/weaverTheme";
 import { goBack, navigateTo } from "../state/navigation";
 import { hub, requestLogout } from "../state/hubStore";
 
 const profile = computed(() => hub.profile!);
+const career = computed(() => recordsOf(profile.value));
+const tally = computed(() => medalTally(recordMedals(profile.value, career.value)));
 const character = computed(() => characterById(profile.value.selectedCharacterId));
 const characterLevel = computed(() => profile.value.meta.characters[character.value.id]?.level ?? 1);
 const used = computed(() => usedSlots(profile.value.meta.stash));
@@ -110,3 +121,15 @@ const shortAccountId = computed(() => {
   return id.length > 12 ? id.slice(0, 6) + "…" + id.slice(-4) : id;
 });
 </script>
+
+<style scoped>
+.career-link {
+  display: flex; align-items: center; gap: .55em .8em; flex-wrap: wrap; padding: .55em .9em; width: 100%;
+  color: #c6deda; font: inherit; text-align: start; cursor: pointer;
+  background: linear-gradient(100deg, #28625b66, #113a4766); border: 1px solid #82beac4d; border-radius: .65em .25em;
+}
+.career-link:hover, .career-link:focus-visible { background: #2f6c6555; border-color: var(--sw-gold); }
+.career-link :deep(.workshop-art) { width: 2.4em; }
+.career-link b { color: var(--sw-gold); font-weight: 600; }
+.career-link span:nth-of-type(2) { margin-left: auto; }
+</style>

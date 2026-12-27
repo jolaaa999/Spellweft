@@ -7,9 +7,10 @@
           <button type="button" class="back-btn" aria-label="返回" @click="goBack"><HubIcon name="back" :size="18" /></button>
           <div class="page-titles"><h1>{{ title }}</h1></div>
         </div>
-        <nav class="book-nav" :aria-label="title" @keydown="focusChoice($event, 'button', 'row')">
+        <nav class="book-nav" :class="{ 'journal-links': root === '/journal' }"
+             :aria-label="title" @keydown="focusChoice($event, 'button', 'row')">
           <button v-for="[slug, label] in tabs" :key="slug" :aria-current="mode === slug ? 'page' : undefined"
-                  @click="navigateTo(root + (slug === 'index' ? '' : '/' + slug))">{{ label }}</button>
+                  @click="turnPage($event, slug)">{{ label }}</button>
         </nav>
       </header>
       <div :key="mode" class="book-spread"><slot /></div>
@@ -18,12 +19,22 @@
 </template>
 
 <script setup lang="ts">
+import { nextTick } from "vue";
 import { focusChoice } from "./choiceKeys";
 import HubIcon from "../HubIcon.vue";
 import HubShell from "../HubShell.vue";
 import PageBackdrop from "../PageBackdrop.vue";
 import { goBack, navigateTo } from "../../state/navigation";
-defineProps<{ title: string; root: string; mode: string; tabs: string[][] }>();
+const props = defineProps<{ title: string; root: string; mode: string; tabs: string[][] }>();
+
+function turnPage(event: MouseEvent, slug: string) {
+  const host = (event.currentTarget as HTMLElement).closest(".hub-root");
+  navigateTo(props.root + (slug === "index" ? "" : "/" + slug));
+  // App 以路径为 key 重建书页。键盘翻页后在新页签继续左右移焦。
+  if (event.detail === 0) void nextTick(() => {
+    host?.querySelector<HTMLButtonElement>('.book-nav [aria-current="page"]')?.focus({ preventScroll: true });
+  });
+}
 </script>
 
 <style scoped>
@@ -132,6 +143,8 @@ defineProps<{ title: string; root: string; mode: string; tabs: string[][] }>();
 }
 @media (max-width: 920px) {
   .bestiary .book-spread { display: block; overflow: auto; }
+  .book-nav.journal-links { gap: 1px; }
+  .book-nav.journal-links button { padding-inline: .5em; }
 }
 @media (max-width: 760px) {
   .book-spread { display: block; overflow: auto; }

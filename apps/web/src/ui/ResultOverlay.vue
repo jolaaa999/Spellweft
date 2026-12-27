@@ -31,9 +31,10 @@
           <div class="stat"><HudMark icon="xp" /><span class="stat-label">等级</span><span class="stat-value">{{ stats.level }}</span></div>
           <div class="stat"><HudMark icon="timer" /><span class="stat-label">存活</span><span class="stat-value">{{ formatTime(hud.elapsedSeconds) }}</span></div>
         </div>
-        <section v-if="hud.journey" class="route-result" aria-label="本局远征">
-          <span>{{ hud.journey.itinerary.join("　›　") }}</span>
-          <div>猎印 <b>{{ hud.journey.seals }}/{{ hud.journey.required }}</b>　踏盘 <b>{{ hud.journey.trials }}</b>　宝箱 <b>{{ hud.journey.opened }}</b>　冒险开箱 <b>{{ hud.journey.risks }}</b></div>
+        <VoyageRibbon v-if="report" :report="report" :victory="isVictory" />
+        <section v-if="route" class="route-result" aria-label="本局远征">
+          <span>{{ route.itinerary.join("　›　") }}</span>
+          <div>猎印 <b>{{ route.seals }}/{{ hud.journey?.required ?? REQUIRED }}</b>　踏盘 <b>{{ route.trials }}</b>　宝箱 <b>{{ route.opened }}</b>　冒险开箱 <b>{{ route.risks }}</b></div>
         </section>
         <CriticalSummary v-if="hud.critical" :stats="hud.critical" />
 
@@ -68,6 +69,9 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import ResultLedger from "./ResultLedger.vue";
+import VoyageRibbon from "./results/VoyageRibbon.vue";
+import { readableVoyage, voyageReport } from "../hub/components/ascent/voyage";
+import { REQUIRED } from "../game/expedition/progress";
 import HudMark from "./battleHud/HudMark.vue";
 import { ArtLibrary } from "../game/artAssets";
 import { resolveResultTab, type ResultTabDecision } from "./resultFocus";
@@ -77,6 +81,11 @@ import { hub, retrySettlement, returnToHub, startNewRunFromResult } from "../hub
 
 const activeWand = computed(() => hud.wandStash.find(wand => wand.equipped));
 const isVictory = computed(() => hud.phase === "victory");
+const report = computed(() => {
+  const voyage = readableVoyage(hub.lastSettlement?.voyage);
+  return voyage && voyageReport(voyage, isVictory.value, hud.elapsedSeconds);
+});
+const route = computed(() => report.value ?? hud.journey);
 
 const badgeArt = computed(() => ArtLibrary.uiUrl(isVictory.value ? "victory-badge" : "defeat-badge"));
 

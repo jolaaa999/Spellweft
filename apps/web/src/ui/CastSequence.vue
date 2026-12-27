@@ -3,6 +3,9 @@ import { manaLabel } from "../game/spellReadout";
 import CriticalSummary from "./battleHud/CriticalSummary.vue";
 import PreviewTree from "./PreviewTree.vue";
 import { hud } from "./hud";
+import VoyageNote from "./battleHud/VoyageNote.vue";
+import FieldNotes from "./battleHud/FieldNotes.vue";
+import { hub } from "../hub/state/hubStore";
 
 defineProps<{ inventoryMode: boolean }>();
 </script>
@@ -14,6 +17,8 @@ defineProps<{ inventoryMode: boolean }>();
       <span>{{ hud.journey.hint }}</span>
       <small>按 M 查看踏盘、宝箱和猎场，靠近后按 G。猎印集齐，前往祭坛唤醒最终守卫。</small>
     </section>
+    <VoyageNote v-if="!inventoryMode && hud.voyage" />
+    <FieldNotes v-if="hud.battle && hub.profile" :record="hud.battle.record" />
     <CriticalSummary v-if="hud.critical" :stats="hud.critical" rates />
     <div class="section-title"><h3>施法顺序</h3><small>按当前装配展开</small></div>
     <div v-if="hud.preview" class="preview">

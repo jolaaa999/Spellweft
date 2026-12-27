@@ -2,6 +2,7 @@
 import { computed } from "vue";
 import { spellIconUrl } from "../game/spellIcons";
 import type { SettlementView } from "../hub/state/hubStore";
+import { readableVoyage } from "../hub/components/ascent/voyage";
 import WorkshopArt from "../hub/components/WorkshopArt.vue";
 import type { HudSlotView } from "./hud";
 import WandIcon from "./WandIcon.vue";
@@ -20,6 +21,8 @@ const resources = [
   { key: "ore", label: "矿石" },
   { key: "special-crystal", label: "结晶" },
 ] as const;
+
+const study = computed(() => readableVoyage(props.settlement?.voyage)?.study);
 
 // 数量和保留规则由结算层决定，界面不再按胜负自行估算。
 const rows = computed(() => {
@@ -51,6 +54,11 @@ const rows = computed(() => {
         </li>
       </ol>
       <p v-else class="empty">没有装配法术</p>
+      <div v-if="settlement?.battle" class="record-line" aria-label="本局战绩">
+        <span>有效伤害 <b>{{ Math.round(settlement.battle.damage).toLocaleString("zh-CN") }}</b></span>
+        <span>最高连杀 <b>{{ settlement.battle.bestCombo }}</b></span>
+        <span>法术进阶 <b>{{ settlement.battle.evolutions }}</b></span>
+      </div>
     </section>
 
     <section v-if="settlement" class="settlement">
@@ -62,9 +70,17 @@ const rows = computed(() => {
           <dt>{{ entry.label }}</dt><dd><b>{{ entry.value >= 0 ? "+" : "" }}{{ entry.value }}</b></dd>
         </div>
       </dl>
+      <p v-if="settlement.readyDailies" class="daily-reward">
+        每日委托 · {{ settlement.readyDailies }} 份奖励待领取
+      </p>
       <p v-if="settlement.newWandNames?.length" class="collection-reward">
         <WorkshopArt item="wand-rack" />新入藏 · {{ settlement.newWandNames.join("、") }}
       </p>
+    </section>
+    <section v-if="study" class="study-breakdown" aria-label="研究点明细">
+      <h3>研究点明细</h3>
+      <span v-for="entry in study" :key="entry.label">{{ entry.label }} <b>+{{ entry.points }}</b></span>
+      <span v-if="!study.length" class="empty">本局未获得研究点</span>
     </section>
     <p v-if="settlement" class="settle-note">
       {{ victory
@@ -128,6 +144,9 @@ const rows = computed(() => {
 .settle-item dd { order: 2; margin: 0; }
 .settle-item b { color: var(--sw-jade); font: 600 1.14em var(--sw-body); }
 .settle-item.lost b { color: var(--sw-warn); }
+.record-line { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .3em .75em; margin-top: .85em; color: var(--sw-muted); }
+.record-line b { font-weight: 600; color: var(--sw-jade); font-variant-numeric: tabular-nums; }
+.daily-reward { color: var(--sw-gold); margin: .65em 0 0; font-weight: 600; }
 .collection-reward {
   display: flex;
   align-items: center;
@@ -138,6 +157,12 @@ const rows = computed(() => {
   margin: .6em 0 0;
 }
 .collection-reward .workshop-art { width: 2.85em; }
+.study-breakdown {
+  grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: center;
+  gap: .34em 1.03em; padding: .56em 0; border-block: 1px solid var(--sw-rule); color: #cbdddc;
+}
+.study-breakdown h3 { margin: 0; color: var(--sw-gold); font: 600 1.1em var(--sw-display); }
+.study-breakdown b { color: var(--sw-jade); font-weight: 500; }
 .settle-note { grid-column: 1 / -1; margin: 0; color: var(--sw-muted); line-height: 1.65; text-align: center; text-wrap: pretty; }
 @media (max-width: 790px) {
   .ledger { grid-template-columns: 1fr; }

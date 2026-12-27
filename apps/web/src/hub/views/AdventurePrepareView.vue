@@ -8,12 +8,21 @@
           <div class="page-titles"><h1>出发准备</h1></div>
           <span class="objective" title="每站探索宝箱与机关，按 G 挑战精英。任选中继门前往下一站。集齐三枚猎印后在终战祭坛召唤守卫。"><HubIcon name="sword" :size="16" />三域猎印 · 唤醒守卫</span>
         </div>
-        <div class="journey">
-          <template v-if="profile.lastRegion">上次抵达 {{ profile.lastRegion.label }} · {{ biomeLabel(profile.lastRegion.biomeId) }}</template>
-          <template v-else>尚未踏入遗迹</template>
-          <span>已探索 {{ Object.keys(profile.exploration).length }} 处</span>
+        <div class="route-options">
+          <div class="journey">
+            <span v-if="profile.lastRegion">上次抵达 {{ profile.lastRegion.label }} · {{ biomeLabel(profile.lastRegion.biomeId) }}</span>
+            <span v-else>尚未踏入遗迹</span>
+            <span>已探索 {{ Object.keys(profile.exploration).length }} 处</span>
+          </div>
+          <button type="button" class="ascent-trigger" ref="ascentTrigger" aria-haspopup="dialog"
+                  :aria-expanded="picking" @click="openAscent">
+            <MoonSeal :tier="ascent.tier" :lit="campaign.clears[ascent.tier] > 0" />
+            <span>星蚀与誓约</span>
+            <b>{{ choiceLabel(ascent) }}</b><HubIcon name="chevron" :size="14" />
+          </button>
         </div>
       </header>
+      <AscentDialog v-if="picking" :profile="profile" :choice="ascent" @confirm="ascent = $event" @close="closeAscent" />
 
       <div class="bench">
         <WandCollection :profile="profile" :options="options" :selected-id="instance?.instanceId" @choose="chooseWand" />
@@ -111,10 +120,10 @@
         <p class="feedback" :class="{ warning: error || issue || hub.save.state === 'error' }" role="status">{{ error || issue || feedback }}</p>
         <div class="actions">
           <button class="link" type="button" :disabled="!dirty" @click="reset">还原</button>
-          <GameButton label="保存装配" variant="gold" :disabled="!dirty && hub.save.state !== 'error'" @click="save" />
+          <GameButton label="保存装配" variant="gold" :disabled="hub.recordingReward || (!dirty && hub.save.state !== 'error')" @click="save" />
           <GameButton v-if="needsAdventureIndex()" label="重新读取冒险" icon="continue" variant="gold"
                       :loading="hub.readingAdventureIndex" @click="retryAdventureIndex" />
-          <GameButton v-else label="进入遗迹" icon="start" variant="primary" :disabled="!instance || !!issue" @click="start" />
+          <GameButton v-else label="进入遗迹" icon="start" variant="primary" :disabled="hub.recordingReward || !instance || !!issue" @click="start" />
         </div>
       </footer>
     </div>
@@ -127,6 +136,11 @@ import WorkshopArt from "../components/WorkshopArt.vue";
 import { countItem } from "@spellweft/progression-core";
 import { SPELLS } from "@spellweft/game-data";
 import { spellIconUrl } from "../../game/spellIcons";
+import { copyChoice, ordinary, type AscentChoice } from "../../game/expedition/ascent";
+import { campaignOf } from "../growth/campaign";
+import AscentDialog from "../components/ascent/AscentDialog.vue";
+import MoonSeal from "../components/ascent/MoonSeal.vue";
+import { choiceLabel } from "../components/ascent/atlas";
 import GameButton from "../components/GameButton.vue";
 import HubIcon from "../components/HubIcon.vue";
 import HubShell from "../components/HubShell.vue";
@@ -149,6 +163,19 @@ const character = computed(() => characterById(profile.value.selectedCharacterId
 const bonuses = computed(() => permanentBonuses(profile.value));
 const potionStock = computed(() => countItem(profile.value.meta.stash, "item.heal-potion"));
 const carry = ref(Math.min(2, hub.profile ? potionStock.value : 0));
+const campaign = computed(() => campaignOf(profile.value));
+const ascent = ref<AscentChoice>(ordinary());
+const picking = ref(false);
+const ascentTrigger = ref<HTMLButtonElement>();
+function openAscent() {
+  playHubSound("click");
+  picking.value = true;
+}
+async function closeAscent() {
+  picking.value = false;
+  await nextTick();
+  if (!picking.value) ascentTrigger.value?.focus({ preventScroll: true });
+}
 const owned = computed(() => SPELL_VIEWS.filter(spell => profile.value.meta.library.unlocked.includes(spell.id)));
 const libraryQuery = ref("");
 const librarySearch = ref<HTMLInputElement>();
@@ -195,7 +222,8 @@ function leave(action: () => void): void {
 
 let releaseGuard: (() => void) | undefined;
 onMounted(() => { releaseGuard = registerDepartureGuard(leave); });
-onBeforeUnmount(() => releaseGuard?.());
+let left = false;
+onBeforeUnmount(() => { left = true; releaseGuard?.(); });
 
 function chooseWand(id: string): void {
   if (id === instance.value?.instanceId) return;
@@ -261,31 +289,35 @@ function drop(index: number): void {
 watch(() => instance.value?.instanceId, reset, { immediate: true });
 
 const explanations = {
+  "storage": "写入失败，装配草稿已保留，请确认档案状态后再试",
   "unknown-instance": "法杖已不在收藏中，请重新选择",
   "bad-length": "槽位数与法杖容量不符，请还原后重试",
   "spell-not-owned": "请先研究尚未解锁的法术",
   "duplicate-spell": "同一张法术只能装入一次",
 };
-function save(): boolean {
-  if (!instance.value) return false;
-  const result = saveWandLoadout(instance.value.instanceId, [...slots.value]);
+async function save(): Promise<boolean> {
+  if (!instance.value || hub.recordingReward) return false;
+  const id = instance.value.instanceId;
+  const result = await saveWandLoadout(id, [...slots.value]);
   if (!result.ok) {
     error.value = explanations[result.reason];
     return false;
   }
   error.value = "";
-  return true;
+  return id === instance.value?.instanceId && !dirty.value;
 }
 
-function start(): void {
-  if (issue.value || !instance.value || !save()) return;
+async function start(): Promise<void> {
+  if (issue.value || !instance.value || !await save() || left || issue.value) return;
   playHubSound("confirm");
+  const choice = ascent.value;
   requestStartAdventure({
     characterId: character.value.id,
     wandInstanceId: instance.value.instanceId,
     wandId: instance.value.templateId,
     slots: [...slots.value],
     potions: carry.value,
+    ...(choice.tier || choice.oath || choice.sigil ? { ascent: copyChoice(choice) } : {}),
   });
 }
 </script>
@@ -317,7 +349,31 @@ function start(): void {
 .atelier .page-titles h1 { font-size: 1.85em; }
 .atelier .back-btn { width: 34px; height: 34px; color: var(--gold); }
 .objective { color: var(--gold); }
-.journey { gap: 22px; color: var(--mist); font-size: .95em; }
+.route-options, .ascent-trigger { display: flex; align-items: center; }
+.route-options { gap: 1.2em; min-width: 0; }
+.journey { gap: 1em; color: var(--mist); font-size: .95em; min-width: 0; white-space: nowrap; }
+.journey span:first-child { text-overflow: ellipsis; overflow: hidden; }
+.ascent-trigger {
+  flex: none; gap: .64em; padding: .16em .72em .16em .36em;
+  color: var(--gold-bright); border: 1px solid var(--line-gold); border-radius: 19px 4px;
+  background: linear-gradient(105deg, #254e54, #092033);
+}
+.ascent-trigger .moon-seal { width: 2.16em; }
+.ascent-trigger span { font: 600 1.1em var(--display); letter-spacing: .06em; }
+.ascent-trigger b { color: var(--jade); font-weight: 500; }
+.ascent-trigger:hover, .ascent-trigger:focus-visible { border-color: var(--gold); background: #1b4750; }
+@media (max-width: 1160px) {
+  .route-options .journey { display: none; }
+}
+@media (max-width: 840px) {
+  .page-head-main .objective { display: none; }
+}
+@media (max-width: 560px) {
+  .route-options { width: 100%; }
+  .ascent-trigger { flex: 1; min-width: 0; gap: .35em; }
+  .ascent-trigger span { flex: none; }
+  .ascent-trigger b { margin-left: auto; }
+}
 .bench {
   display: grid; flex: 1; min-height: 0;
   grid-template-columns: minmax(224px, 22fr) minmax(0, 51fr) minmax(268px, 27fr);

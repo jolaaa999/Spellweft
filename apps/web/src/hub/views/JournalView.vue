@@ -27,11 +27,27 @@
         <div class="book-line">击败守卫<b>{{ profile.stats.victories }} 次</b></div>
         <div class="book-line">累计击杀<b>{{ profile.stats.totalKills }}</b></div>
         <div class="book-line">最长存活<b>{{ profile.stats.runs ? formatSeconds(profile.stats.bestSurvival) : "暂无记录" }}</b></div>
+        <button type="button" class="census" @click="go('/journal/achievements')">
+          <MoonSeal class="small-portrait" :tier="campaign.highest" :lit="campaign.highest > 0" />
+          <span>
+            <strong>星蚀荣誉</strong>
+            <small>星蚀 {{ campaign.highest }} / {{ lastTier }} 阶 · 誓约 {{ sworn.progress }} / {{ sworn.target }}</small>
+          </span>
+          <HubIcon name="chevron" :size="16" />
+        </button>
         <button v-if="highlight" type="button" class="census" @click="go('/journal/bestiary')">
           <CreaturePortrait :entry="highlight" class="small-portrait" />
           <span>
             <strong>生灵图鉴</strong>
             <small>已目击 {{ knownCount }} / {{ pages.length }}</small>
+          </span>
+          <HubIcon name="chevron" :size="16" />
+        </button>
+        <button type="button" class="census" @click="go('/journal/records')">
+          <WorkshopArt item="hourglass" class="small-portrait" />
+          <span>
+            <strong>终身战绩</strong>
+            <small>{{ career.partial ? '已记录' : '实战' }} {{ playTime(career.seconds) }}</small>
           </span>
           <HubIcon name="chevron" :size="16" />
         </button>
@@ -43,11 +59,17 @@
         <h3 class="spaced">上次冒险</h3>
         <p v-if="recent">{{ outcome(recent) }} · {{ recent.kills }} 击杀 · {{ formatSeconds(recent.survivedSeconds) }}</p>
         <p v-else>结算后会在这里留下记录。</p>
+        <p v-if="lastVoyage" class="jade">{{ choiceLabel(lastVoyage) }}</p>
+        <GameButton v-if="recent" label="查看远征历史" icon="journal" compact @click="go('/journal/history')" />
       </aside>
     </template>
 
+    <DailyBoard v-else-if="mode === 'daily'" :profile="profile" />
+    <CareerBoard v-else-if="mode === 'records'" :profile="profile" />
+
     <template v-else-if="mode === 'bestiary'">
-      <Bestiary :pages="pages" :initial-id="bookmark" @region="openGuide" />
+      <Bestiary :pages="pages" :initial-id="bookmark" @region="openGuide"
+                @records="openRecordPage(profile, { to: 'records', page: 'creatures', id: $event })" />
     </template>
 
     <template v-else-if="mode === 'exploration'">
@@ -133,7 +155,16 @@ import GameButton from "../components/GameButton.vue";
 import HubIcon from "../components/HubIcon.vue";
 import { date, outcome } from "../components/codex/journeyText";
 import { focusChoice, revealChapter } from "../components/codex/choiceKeys";
+import { choiceLabel, honours, lastTier } from "../components/ascent/atlas";
+import { readableVoyage } from "../components/ascent/voyage";
+import MoonSeal from "../components/ascent/MoonSeal.vue";
+import { campaignOf } from "../growth/campaign";
 import JourneyArchive from "../components/codex/JourneyArchive.vue";
+import DailyBoard from "../daily/DailyBoard.vue";
+import CareerBoard from "../components/records/CareerBoard.vue";
+import { recordsOf } from "../records";
+import { playTime } from "../components/records/ledger";
+import { openRecordPage } from "../components/records/links";
 import BookPage from "../components/codex/BookPage.vue";
 import Bestiary from "../components/codex/Bestiary.vue";
 import CreaturePortrait from "../components/codex/CreaturePortrait.vue";
@@ -144,10 +175,16 @@ import { explorationEntries } from "../adapters/progressionAdapter";
 import { navigateTo as go } from "../state/navigation";
 import { hub } from "../state/hubStore";
 
-type Mode = "index" | "quests" | "achievements" | "history" | "exploration" | "bestiary";
+type Mode = "index" | "quests" | "achievements" | "history" | "exploration" | "bestiary" | "daily" | "records";
 const props = defineProps<{ mode: Mode }>();
-const tabs = [["index", "冒险指南"], ["quests", "任务"], ["achievements", "成就"], ["history", "历史"], ["exploration", "区域与敌人"], ["bestiary", "生灵图鉴"]];
+const tabs = [
+  ["index", "冒险指南"], ["quests", "任务"], ["daily", "每日委托"], ["achievements", "成就"],
+  ["records", "终身战绩"], ["history", "历史"], ["exploration", "区域与敌人"], ["bestiary", "生灵图鉴"],
+];
 const profile = computed(() => hub.profile!);
+const career = computed(() => recordsOf(profile.value));
+const campaign = computed(() => campaignOf(profile.value));
+const sworn = computed(() => honours(campaign.value)[1]);
 const guide = ref<HTMLElement>();
 const regionGuide = ref<HTMLElement>();
 const lessonId = ref(0);
@@ -172,6 +209,7 @@ function openGuide(id: string) {
 
 const explorations = computed(() => explorationEntries(profile.value).sort((a, b) => b.firstSeenAt - a.firstSeenAt));
 const recent = computed(() => profile.value.history[0]);
+const lastVoyage = computed(() => readableVoyage(recent.value?.voyage));
 const quests = computed(() => journalQuests(profile.value));
 const nextQuest = computed(() => quests.value.find(goal => goal.progress < goal.target));
 

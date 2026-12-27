@@ -37,12 +37,12 @@
     </template>
 
     <template v-else-if="mode === 'wands'">
-      <aside class="ribbon" @keydown="focusChoice($event, '.book-item')">
+      <aside class="ribbon" ref="collection" @keydown="focusChoice($event, '.book-item')">
         <h3>我的收藏 · {{ wands.length }}</h3>
-        <button v-for="(entry, i) in wands" :key="entry.item.instanceId" class="book-item"
+        <button v-for="entry in wands" :key="entry.item.instanceId" class="book-item" :data-instance="entry.item.instanceId"
                 :aria-pressed="entry.item.instanceId === active?.item.instanceId" @click="wandId = entry.item.instanceId; revealChapter(chapter)">
-          <WandIcon :id="entry.wand.id" class="wand-small" />
-          <span><strong>{{ i + 1 }} · {{ entry.wand.name }}</strong>
+          <WandIcon :id="entry.wand.id" :archetype="wandArt(entry.wand.name)" class="wand-small" />
+          <span><strong>{{ entry.serial }} · {{ entry.wand.name }}</strong>
             <small>{{ entry.item.source === 'loot' ? '胜利带出' : '常备' }} · {{ entry.wand.capacity }} 槽</small>
           </span>
           <small v-if="entry.item.instanceId === profile.selectedWandInstanceId" class="trailing jade">出战</small>
@@ -51,7 +51,7 @@
       </aside>
       <section v-if="active" class="leaf" ref="chapter" tabindex="-1" aria-label="法杖详情">
         <div class="book-lead">
-          <WandIcon :id="active.wand.id" class="book-wand" />
+          <WandIcon :id="active.wand.id" :archetype="wandArt(active.wand.name)" class="book-wand" />
           <div>
             <h2 aria-live="polite">{{ active.wand.name }}</h2>
             <p>{{ active.wand.shuffle ? "装填时洗牌" : "按槽位顺序施法" }} · 每次抽 {{ active.wand.spellsPerCast }} 张</p>
@@ -62,6 +62,7 @@
           <span>法力 <b>{{ active.wand.manaMax }}</b></span><span>每秒回复 <b>{{ +active.wand.manaRegen.toFixed(2) }}</b></span>
           <span>施法 <b>{{ +active.wand.castDelay.toFixed(3) }} 秒</b></span><span>充能 <b>{{ +active.wand.rechargeTime.toFixed(3) }} 秒</b></span>
         </div>
+        <ItemRecord :profile="profile" :subject="active.item" :serial="active.serial" />
         <h3 class="spaced">当前装配 · {{ active.item.slots.length }} 槽</h3>
         <div class="sequence">
           <button v-for="(id, i) in active.item.slots" :key="i" :disabled="!id" @click="id && readSpell(id)">
@@ -86,7 +87,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 import WorkshopArt from "../components/WorkshopArt.vue";
 import { SPELLS } from "@spellweft/game-data";
 import { spellIconUrl } from "../../game/spellIcons";
@@ -96,6 +97,9 @@ import HubIcon from "../components/HubIcon.vue";
 import { focusChoice, revealChapter } from "../components/codex/choiceKeys";
 import SpellIndex from "../components/codex/SpellIndex.vue";
 import BookPage from "../components/codex/BookPage.vue";
+import ItemRecord from "../components/records/ItemRecord.vue";
+import { takeRecordPage } from "../components/records/links";
+import { wandArt } from "../components/records/ledger";
 import CastSequence from "../components/wand/CastSequence.vue";
 import { openingWand, previewLoadout } from "../components/wand/loadout";
 import { SPELL_VIEWS, wandById } from "../data/content";
@@ -106,7 +110,7 @@ import { readSpell, trySpells } from "../state/trySpell";
 import { hub } from "../state/hubStore";
 
 type Mode = "index" | "spells" | "modifiers" | "triggers" | "wands";
-defineProps<{ mode: Mode }>();
+const props = defineProps<{ mode: Mode }>();
 const tabs = [["index", "组合手记"], ["spells", "投射物"], ["modifiers", "修正与多重"], ["triggers", "触发器"], ["wands", "法杖收藏"]];
 const profile = computed(() => hub.profile!);
 const library = computed(() => profile.value.meta.library.unlocked);
@@ -115,9 +119,10 @@ const icon = (id: string) => spellIconUrl(id, SPELLS[id]?.kind);
 const choice = ref(0);
 const pattern = computed(() => patterns[choice.value]);
 const combo = computed(() => readPattern(profile.value, pattern.value));
-const wandId = ref("");
-const wands = computed(() => (profile.value.wandCollection?.instances ?? []).map(item => ({
-  item, wand: openingWand(wandById(item.templateId, profile.value), permanentBonuses(profile.value)),
+const bookmark = props.mode === "wands" && hub.profile ? takeRecordPage(hub.profile, "wands") : undefined;
+const wandId = ref(bookmark?.id ?? "");
+const wands = computed(() => (profile.value.wandCollection?.instances ?? []).map((item, index) => ({
+  item, serial: index + 1, wand: openingWand(wandById(item.templateId, profile.value), permanentBonuses(profile.value)),
 })));
 const active = computed(() => wands.value.find(({ item }) => item.instanceId === (wandId.value || profile.value.selectedWandInstanceId)) ?? wands.value[0]);
 
@@ -127,6 +132,14 @@ const alwaysCastLabel = computed(() => {
 });
 
 const chapter = ref<HTMLElement>();
+const collection = ref<HTMLElement>();
+onMounted(() => {
+  if (!bookmark) return;
+  const selected = collection.value?.querySelector<HTMLButtonElement>('[aria-pressed="true"]');
+  selected?.focus({ preventScroll: true });
+  selected?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  void revealChapter(chapter.value);
+});
 </script>
 
 <style scoped>

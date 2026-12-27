@@ -14,7 +14,7 @@
           <span v-else class="mystery"><HubIcon name="lock" :size="15" /></span>
           <span class="entry-copy">
             <strong>{{ item.known ? item.name : item.trace }}</strong>
-            <span>{{ item.known ? item.rank : '待目击' }}</span>
+            <span>{{ item.known ? item.rank + ' · ' + item.kills + ' 击杀' : '待目击' }}</span>
           </span>
           <HubIcon class="tick" name="chevron" :size="15" />
         </button>
@@ -63,7 +63,7 @@
         <template v-if="active.known">
           <dl class="ledger">
             <div><dt>相遇</dt><dd>{{ active.journeys }}<span> 局</span></dd></div>
-            <div><dt>击败</dt><dd>{{ active.kills }}<span> 次</span></dd></div>
+            <div><dt aria-label="累计击杀">击败</dt><dd>{{ active.kills }}<span> 次</span></dd></div>
           </dl>
           <section aria-label="战斗应对">
             <h3><HubIcon name="sword" :size="18" />应对要领</h3>
@@ -108,6 +108,9 @@
         </section>
         <div class="foot">
           <GameButton label="准备出发" icon="start" variant="gold" compact @click="go('/adventure/prepare')" />
+          <button class="rank-link" type="button" @click="emit('records', active.id)">
+            查看击杀战绩<HubIcon name="chevron" :size="14" />
+          </button>
           <button v-if="unseen" class="seek" type="button" @click="select(unseen, true)">
             下一条线索<HubIcon name="chevron" :size="14" />
           </button>
@@ -129,7 +132,7 @@ import CreaturePortrait from "./CreaturePortrait.vue";
 import FigureShelf from "../figures/FigureShelf.vue";
 
 const props = defineProps<{ pages: CreaturePage[]; initialId?: string }>();
-const emit = defineEmits<{ region: [id: string] }>();
+const emit = defineEmits<{ region: [id: string]; records: [id: string] }>();
 const list = ref<HTMLDivElement>();
 const record = ref<HTMLElement>();
 const selected = ref(props.initialId);
@@ -173,7 +176,7 @@ function centerEntry(focus: boolean) {
 }
 let resize: ResizeObserver | undefined;
 onMounted(() => {
-  centerEntry(false);
+  centerEntry(!!props.initialId);
   if (!list.value || typeof ResizeObserver === "undefined") return;
   resize = new ResizeObserver(() => centerEntry(false));
   resize.observe(list.value);
@@ -226,7 +229,7 @@ section.fieldbook { padding: 0; overflow: hidden; }
   background: linear-gradient(90deg, #0b1e29de, #0c2430ab 94%, #07151cce);
   border-right: 1px solid var(--gold-rule);
 }
-.count, .count span, .plate-head, .telegraphs, .attack, .notes h3, .foot, .seek, .habitat-links button {
+.count, .count span, .plate-head, .telegraphs, .attack, .notes h3, .foot, .seek, .rank-link, .habitat-links button {
   display: flex;
   align-items: center;
   gap: .6em;
@@ -256,7 +259,7 @@ section.fieldbook { padding: 0; overflow: hidden; }
   text-align: left;
 }
 .folio-index { text-align: center; font: 500 .92em Georgia, serif; color: #b69b68; letter-spacing: .08em; }
-.entry-copy { display: grid; gap: .16em; min-width: 0; }
+.entry-copy { display: grid; gap: .16em; min-width: 0; overflow-wrap: anywhere; }
 .entry-copy strong { font-family: var(--display); color: var(--mist); font-size: 1.02em; font-weight: 500; }
 .entry-copy span { font-size: max(12px, .85em); color: var(--dim); }
 .entry.known strong { color: #fff0c9; }
@@ -379,7 +382,7 @@ section.fieldbook { padding: 0; overflow: hidden; }
   border-bottom: 1px solid var(--gold-rule);
   color: var(--mist);
 }
-.ledger div { flex: 1; }
+.ledger div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .ledger div + div { border-left: 1px solid var(--seam); padding-left: 1.8em; }
 .ledger dt { font-size: .9em; }
 .ledger dd { font: 600 1.84em Georgia, var(--display); margin: .18em 0 0; color: var(--aura); }
@@ -395,7 +398,7 @@ section.fieldbook { padding: 0; overflow: hidden; }
 .attack small { color: var(--mist); font-size: .86em; margin-left: .64em; }
 .attack strong { color: var(--gold-bright); font-weight: 500; margin-left: auto; }
 .habitat-links { display: flex; flex-wrap: wrap; gap: .36em .56em; }
-.habitat-links button, .foot .seek {
+.habitat-links button, .foot :is(.seek, .rank-link) {
   padding: .45em .62em;
   background: transparent;
   border: 0;
@@ -405,7 +408,7 @@ section.fieldbook { padding: 0; overflow: hidden; }
   border-bottom: 1px solid #7cb5b460;
   gap: .15em;
 }
-.habitat-links button:hover, .foot .seek:hover { color: var(--gold-bright); border-color: var(--gold); }
+.habitat-links button:hover, .foot :is(.seek, .rank-link):hover { color: var(--gold-bright); border-color: var(--gold); }
 .foot { flex-wrap: wrap; }
 .foot .gbtn { margin-top: 0; }
 @media (prefers-reduced-motion: no-preference) {

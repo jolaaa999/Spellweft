@@ -16,7 +16,9 @@
               @click="select(spell.id)">
         <img :src="icon(spell.id)" alt="" />
         <span><strong>{{ spell.name }}</strong><small>{{ SPELL_KIND_NAMES[spell.kind] }} · {{ manaLabel(spell.manaCost) }}</small></span>
-        <span class="trailing" :class="{ jade: known(spell.id) }">{{ known(spell.id) ? "已解锁" : "待研究" }}</span>
+        <span class="trailing" :class="{ jade: known(spell.id) }">
+          {{ known(spell.id) ? "已解锁" : goal?.spellId === spell.id ? "研习目标" : "待研究" }}
+        </span>
       </button>
     </div>
     <template v-if="!spells.length">
@@ -33,6 +35,7 @@
     </div>
     <p>{{ selected.summary }}</p>
     <GameButton label="免费试射" icon="arcane" @click="trySpells([selected.id])" />
+    <ItemRecord :profile="profile" :subject="selected" />
     <p v-for="line in selected.behavior" :key="line">{{ line }}</p>
     <div class="book-line"><span>{{ selected.manaCost < 0 ? '回复法力' : '法力消耗' }}</span><b>{{ Math.abs(selected.manaCost) }}</b></div>
     <div v-if="selected.damage !== null" class="book-line">基础伤害 <b>{{ selected.damage }}</b></div>
@@ -41,10 +44,15 @@
     <div v-if="selected.lifetime !== null" class="book-line">持续时间 <b>{{ selected.lifetime }} 秒</b></div>
     <div v-if="selected.explosion" class="book-line">爆炸 <b>{{ selected.explosion.damage }} 伤害 · 半径 {{ selected.explosion.radius }}</b></div>
     <template v-if="!known(selected.id) && research">
-      <h3 class="spaced">研究所需</h3>
+      <div class="study-heading spaced">
+        <h3>研究所需</h3>
+        <ResearchBookmark v-if="!research.completed" :project="research.project" :target="goal?.id" />
+      </div>
       <p>{{ research.project.cost.researchPoints }} 研究点 · {{ materialCost }}</p>
-      <p v-if="!research.prereqMet">先研究 {{ research.missingPrereqs.map(id => researchProject(id)?.name).join("、") }}</p>
+      <p v-if="!research.prereqMet">先研究 {{ prerequisites }}</p>
       <p v-else :class="{ jade: research.affordable }">{{ research.affordable ? '资源充足，可以研究' : '资源尚未集齐' }}</p>
+      <p v-if="path && path.steps.length > 1">含前置共 {{ path.steps.length }} 项。</p>
+      <p v-if="shortfall" class="missing">合计还缺 {{ shortfall }}</p>
       <GameButton label="前往研究台" variant="gold" icon="research" @click="studySpell(selected.id)" />
     </template>
     <GameButton v-else label="前往装配" variant="gold" icon="start" @click="go('/adventure/prepare')" />
@@ -60,6 +68,9 @@ import { ELEMENTS, manaLabel, matchesSpell, RESOURCE_META, SPELL_KIND_NAMES, SPE
 import { navigateTo as go } from "../../state/navigation";
 import { studySpell, takeSpellSelection, trySpells } from "../../state/trySpell";
 import GameButton from "../GameButton.vue";
+import ItemRecord from "../records/ItemRecord.vue";
+import ResearchBookmark from "../workshop/ResearchBookmark.vue";
+import { researchPath } from "../workshop/researchPath";
 import { usesLabel } from "../wand/loadout";
 import { focusChoice, revealChapter } from "./choiceKeys";
 import FolioDial from "./FolioDial.vue";
@@ -95,6 +106,12 @@ const research = computed(() => {
   const project = selected.value && researchProject(selected.value.id);
   return project ? researchCheck(props.profile, project) : null;
 });
+const goal = computed(() => researchPath(props.profile)?.goal);
+const path = computed(() => research.value ? researchPath(props.profile, research.value.project.id) : null);
+const prerequisites = computed(() => path.value?.steps.slice(0, -1).map(step => step.project.name).join(" → ") ||
+  research.value?.missingPrereqs.map(id => researchProject(id)?.name).join("、"));
+const shortfall = computed(() => path.value?.costs.filter(cost => cost.missing > 0)
+  .map(cost => cost.missing + " " + cost.name).join("、"));
 const materialCost = computed(() => Object.entries(research.value?.project.cost.resources ?? {})
   .map(([id, amount]) => amount + " " + RESOURCE_META[id as keyof typeof RESOURCE_META].name).join(" · "));
 
@@ -115,7 +132,9 @@ watch([query, filter, onlyOwned], () => {
 });
 onMounted(() => {
   if (!selectedId.value) return;
-  list.value?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: "nearest" });
+  const entry = list.value?.querySelector<HTMLButtonElement>('[aria-pressed="true"]');
+  entry?.focus({ preventScroll: true });
+  entry?.scrollIntoView({ block: "nearest" });
   void revealChapter(details.value);
 });
 </script>
@@ -135,6 +154,8 @@ input[type=search] {
 input[type=search]::placeholder { color: var(--mist); }
 input:focus-visible { outline: 2px solid var(--jade); outline-offset: 1px; }
 .margin-notes .gbtn { margin-bottom: .9em; }
+.study-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .5em; }
+.margin-notes .missing { color: var(--sw-warn, #ff9a80); }
 @media (max-width: 760px) {
   .leaf .spell-list { max-height: min(45vh, 320px); overflow: auto; }
 }
