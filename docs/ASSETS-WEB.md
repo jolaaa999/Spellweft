@@ -21,4 +21,6 @@ AI-generated concept sheet, revised for Spellweft. 晶岩巨兽、菌冠女王�
 
 ## 音频
 
-Kenney 的 Interface Sounds、Impact Sounds、RPG Audio。项目使用的采样、来源和对应文件列在 [audio-sources.md](audio-0.1/ASSET_LICENSES.md)。原始说明见 [Interface Sounds](../apps/web/public/assets/audio/LICENSE-interface.txt)、[Impact Sounds](../apps/web/public/assets/audio/LICENSE-impact.txt) 和 [RPG Audio](../apps/web/public/assets/audio/LICENSE-rpg.txt)。
+大厅的《灯下遗迹》和冒险的《织径》为咒织使用 OpenAI Sound 生成的原创器乐，随游戏离线提供。
+
+音效采样来自 Kenney 的 Interface Sounds、Impact Sounds、RPG Audio。项目使用的采样、来源和对应文件列在 [audio-sources.md](audio-0.1/ASSET_LICENSES.md)。原始说明见 [Interface Sounds](../apps/web/public/assets/audio/LICENSE-interface.txt)、[Impact Sounds](../apps/web/public/assets/audio/LICENSE-impact.txt) 和 [RPG Audio](../apps/web/public/assets/audio/LICENSE-rpg.txt)。
