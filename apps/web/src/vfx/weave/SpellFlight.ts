@@ -253,6 +253,8 @@ export class SpellFlight {
     // 法术身份不覆盖弹道修正。改成水滴、旋轮、重锤等时，基础牌仅在内部发光。
     const head = needle || bolt ? this.art?.shape : undefined;
     const solar = head === Shape.Sunburst, fork = head === Shape.Thunderhead, lance = head === Shape.RimeLance;
+    // 对应 Flux 的焰、冰、雷、毒、奥术与治愈分支。回旋、反弹和介质只能改形，不能改元素。
+    const material = solar || flame ? 1 : ice ? 2 : spark ? 3 : this.element === "poison" ? 4 : c===palette.mend ? 6 : 5;
     // 连发时只收起边饰。弹心保持实色和模拟坐标，宽度不借共鸣阶位反复放大。
     const stage = batch.stage ?? 0;
     const bloom = minimal ? 1 : 1+.061/(1+this.overlap);
@@ -296,15 +298,15 @@ export class SpellFlight {
     }
     // 薄壳、热芯和折光脊沿同一弹位。十二枚径向火矢在最低档也各用一片流动火丝。
     if (head !== undefined) {
-      batch.stamp(head,x,y,z,w*length,w*width,angle,c.ink,.994,false,swirl,true);
+      batch.stamp(head,x,y,z,w*length,w*width,angle,c.ink,.994,false,swirl,true,material);
     } else if (jet) {
       batch.stamp(Shape.Cinder,x,y,z,w*length,w*width,angle,
-        ray ? 0xff9713 : minimal ? 0xff7812 : 0xff420c,.998,false,swirl,true);
+        ray ? 0xff9713 : minimal ? 0xff7812 : 0xff420c,.998,false,swirl,true,material);
     } else if (briar) {
       batch.stamp(Shape.Bramble,x,y,z,w*length,w*width,angle,
-        minimal ? 0x8aeb34 : 0x14e88b,.99,false,swirl,true);
+        minimal ? 0x8aeb34 : 0x14e88b,.99,false,swirl,true,material);
     } else {
-      batch.stamp(shape,x,y,z,w*length,w*width,turn,tone,.992,false,0,true);
+      batch.stamp(shape,x,y,z,w*length,w*width,turn,tone,.992,false,swirl,true,material);
     }
     if (!minimal || (drop && medium)) {
       const wide = hammer || wheel || pod;
@@ -321,9 +323,9 @@ export class SpellFlight {
           w*.668,w*1.17,angle,c.light,.92,false,swirl);
       } else if (fork || lance) {
         batch.stamp(fork ? Shape.Discharge : Shape.IceVein,x,y,z,w*length*.914,w*width*(fork ? .75 : .47),
-          angle,c.light,.931,false,swirl);
+          angle,c.light,.782,false,swirl);
       } else {
-        batch.stamp(etchOf(c),x,y,z,w*axial,w*cross,angle+twist,cut,.993,false,swirl+(jet || briar ? .26 : 0));
+        batch.stamp(etchOf(c),x,y,z,w*axial,w*cross,angle+twist,cut,.74,false,swirl+(jet || briar ? .26 : 0));
       }
 
       if (shine && (spark || ice || flame || briar || c === palette.arcane)) {
