@@ -85,13 +85,13 @@ type Contact = Extract<CombatEvent, { type: "player-hit" | "projectile-hit" }>;
 
 /** Damage is already resolved. Treat a field tick as a glint even when several surfaces overlap. */
 export function contactWeight(hit: Contact) {
-  if (!(hit.damage > 0)) return 0;
+  if (!(hit.damage > 0) || !Number.isFinite(hit.damage)) return 0;
   if (hit.type === "projectile-hit" && (hit.source === "field" || hit.source === "surface")) {
     return hit.critical ? .31 : .14;
   }
   if (hit.critical) return 1;
   const heavy = hit.type === "player-hit" ? 15 : 32;
-  return hit.damage >= heavy ? .82 : .44 + .19 * unit(hit.damage / heavy);
+  return hit.damage >= heavy ? .84 : .49 + .22 * unit(hit.damage / heavy);
 }
 
 export class ContactResponse {
@@ -100,9 +100,9 @@ export class ContactResponse {
   private change = 0;
 
   strike(force: number) {
-    if (force <= 0) return;
+    if (!(force > 0) || !Number.isFinite(force)) return;
     // A salvo resolves all damage in combat. Its visible recoil gets one peak.
-    if (this.power >= force && this.age < .072) return;
+    if (this.power >= force && this.age < .104) return;
     if (this.power > force && this.age < .13) return;
     this.power = force;
     this.age = 0;
@@ -111,9 +111,10 @@ export class ContactResponse {
   advance(m: Motion, dt: number) {
     if (!this.power) return;
     this.age += dt;
-    const u = this.age / (.121 + .113 * this.power);
-    m.hurt = this.power * (1 - ease((u - .12) / .64));
-    m.rebound = this.power * pulse(u, .34, .695, 1);
+    // 保留约两帧压身，立刻还力。轻触比暴击更快回正，持续场仍只给微光。
+    const u = this.age / (.105 + .121 * this.power);
+    m.hurt = this.power * (1 - ease((u - .17) / .49));
+    m.rebound = this.power * pulse(u, .32, .66, 1);
     if (u >= 1) this.power = 0;
   }
 
@@ -137,6 +138,6 @@ export class ContactResponse {
 /** Local Y compression about the foot plane with an approximately constant volume. */
 export function compression(m: Motion) {
   const hurt = m.hurt;
-  const recoil = .051 * hurt + .057 * hurt ** 3 - .044 * (m.rebound ?? 0);
+  const recoil = .057 * hurt + .057 * hurt ** 3 - .041 * (m.rebound ?? 0);
   return 1 - (recoil + .104 * (m.gather ?? 0)) * (1 - m.fall);
 }
