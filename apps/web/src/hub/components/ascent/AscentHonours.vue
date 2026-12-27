@@ -44,6 +44,8 @@
         </span>
       </div>
     </div>
+    <VigilAtlas v-if="campaign.clears[lastTier]" :campaign="campaign" />
+    <p v-else class="vigil-lock"><HubIcon name="lock" :size="14" />通关星蚀 VI 后开放星冕远征与六域星图。</p>
   </section>
 </template>
 
@@ -58,6 +60,7 @@ import WorkshopArt from "../WorkshopArt.vue";
 import WeaverCameo from "../characters/WeaverCameo.vue";
 import EclipseChart from "./EclipseChart.vue";
 import MoonSeal from "./MoonSeal.vue";
+import VigilAtlas from "./VigilAtlas.vue";
 import { honours, lastTier, oathArt, tierRecord } from "./atlas";
 
 const props = defineProps<{ profile: HubProfile }>();
@@ -107,6 +110,8 @@ const reward = computed(() => SIGILS.find(item => item.tier === tier.value));
 .vows b, .heroes b, .record-title strong { color: var(--jade); font-weight: 500; }
 .honours .records-heading { margin: 1em 0 .2em; font-size: 1.2em; }
 .records-heading small { font: 400 .8em var(--sans); margin-left: .5em; letter-spacing: normal; }
+.honours .vigil-atlas, .honours .vigil-lock { margin-top: 1em; border-top: 1px solid var(--seam); }
+.honours .vigil-lock { display: flex; align-items: center; gap: .48em; font-size: .92em; color: var(--mist); padding-top: .76em; }
 .records { padding: .76em 0 0; }
 .record-title h3 { font-size: 1.19em; }
 .record-title span { color: var(--muted); }

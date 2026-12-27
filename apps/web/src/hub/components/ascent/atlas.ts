@@ -1,6 +1,7 @@
-import { MAX_TIER, OATHS, SIGILS, TIERS, type AscentChoice, type OathId } from "../../../game/expedition/ascent";
+import { ALL_SIGILS, MAX_TIER, OATHS, TIERS, type AscentChoice, type OathId } from "../../../game/expedition/ascent";
 import { CHARACTERS, formatSeconds, type HubProfile, type QuestView } from "../../data/content";
 import { campaignOf, unlockedTier, type Campaign } from "../../growth/campaign";
+import { vigilAtlas } from "./vigilAtlas";
 
 export const lastTier = MAX_TIER;
 export const oathArt = { runes: "rune-slab", risk: "rune-chest", haste: "hourglass" } as const;
@@ -10,8 +11,8 @@ export function oathName(id: OathId | null): string {
 }
 
 export function choiceLabel(choice: AscentChoice): string {
-  const sigil = SIGILS.find(item => item.id === choice.sigil);
-  return [TIERS[choice.tier].name, choice.dual && "双猎", choice.oath && oathName(choice.oath), sigil?.name].filter(Boolean).join(" · ");
+  const sigil = ALL_SIGILS.find(item => item.id === choice.sigil);
+  return [TIERS[choice.tier].name, choice.vigil && "星冕远征", choice.dual && "双猎", choice.oath && oathName(choice.oath), sigil?.name].filter(Boolean).join(" · ");
 }
 
 export function tierRecord(campaign: Campaign, tier: number): string {
@@ -60,6 +61,13 @@ export function challengeGoal(profile: HubProfile): QuestView | undefined {
   if (hero) return {
     id: "ascent.hero", title: "三星同辉", description: "让" + hero.name + "也通关 " + TIERS[lastTier].name + "。",
     progress: heroes.progress, target: heroes.target, unit: " 人", link: "/characters",
+  };
+  const next = vigilAtlas(campaign).prizes.find(item => !item.owned);
+  if (next) return {
+    id: "ascent.vigil." + next.vigilGoal, title: "星冕远征 · " + next.name,
+    description: next.condition + "，解锁出发星印「" + next.name + "」。",
+    progress: next.count, target: next.target, unit: next.vigilGoal === "heroes" ? " 人" : next.vigilGoal === "regions" ? " 域" : " 胜",
+    link: "/journal/achievements",
   };
   return {
     id: "ascent.record", title: "星蚀荣誉", description: TIERS[lastTier].name + " · " + tierRecord(campaign, lastTier) + "，查看各阶战绩。",

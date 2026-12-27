@@ -6,7 +6,8 @@
         <div class="page-head-main">
           <button type="button" class="back-btn" aria-label="返回大厅" @click="goBack"><HubIcon name="back" :size="18" /></button>
           <div class="page-titles"><h1>出发准备</h1></div>
-          <span class="objective" title="每站探索宝箱与机关，按 G 挑战精英。任选中继门前往下一站。集齐三枚猎印后在终战祭坛召唤守卫。"><HubIcon name="sword" :size="16" />三域猎印 · 唤醒守卫</span>
+          <span v-if="ascent.vigil" class="objective" title="每站取得猎印后，在猎场守满三拍。离阵保留进度，击败最终守卫才算通关。"><HubIcon name="star" :size="16" />三站守印 · 唤醒守卫</span>
+          <span v-else class="objective" title="每站探索宝箱与机关，按 G 挑战精英。任选中继门前往下一站。集齐三枚猎印后在终战祭坛召唤守卫。"><HubIcon name="sword" :size="16" />三域猎印 · 唤醒守卫</span>
         </div>
         <div class="route-options">
           <button type="button" class="gear-trigger" :class="{ worn: !!gear, unlocked: readyRelics > 0 }"
@@ -21,8 +22,11 @@
             <span>已探索 {{ Object.keys(profile.exploration).length }} 处</span>
           </div>
           <button type="button" class="ascent-trigger" ref="ascentTrigger" aria-haspopup="dialog"
+                  :class="{ crowned: ascent.vigil }" :title="choiceLabel(ascent)"
+                  :aria-label="'星蚀与誓约，' + choiceLabel(ascent)"
                   :aria-expanded="picking" @click="openAscent">
-            <MoonSeal :tier="ascent.tier" :lit="campaign.clears[ascent.tier] > 0" />
+            <CrownDial v-if="ascent.vigil" :realms="vigilRealms" />
+            <MoonSeal v-else :tier="ascent.tier" :lit="campaign.clears[ascent.tier] > 0" />
             <span>星蚀与誓约</span>
             <b>{{ choiceLabel(ascent) }}</b><HubIcon name="chevron" :size="14" />
           </button>
@@ -149,6 +153,8 @@ import { relicById } from "../../game/relics/catalog";
 import RelicIcon from "../components/relics/RelicIcon.vue";
 import AscentDialog from "../components/ascent/AscentDialog.vue";
 import MoonSeal from "../components/ascent/MoonSeal.vue";
+import CrownDial from "../components/ascent/CrownDial.vue";
+import { vigilAtlas } from "../components/ascent/vigilAtlas";
 import { choiceLabel } from "../components/ascent/atlas";
 import GameButton from "../components/GameButton.vue";
 import HubIcon from "../components/HubIcon.vue";
@@ -178,6 +184,7 @@ const bonuses = computed(() => permanentBonuses(profile.value));
 const potionStock = computed(() => countItem(profile.value.meta.stash, "item.heal-potion"));
 const carry = ref(Math.min(2, hub.profile ? potionStock.value : 0));
 const campaign = computed(() => campaignOf(profile.value));
+const vigilRealms = computed(() => vigilAtlas(campaign.value).realms);
 const ascent = ref<AscentChoice>(ordinary());
 const picking = ref(false);
 const ascentTrigger = ref<HTMLButtonElement>();
@@ -376,11 +383,15 @@ async function start(): Promise<void> {
 .gear-trigger.unlocked, .gear-trigger:hover { color: var(--gold-bright); border-color: var(--line-gold); }
 .gear-trigger.worn { color: var(--jade); border-color: #72c4b084; background: #0d342fba; }
 .ascent-trigger {
-  flex: none; gap: .64em; padding: .16em .72em .16em .36em;
+  min-width: 0; flex: 0 1 auto; gap: .64em; padding: .16em .72em .16em .36em;
   color: var(--gold-bright); border: 1px solid var(--line-gold); border-radius: 19px 4px;
   background: linear-gradient(105deg, #254e54, #092033);
 }
-.ascent-trigger .moon-seal { width: 2.16em; }
+.ascent-trigger :is(.moon-seal,.crown-dial) { width: 2.16em; flex: none; }
+.ascent-trigger.crowned { border-color: var(--jade); background: linear-gradient(105deg,#17484c,#10243a); }
+.ascent-trigger .crown-dial { width: 2.44em; }
+.ascent-trigger :is(.hub-icon, span) { flex: none; }
+.ascent-trigger b { min-width: 0; line-height: 1.35; text-align: start; text-wrap: pretty; }
 .ascent-trigger span { font: 600 1.1em var(--display); letter-spacing: .06em; }
 .ascent-trigger b { color: var(--jade); font-weight: 500; }
 .ascent-trigger:hover, .ascent-trigger:focus-visible { border-color: var(--gold); background: #1b4750; }
@@ -400,6 +411,7 @@ async function start(): Promise<void> {
   .route-options { width: 100%; }
   .ascent-trigger { flex: 1; min-width: 0; gap: .35em; }
   .ascent-trigger span { flex: none; }
+  .ascent-trigger.crowned span { display: none; }
   .ascent-trigger b { margin-left: auto; }
 }
 .bench {

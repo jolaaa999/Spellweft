@@ -23,7 +23,7 @@ import type { GameApp, GameBootOptions, RunSummary } from "../../game/GameApp";
 import { bridge } from "../../game/bridge";
 import { hud } from "../../ui/hud";
 import { copyChoice, ordinary, type AscentChoice, type VoyageResult } from "../../game/expedition/ascent";
-import { choiceAllowed } from "../growth/campaign";
+import { campaignOf, choiceAllowed } from "../growth/campaign";
 import { playHubSound, setHubVolume } from "./hubAudio";
 import { confirmAction, navigateTo, openModal } from "./navigation";
 import { isRunSettled, markRunSettled, probeAdventureSave, resolveSettledRunId } from "../adapters/adventureProbe";
@@ -1294,6 +1294,7 @@ async function startAdventure(loadout: FrozenLoadout, force: boolean, resume = f
     availableSpells: [...hub.profile.meta.library.unlocked],
     ascent: resume ? ordinary() : copyChoice(loadout.ascent ?? ordinary()),
     acceptAscent: choice => !!hub.profile && choiceAllowed(hub.profile, choice),
+    vigilChart: { ...campaignOf(hub.profile).vigil?.regions },
     relic: resume ? undefined : activeRelic(hub.profile),
     acceptRelic: gear => !!hub.profile && canRestoreRelic(hub.profile, gear),
     profileKey: adapter?.runId,
