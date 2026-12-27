@@ -105,6 +105,17 @@ it("保存中聚焦结算容器，失败和重试成功后均在按钮解除禁�
     hub.closing = false;
     await nextTick();
     expect(focused).toBe("btn primary");
+    for (const key of ["Enter", " "]) {
+      const hold = Object.assign(new Event("keydown", { cancelable: true }), { key, repeat: true });
+      document.dispatchEvent(hold);
+      expect(hold.defaultPrevented).toBe(true);
+      const separate = Object.assign(new Event("keydown", { cancelable: true }), { key, repeat: false });
+      document.dispatchEvent(separate);
+      expect(separate.defaultPrevented).toBe(false);
+    }
+    const arrow = Object.assign(new Event("keydown", { cancelable:true }), { key:"ArrowDown", repeat:true });
+    document.dispatchEvent(arrow);
+    expect(arrow.defaultPrevented).toBe(false);
   } finally {
     app.unmount();
     hud.phase = previous;
