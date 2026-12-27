@@ -90,11 +90,34 @@ describe("大厅控件与读屏信息", () => {
     }
   });
 
-  it("未保存时如实显示状态，画质和缩放各呈现一个已选值", async () => {
+  it("未保存时如实显示状态，画面各组分别呈现唯一且正确的选中值", async () => {
+    function checkGroup(html: string, label: string, expected: string) {
+      const group = html.split('role="group" aria-label="' + label + '"');
+      expect(group, label).toHaveLength(2);
+      const markup = group[1].split("</div>")[0];
+      const items = [...markup.matchAll(/<button\b[^>]*aria-pressed="(true|false)"[^>]*>\s*([^<]+?)\s*<\/button>/g)];
+      expect(items, label).toHaveLength(3);
+      expect(items.filter(row => row[1] === "true").map(row => row[2].trim()), label).toEqual([expected]);
+    }
     const html = await renderToString(createSSRApp(SettingsView));
     expect(html).toContain("尚未保存");
     expect(html).not.toContain("已自动保存");
-    expect(html.match(/aria-pressed="true"/g)).toHaveLength(2);
+    checkGroup(html, "画质", "高");
+    checkGroup(html, "界面缩放", "100%");
+    checkGroup(html, "法术表现", "绚丽");
+    checkGroup(html, "引路萤火", "自动");
+    const profile = hub.profile!;
+    const before = profile.settings;
+    try {
+      profile.settings = { ...before, quality: "low", uiScale: 1.1, spellFlair: "soft", guideMode: "tracked" };
+      const changed = await renderToString(createSSRApp(SettingsView));
+      checkGroup(changed, "画质", "低");
+      checkGroup(changed, "界面缩放", "110%");
+      checkGroup(changed, "法术表现", "柔和");
+      checkGroup(changed, "引路萤火", "仅追踪");
+    } finally {
+      profile.settings = before;
+    }
   });
 
   it("危险操作有命名对话框，取消排列在确认之前", async () => {
