@@ -303,8 +303,8 @@ export class SpellFlight {
       batch.stamp(Shape.Bramble,x,y,z,w*length,w*width,angle,
         minimal ? 0x8aeb34 : 0x14e88b,.982,false,swirl);
     } else {
-      const cover = shape===Shape.Pearl ? .75 : minimal ? .95 : ice && needle ? .539 : kite ? .676
-        : pod || drop ? .618 : bolt ? .557 : dart ? .609 : 1;
+      const cover = shape===Shape.Pearl ? .88 : minimal ? .98 : ice && needle ? .83 : kite ? .81
+        : pod || drop ? .80 : bolt ? .84 : dart ? .81 : 1;
       batch.stamp(shape,x,y,z,w*length,w*width,turn,tone,cover);
     }
     if (!minimal || (drop && medium)) {

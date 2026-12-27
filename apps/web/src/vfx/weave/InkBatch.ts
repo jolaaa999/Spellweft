@@ -322,7 +322,7 @@ void main(void) {
   float alpha = min(.99,s*(.46+.54*opacity));
   // 亮部仍保留本元素色相，火焰不偏蓝，冰刺不显黄。颜色始终按覆盖率预乘。
   vec3 glint = mix(sqrt(max(tint.rgb,vec3(0.))),vec3(1.),.65);
-  vec3 pigment = mix(tint.rgb,glint,clamp(hot,0.,.82));
+  vec3 pigment = mix(tint.rgb,glint,clamp(hot,0.,.73));
   gl_FragColor = vec4(pigment*shade*alpha,alpha);
 #else
   gl_FragColor = vec4(mix(tint.rgb,vec3(1.),hot)*s,min(.98,s*opacity));

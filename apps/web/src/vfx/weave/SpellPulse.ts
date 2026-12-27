@@ -455,7 +455,7 @@ export function fieldSeal(b: InkBatch, f: VfxField, quality: number, clarity: nu
   const fade = left*left*(3-2*left);
   // clarity² 是局部重叠数的倒数。叠放时先减薄铺色，窄边单独保底。
   // 末段只退亮度，作用半径不跟着收缩。低档同样绘制原来的两片地纹。
-  const edge = (.33+.59*clarity*clarity)*fade;
+  const edge = (.50+.47*clarity*clarity)*fade;
   const fill = (.16+.32*clarity)*clarity*fade*(1-.56*pressure);
   const a = .84*clarity*fade*(1-.48*pressure);
   b.stamp(fieldShape[f.kind],x,.074,z,r,r,0,c.light,edge,true);

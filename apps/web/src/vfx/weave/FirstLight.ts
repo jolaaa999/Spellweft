@@ -64,9 +64,9 @@ vec3 firstLight(vec2 p, float k, float aa) {
     shade = .76+.23*smoothstep(-.14,.095,slope);
   }
   float body = 1.-smoothstep(-aa,aa,d);
-  float outline = 1.-smoothstep(.059-aa,.059+aa,d);
+  float outline = 1.-smoothstep(.085-aa,.085+aa,d);
   float hot = clamp(heat+.34*rim(d+.08,.069),0.,.85);
-  float tone = mix(.28,min(1.,shade+.31*hot),body);
-  return vec3(cap*(.91*outline+.22*body),body*hot,tone);
+  float tone = mix(.19,min(1.,shade+.29*hot),body);
+  return vec3(cap*(.95*outline+.34*body),body*hot,tone);
 }
 `;

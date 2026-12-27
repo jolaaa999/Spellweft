@@ -341,8 +341,8 @@ export class SpellLayer {
     this.ink.cover = actor ? .38 : 0;
     for (const path of this.visible) {
       // 单次扇射的相邻弹头要有足够亮度，重叠密集后再迅速衰减。
-      const attenuation = .31+.40*Math.max(0,Math.min(1,(path.overlap-4)/5));
-      this.ink.gain = 1/(1+attenuation*path.overlap);
+      const attenuation = .235+.30*Math.max(0,Math.min(1,(path.overlap-4)/5));
+      this.ink.gain = Math.max(.30,1/(1+attenuation*path.overlap));
       path.core(this.ink,now,this.chords.frame,pressure);
     }
     this.ink.gain = 1;
