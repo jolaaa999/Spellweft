@@ -35,6 +35,9 @@ if (import.meta.hot) import.meta.hot.dispose(() => {
 
 function ensure(): AudioContext | null {
   if (typeof window === "undefined" || !visible || (typeof document !== "undefined" && document.hidden)) return null;
+  if (context?.state === "closed") releaseButtons();
+  // 被动导航、异步回调或恢复可见性都不能代替用户激活设备。
+  if ((!context || context.state === "suspended") && window.navigator?.userActivation?.isActive === false) return null;
   const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   if (!Ctor) return null;
   if (!context) {
@@ -80,7 +83,11 @@ function tone(freq: number, to: number, duration: number, gainValue: number, typ
 
 export function playHubSound(kind: SoundKind): void {
   if (volume <= 0) return;
-  if (kind === "hover") tone(880, 1040, 0.07, 0.018, "triangle");
+  // 悬停只使用已有的通路，绝不创建或唤醒 AudioContext，也不积压提示音。
+  if (kind === "hover") {
+    if (context?.state !== "running") return;
+    tone(880, 1040, 0.07, 0.018, "triangle");
+  }
   if (kind === "click") tone(520, 300, 0.11, 0.06, "triangle");
   if (kind === "confirm") {
     tone(392, 392, 0.1, 0.05, "sine");
