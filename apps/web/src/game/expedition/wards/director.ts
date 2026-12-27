@@ -1,4 +1,5 @@
 import { bindSpellDefence, type CombatState, type EnemyState, type SpellDefence } from "@spellweft/combat-core";
+import { copyChoice, type AscentChoice } from "../ascent";
 import type { ExpeditionBiome as Biome } from "../types";
 import { FORMS, conduit, empowered, homeOf } from "./forms";
 import type { GuardCue,GuardPhase,GuardPoint,GuardReadout,WardFrame } from "./types";
@@ -20,12 +21,15 @@ export interface DefenceCycle {
   boosted:boolean;
   retry:number;
 }
-export interface WardSave {version:1; route:Biome[]; cycles:DefenceCycle[]}
-interface Ledger {route:Biome[]; cycles:Map<number,DefenceCycle>}
+export interface WardSave {version:1; route:Biome[]; cycles:DefenceCycle[]; ascent?:AscentChoice}
+interface Ledger {route:Biome[]; cycles:Map<number,DefenceCycle>; ascent?:AscentChoice}
 const books=new WeakMap<CombatState,Ledger>();
 const bossId="enemy.guardian";
 const shellAngle=Math.PI*.47;
 export const hasWards=(s:CombatState)=>books.has(s);
+/** 战斗实体早于远征恢复。先重建守卫招式，再和旅程中的出发选择交叉检查。 */
+export const wardChoice = (s: CombatState) => books.get(s)?.ascent;
+export const wardTier = (s: CombatState) => wardChoice(s)?.tier;
 export const wardRoute=(s:CombatState):readonly Biome[]|undefined=>books.get(s)?.route;
 
 function enter(c:DefenceCycle,s:CombatState,phase:DefenceCycle["phase"],duration:number){
@@ -62,8 +66,8 @@ function intercept(s:CombatState,ledger:Ledger):SpellDefence {
   };
 }
 
-export function startWards(s:CombatState,route:readonly Biome[],records:readonly DefenceCycle[]=[]){
-  const ledger:Ledger={route:[...route],cycles:new Map(records.map(c=>[c.id,c]))};
+export function startWards(s:CombatState,route:readonly Biome[],records:readonly DefenceCycle[]=[],choice?:AscentChoice){
+  const ledger:Ledger={route:[...route],cycles:new Map(records.map(c=>[c.id,c])),ascent:choice && copyChoice(choice)};
   books.set(s,ledger);
   bindSpellDefence(s,intercept(s,ledger));
 }
@@ -89,7 +93,8 @@ function awaken(s:CombatState,e:EnemyState,c:DefenceCycle,route:Biome[]){
 
 function finish(s:CombatState,e:EnemyState,c:DefenceCycle) {
   const spec=FORMS[c.home];
-  const max=e.ai.phase===2||e.hp<=e.maxHp*.5?e.maxHp*.5:e.maxHp;
+  const max = e.ai.phase >= 3 ? e.maxHp * .24 :
+    e.ai.phase >= 2 || e.hp <= e.maxHp * .5 ? e.maxHp * .5 : e.maxHp;
   const pool=e.maxHp*(e.isBoss ? .21:.18)-c.totalRestored;
   // 不回滚半血变招。每次恢复有上限，整场也有上限，绝不从死亡状态复活。
   const heal=Math.floor(Math.min(max-e.hp,pool,e.maxHp*spec.heal*(c.boosted?1.24:1)));
@@ -186,5 +191,6 @@ export function captureWards(s:CombatState):WardSave|undefined {
   const book=books.get(s);
   if(!book)return;
   const active=Array.from(book.cycles.values()).filter(c=>s.enemies.some(e=>e.id===c.id&&e.alive));
-  return {version:1,route:[...book.route],cycles:structuredClone(active)};
+  return {version:1,route:[...book.route],cycles:structuredClone(active),
+    ...(book.ascent && {ascent:copyChoice(book.ascent)})};
 }

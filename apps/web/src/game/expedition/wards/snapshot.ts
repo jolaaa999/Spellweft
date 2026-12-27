@@ -2,6 +2,7 @@ import type { CombatState } from "@spellweft/combat-core";
 import { FORMS,homeOf } from "./forms";
 import { startWards, type WardSave } from "./director";
 import type { GuardPhase } from "./types";
+import { validChoice } from "../ascent";
 
 const phases=new Set<GuardPhase| "idle">(["idle","windup","active","broken","healed","faded"]);
 const invalid=():never=>{throw new Error("敌方防御与当前战斗进度不符");};
@@ -14,6 +15,7 @@ export function restoreWards(s:CombatState,saved:WardSave|undefined) {
     saved.route.length<1||saved.route.length>3||new Set(saved.route).size!==saved.route.length||
     Array.from(saved.route).some(key=>typeof key!=="string"||!Object.hasOwn(FORMS,key))||
     saved.cycles.length>s.enemies.length)invalid();
+  if (saved.ascent !== undefined && !validChoice(saved.ascent)) invalid();
   const ids=new Set<number>();
   for(const c of saved.cycles){
     if(!c||!Number.isSafeInteger(c.id)||ids.has(c.id))invalid();
@@ -39,5 +41,5 @@ export function restoreWards(s:CombatState,saved:WardSave|undefined) {
           !number(Math.abs(c.anchor.z),s.arenaHalfSize)||typeof c.anchor.x!=="number"||typeof c.anchor.z!=="number"))invalid();
     if(c.rotation && ((f.radius>0)!==!!c.anchor||c.capacity!==Math.ceil(actor.maxHp*f.reserve*(c.boosted?1.22:1)*(boss ? .83:1))))invalid();
   }
-  startWards(s,saved.route,structuredClone(saved.cycles));
+  startWards(s,saved.route,structuredClone(saved.cycles),saved.ascent);
 }

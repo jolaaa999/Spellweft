@@ -11,14 +11,17 @@ export function expeditionWaves(s:CombatState,biome:string|null,tier:number) {
   const age=Math.max(0,s.run.elapsed-j.since),rank=j.camp.rank;
   const stage=j.summoned?"final":j.secured?"field":j.eliteId!==null?"hunt":ready(s,j)?"call":"find";
   const pressure:Pressure=stage==="find"?wavePressure(age,s.run.kills-j.enteredKills,tier):0;
-  const key=[j.camp.regionId,biome,stage,pressure].join("/");
+  const depth = j.ascent?.tier ?? 0;
+  const key=[j.camp.regionId,biome,stage,pressure,depth].join("/");
   if(known.get(s)===key)return true;
   const local=localWaves(biome,pressure);
   const scale=(def:EnemyDefinition)=>{
-    if (rank===1||def.isBoss)return def;
+    if ((rank===1&&!depth)||def.isBoss)return def;
     // 后半程保留小怪容易清群的手感，主要靠更丰富的编队和射线交错提高强度。
-    return {...def,maxHp:Math.round(def.maxHp*(rank===2?1.25:1.52)),
-      xp:Math.max(1,Math.round((def.xp??6)*(rank===2?1.4:1.87)))};
+    const hp = rank===1 ? 1 : rank===2 ? 1.25 : 1.52;
+    const xp = rank===1 ? 1 : rank===2 ? 1.4 : 1.87;
+    return {...def,maxHp:Math.round(def.maxHp*hp*(1+.025*depth)),
+      xp:Math.max(1, Math.round((def.xp??6)*xp))};
   };
   const breakStage=(target:number,interval:number):SpawnStage[]=>[
     {from:0,target,interval,rangedRatio:.13,batch:target>7?2:1},
@@ -28,12 +31,14 @@ export function expeditionWaves(s:CombatState,biome:string|null,tier:number) {
     stage==="field"?breakStage(4,1.8):
     stage==="call"?breakStage(10+rank,1.05):
     local.stages.map((v,i)=>({...v,from:i===0?0:v.from+j.since,
-      target:Math.min(30,v.target+(rank-1)*(v.batch>1?3:1)),
-      interval:Math.max(.48,v.interval*(1-(rank-1)*.073)),
+      target:Math.min(depth ? 32 : 30,v.target+(rank-1)*(v.batch>1?3:1)+(v.batch>1?Math.floor(depth*.72):0)),
+      interval:Math.max(.48,v.interval*(1-(rank-1)*.073-(v.batch>1 ? .021*depth:0))),
       batch:Math.min(7,v.batch+(rank===3&&v.batch>=2?1:0)),
     }));
   Object.assign(config,local,{stages,maxAlive:Math.max(local.maxAlive,...stages.map(v=>v.target)),
-    roster:local.roster?.map(r=>({...r,definition:scale(r.definition)}))});
+    roster:local.roster?.map(r=>({...r,definition:scale(r.definition),
+      ...(depth >= 2 && stage === "find" && r.definition.id.endsWith(".elite") &&
+        { weight: Math.max(1,Math.round(r.weight*(1+depth*.09))) })}))});
   known.set(s,key);
   return true;
 }

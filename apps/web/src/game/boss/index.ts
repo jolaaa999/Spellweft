@@ -6,6 +6,7 @@ import {
   type BossEncounterSnapshot,
   type CombatState,
 } from "@spellweft/combat-core";
+import { bindFinalAct } from "../expedition/wards/crown";
 import { guardianKit } from "../expedition/wards/guardian";
 import type { SpawnHook, SpawnHookContext } from "../r43Hooks";
 
@@ -56,7 +57,17 @@ export function captureGuardian(state: CombatState): GuardianSave | undefined {
 /** 挂接读档后的新状态。旧档以当前招式 ID 识别已注入的守卫，避免重复清冷却、塌方。 */
 export function restoreGuardian(state: CombatState, checkpoint?: GuardianSave): void {
   const boss = state.enemies.find(e => e.alive && e.isBoss && e.id === state.boss.enemyId);
-  if (!boss || boss.definitionId !== GUARDIAN_BOSS_PLAN.definitionId) return;
+  if (!boss || boss.definitionId !== GUARDIAN_BOSS_PLAN.definitionId) {
+    // 结算通常不会自动保存。工具或恢复流程若读取正式终态，保留阶段凭据供再次保存，
+    // 不生成已死亡的实体，不重新触发地形塌陷或奖励。
+    if (!boss && state.boss.defeated && checkpoint) {
+      encounters.set(state, {
+        encounter: createBossEncounter({ plan: guardianKit(state), checkpoint }),
+        lastElapsed: checkpoint.lastElapsed,
+      });
+    }
+    return;
+  }
   const plan = guardianKit(state);
   const installed = plan.attacks.length === boss.attacks.length &&
     plan.attacks.every((attack, i) => attack.id === boss.attacks[i]?.id);
@@ -79,6 +90,7 @@ export const bossSpawnHook: SpawnHook = {
     if (context.elapsed - slot.lastElapsed < MIN_UPDATE_INTERVAL) return;
     slot.lastElapsed = context.elapsed;
     slot.encounter.update(context.state);
+    if (slot.encounter.plan.phases.length > 2) bindFinalAct(context.state, slot.encounter.checkpoint().phase);
   },
 };
 

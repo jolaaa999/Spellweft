@@ -1,0 +1,163 @@
+<template>
+  <dialog ref="layer" class="ascent-layer" aria-modal="true" aria-labelledby="ascent-heading"
+          @keydown.tab="wrap" @keydown.esc.stop.prevent="dismiss" @click.self="dismiss" @cancel.prevent="dismiss">
+    <div class="star-book">
+      <header class="sky-title">
+        <h2 id="ascent-heading">星蚀与誓约</h2>
+        <span v-if="open">星蚀通关 {{ campaign.highest }} / {{ lastTier }} · 已开放至 {{ TIERS[open].name }}</span>
+        <span v-else>普通远征首胜后开放星蚀</span>
+        <button type="button" aria-label="取消选择" class="close" @click="dismiss"><HubIcon name="close" /></button>
+      </header>
+      <div class="sky-scroll">
+        <EclipseChart v-model="tier" :open="open" :clears="campaign.clears" />
+        <section class="tier-note" aria-live="polite" aria-atomic="true">
+          <div>
+            <h3>{{ selected.name }}</h3>
+            <span v-if="locked" class="condition"><HubIcon name="lock" :size="14" />通关{{ TIERS[tier - 1].name }}后开放</span>
+            <span v-else>{{ tierRecord(campaign, tier) }}</span>
+            <b v-if="selected.bonus">胜利额外研究点 +{{ selected.bonus }}</b>
+            <span v-if="reward && !hasSigil(profile, reward.id)">首通星印 · {{ reward.name }}</span>
+          </div>
+          <p>{{ selected.detail }}<span v-if="tier >= 4"> {{ enduranceNote(selected.tier) }}</span></p>
+        </section>
+
+        <div class="pledges">
+          <section>
+            <div class="section-heading"><h3>誓约</h3><span>履约并获胜可多得研究点</span></div>
+            <div role="group" aria-label="选择一项誓约" @keydown="focusChoice($event, 'button')">
+              <button type="button" class="pledge-row" data-oath="none" :aria-pressed="!oath" @click="pickOath(null)">
+                <WorkshopArt item="quill-ink" /><b>不立誓</b><span>自由探索</span>
+              </button>
+              <button v-for="item in OATHS" :key="item.id" type="button" class="pledge-row"
+                      :data-oath="item.id" :aria-pressed="oath === item.id" @click="pickOath(item.id)">
+                <WorkshopArt :item="oathArt[item.id]" />
+                <b>{{ item.name }}</b><span>{{ item.detail }}</span><em>+{{ item.bonus }}</em>
+              </button>
+            </div>
+          </section>
+          <section>
+            <div class="section-heading"><h3>星印</h3><span>开局携带一枚 · {{ carried?.name ?? "未携带" }}</span></div>
+            <div class="sigils" role="group" aria-label="选择或预览星印" @keydown="sigilKeys"
+                 :style="{ '--columns': columns }">
+              <button type="button" data-sigil="none" :aria-pressed="!sigil" @click="pickSigil()">
+                <HubIcon name="close" class="blank" /><span>不携带</span>
+              </button>
+              <button v-for="item in sigils" :key="item.id" type="button" :data-sigil="item.id"
+                      :aria-pressed="sigil === item.id" :aria-label="item.name + (item.owned ? '，携带' : '，尚未解锁，可预览')"
+                      :class="{ sealed: !item.owned, previewing: !item.owned && preview?.id === item.id }"
+                      @click="pickSigil(item.id)">
+                <GiftSeal v-if="item.gift" :gift="item.gift" /><HubIcon v-else name="star" class="blank" />
+                <HubIcon v-if="!item.owned" name="lock" class="lock" :size="15" />
+                <span>{{ item.name }}</span>
+              </button>
+            </div>
+            <p class="sigil-description" aria-live="polite" aria-atomic="true">
+              <template v-if="preview">
+                <b>{{ preview.name }}</b>
+                <span v-if="!preview.owned"> · 通关{{ TIERS[preview.tier].name }}后可用</span>
+                {{ preview.detail }}
+                <template v-if="preview.gift?.family === 'wand'">需要法杖能发射投射物。</template>
+              </template>
+              <template v-else>每阶首胜解锁一枚星印。点选锁定的星印可查看效果。</template>
+            </p>
+          </section>
+        </div>
+      </div>
+      <footer class="decision">
+        <button type="button" class="plain" @click="reset">恢复普通</button>
+        <span role="status">{{ locked ? '预览中 · 请选择已开放阶位' : choiceLabel(draft) }}</span>
+        <GameButton variant="primary" label="应用选择" :sound="false" :disabled="locked" @click="apply" />
+      </footer>
+    </div>
+  </dialog>
+</template>
+
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { gifts } from "../../../game/draft/gifts";
+import { enduranceNote } from "../../../game/expedition/endurance";
+import { OATHS, SIGILS, TIERS, type AscentChoice, type OathId } from "../../../game/expedition/ascent";
+import GiftSeal from "../../../ui/draft/GiftSeal.vue";
+import { dialogActions, wrapDialogTab } from "../../../ui/dialogFocus";
+import type { HubProfile } from "../../data/content";
+import { campaignOf, hasSigil, unlockedTier } from "../../growth/campaign";
+import { playHubSound } from "../../state/hubAudio";
+import { focusChoice } from "../codex/choiceKeys";
+import GameButton from "../GameButton.vue";
+import HubIcon from "../HubIcon.vue";
+import WorkshopArt from "../WorkshopArt.vue";
+import EclipseChart from "./EclipseChart.vue";
+import { choiceLabel, lastTier, oathArt, tierRecord } from "./atlas";
+
+const props = defineProps<{ profile: HubProfile; choice: AscentChoice }>();
+const emit = defineEmits<{ confirm: [choice: AscentChoice]; close: [] }>();
+const layer = ref<HTMLDialogElement>();
+const campaign = computed(() => campaignOf(props.profile));
+const open = computed(() => unlockedTier(props.profile));
+const tier = ref(props.choice.tier);
+const oath = ref(props.choice.oath);
+const sigil = ref(props.choice.sigil);
+const inspect = ref(sigil.value);
+const selected = computed(() => TIERS[tier.value]);
+const locked = computed(() => tier.value > open.value);
+const reward = computed(() => SIGILS.find(item => item.tier === tier.value));
+const sigils = computed(() => SIGILS.map(item => ({
+  ...item, owned: hasSigil(props.profile, item.id), gift: gifts.get(item.id)?.face,
+})));
+const preview = computed(() => sigils.value.find(item => item.id === inspect.value));
+const carried = computed(() => sigils.value.find(item => item.owned && item.id === sigil.value));
+const columns = Math.ceil((SIGILS.length + 1) / 2);
+const draft = computed<AscentChoice>(() => ({
+  tier: tier.value, oath: oath.value, ...(carried.value && { sigil: carried.value.id }),
+}));
+
+onMounted(() => {
+  const dialog = layer.value;
+  if (!dialog) return;
+  dialog.showModal();
+  dialog.querySelector<HTMLButtonElement>('[data-tier][aria-pressed="true"]')?.focus({ preventScroll: true });
+});
+onBeforeUnmount(() => layer.value?.close());
+function wrap(event: KeyboardEvent) {
+  if (layer.value) wrapDialogTab(event, dialogActions(layer.value));
+}
+function dismiss() {
+  playHubSound("back");
+  emit("close");
+}
+function pickOath(id: OathId | null) {
+  playHubSound("click");
+  oath.value = id;
+}
+function sigilKeys(event: KeyboardEvent) {
+  if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return focusChoice(event, "button", "row");
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.defaultPrevented) return;
+  const grid = event.currentTarget as HTMLElement;
+  const buttons = Array.from(grid.querySelectorAll<HTMLButtonElement>("button"));
+  const from = buttons.indexOf(event.target as HTMLButtonElement);
+  if (from < 0) return;
+  const other = buttons[from < columns ? from + columns : from - columns];
+  if (!other) return;
+  event.preventDefault();
+  other.focus({ preventScroll: true });
+  other.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+function pickSigil(id?: string) {
+  playHubSound("click");
+  inspect.value = id;
+  if (!id || hasSigil(props.profile, id)) sigil.value = id;
+}
+function reset() {
+  tier.value = 0;
+  oath.value = null;
+  pickSigil();
+}
+function apply() {
+  if (locked.value) return;
+  playHubSound("confirm");
+  emit("confirm", draft.value);
+  emit("close");
+}
+</script>
+
+<style scoped src="./ascent-dialog.css"></style>

@@ -1,6 +1,8 @@
 import type { CombatState, EnemyState } from "@spellweft/combat-core";
 import { regionAtWorld, type WorldRuntime } from "@spellweft/world-runtime";
 import { opportunity } from "./conditions";
+import type { EclipseTier } from "../ascent";
+import { limitScouts, markScout } from "../opposition";
 import { makeTechnique, speciesOf, techniqueId, type Species } from "./tactics";
 
 export { regularHint, regularTechnique } from "./tactics";
@@ -81,7 +83,7 @@ function canBegin(s: CombatState, e: EnemyState, species: Species, slot: number,
  * 新规则实战在每个固定步前调用。没有单独的伤害、计时或预警通道。
  * 仅延后还没开始的环境招；若环境在前摇中改变，核心仍按已显示的方向与圆心结算。
  */
-export function preparePack(state: CombatState, biome: Habitat, rank: number, encounter: boolean): void {
+export function preparePack(state: CombatState, biome: Habitat, rank: number, encounter: boolean, tier: EclipseTier = 0): void {
   if (state.run.phase !== "playing" || !state.player.alive) return;
   let free = encounter ? 1 : 2;
   for (const e of state.enemies) {
@@ -91,7 +93,9 @@ export function preparePack(state: CombatState, biome: Habitat, rank: number, en
     if (!e.alive || e.hp <= 0 || e.isBoss || busy(e)) continue;
     const species = speciesOf(e.definitionId);
     if (!species || !e.attacks.length || e.ai.cooldowns.length !== e.attacks.length) continue;
+    const count = e.attacks.length;
     const slot = techniqueSlot(e, species, rank, encounter);
+    if (tier >= 2 && count < e.attacks.length) markScout(state, e, tier, encounter);
     if (slot < 0 || e.ai.cooldowns[slot] > .07 || e.ai.recoveryLeft > 0 || e.ai.hurtLeft > 0) continue;
     // 未满足条件时只推迟新技能。每次只检查临近就绪的候选，不逐帧扫描地表或队友。
     if (free <= 0 || !canBegin(state, e, species, slot, biome, encounter)) {
@@ -100,4 +104,5 @@ export function preparePack(state: CombatState, biome: Habitat, rank: number, en
       free--;
     }
   }
+  if (tier >= 2) limitScouts(state, encounter);
 }

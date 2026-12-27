@@ -1,4 +1,8 @@
-import { changeRegion, hasWards, startWards, wardRoute } from "./wards/director";
+import { changeRegion, hasWards, startWards, wardChoice, wardRoute } from "./wards/director";
+import { captureGifts } from "../draft/adventure";
+import { copyChoice, ordinary, validChoice, type AscentChoice, type EclipseTier, type VoyageFacts } from "./ascent";
+import { newSalvage, readSalvage, type Salvage } from "./salvage";
+import { newEclipse, readEclipse, type EclipseState } from "./eclipse";
 import type { CombatState } from "@spellweft/combat-core";
 import { SPAWN_CONFIG } from "@spellweft/game-data";
 import type { WorldRuntime } from "@spellweft/world-runtime";
@@ -14,6 +18,12 @@ export const REQUIRED=3;
 export interface Expedition {
   version:1;
   tactics?:1;
+  /** 未携带分支信息的对局属于旧版，保持旧敌群掉落和战斗。 */
+  ascent?: AscentChoice;
+  salvage?: Salvage;
+  /** 已离开的站点只留完成凭据，本站仍取实际的机关状态。 */
+  stops?: FinishedStop[];
+  eclipse?: EclipseState;
   route:Biome[];
   camp:Camp;
   tracker:string|null;
@@ -31,8 +41,46 @@ export interface Expedition {
   risks:number;
 }
 
+interface FinishedStop {
+  biome: Biome;
+  huntId: number;
+  trial: boolean;
+  chest: "safe" | "risk" | null;
+}
+
+function lastStop(previous: Expedition): FinishedStop {
+  const trial = previous.devices.find(d => d.kind === "trial");
+  const cache = previous.devices.find(d => d.kind === "cache");
+  const huntId = previous.huntIds.at(-1);
+  if (!previous.secured || !huntId || !trial || !cache) throw Error("中继门缺少上一站猎印");
+  return { biome: previous.camp.biome, huntId, trial: trial.done, chest: cache.done ? cache.choice : null };
+}
+
 const journeys=new WeakMap<CombatState,Expedition>();
 export function expedition(s:CombatState) { return journeys.get(s); }
+export function voyageFacts(s: CombatState): VoyageFacts | undefined {
+  const j = journeys.get(s);
+  if (!j?.ascent) return;
+  return {
+    ...copyChoice(j.ascent), route: [...j.route], seals: seals(j),
+    opened: j.opened, risks: j.risks, trials: j.trials,
+  };
+}
+
+/** 旧远征的战斗保持原样，凭实际站次与机关记录参加普通档结算。 */
+export function recordedVoyage(s: CombatState): VoyageFacts | undefined {
+  const j = expedition(s);
+  if (!j) return;
+  return voyageFacts(s) ?? {
+    ...ordinary(), route: [...j.route], seals: seals(j),
+    opened: j.opened, risks: j.risks, trials: j.trials,
+  };
+}
+
+export function guardianHealth(tier: EclipseTier): number {
+  return FINAL_HP + [0, 600, 1250, 2000, 2850, 3750, 4900][tier];
+}
+
 export function captureExpedition(s:CombatState) {
   const value=journeys.get(s);
   return value && structuredClone(value);
@@ -49,8 +97,13 @@ export function clues(s:CombatState,j:Expedition) {
   return Math.min(clueGoal(j),Math.floor(n+1e-7));
 }
 export function ready(s:CombatState,j:Expedition){return clues(s,j)>=clueGoal(j);}
-export function installCamp(s:CombatState,camp:Camp,prior?:Expedition) {
+export function installCamp(s:CombatState,camp:Camp,prior?:Expedition,choice = prior?.ascent) {
   const j:Expedition={
+    ...(choice && {
+      ascent: copyChoice(choice), salvage: newSalvage(),
+      stops: prior ? [...(prior.stops ?? []), lastStop(prior)] : [],
+    }),
+    ...(choice && choice.tier > 0 && { eclipse: newEclipse() }),
     version:1,...(hasWards(s)&&{tactics:1 as const}),route:[...(prior?.route??[]),camp.biome],camp,tracker:null,
     since:s.run.elapsed,enteredKills:s.run.kills,eliteId:null,huntIds:[...(prior?.huntIds??[])],secured:false,summoned:false,
     devices:camp.sites.filter(k=>k.kind==="trial"||k.kind==="cache").map(newMechanism),
@@ -63,17 +116,21 @@ export function installCamp(s:CombatState,camp:Camp,prior?:Expedition) {
 }
 
 /** 只有正式新局改变守卫入场条件。旧存档、训练房和显式开发样本均不走此分支。 */
-export function beginExpedition(s:CombatState,world:WorldRuntime) {
+export function beginExpedition(s:CombatState,world:WorldRuntime,choice:AscentChoice=ordinary()) {
+  if (!validChoice(choice) || (!s.critical && (choice.tier || choice.oath || choice.sigil))) {
+    throw Error("本次远征选择无效");
+  }
+  if (choice.sigil && s.run.takenUpgrades[0] !== choice.sigil) throw Error("星印未正确装载");
   const first=firstCamp(world,s.player.position,s.run.seed);
-  if(s.critical)startWards(s,[first.biome]);
-  return installCamp(s,first);
+  if(s.critical)startWards(s,[first.biome],[],choice);
+  return installCamp(s,first,undefined,s.critical ? choice : undefined);
 }
 /** 只切换现有刷怪器的可入场时间。其余出生位置、阶段和击杀逻辑全部保持单入口。 */
 export function configureGuardian(s:CombatState,j:Expedition) {
   const base=SPAWN_CONFIG.boss;
   if(!base || !s.spawn)throw Error("缺少最终守卫配置");
   s.spawn.boss={
-    definition:{...base.definition,maxHp:hasWards(s)?FINAL_HP:ORIGINAL_HP},
+    definition:{...base.definition,maxHp:hasWards(s)?guardianHealth(j.ascent?.tier ?? 0):ORIGINAL_HP},
     atSeconds:j.summoned ? Math.min(s.run.elapsed,s.spawn.boss?.atSeconds??s.run.elapsed) : LOCKED,
     minDistance:8,
   };
@@ -100,6 +157,32 @@ export function restoreExpedition(s:CombatState,raw:Expedition|undefined,world?:
      !Number.isFinite(raw.since)||raw.since<0||raw.since>s.run.elapsed||!count(raw.enteredKills,s.run.kills)||
      typeof raw.secured!=="boolean"||typeof raw.summoned!=="boolean"||!Array.isArray(raw.devices)||raw.devices.length!==2)return invalid();
   const route=raw.route,guard=wardRoute(s);
+  const choice = raw.ascent;
+  const frozen = wardChoice(s);
+  const rankFields: Pick<Expedition, "ascent" | "eclipse" | "salvage" | "stops"> = {};
+  if (choice !== undefined) {
+    if (!validChoice(choice) || !guard || !frozen ||
+        choice.tier !== frozen.tier || choice.sigil !== frozen.sigil || choice.oath !== frozen.oath ||
+        s.spawn.boss?.definition.maxHp !== guardianHealth(choice.tier) ||
+        !Number.isFinite(s.run.elapsed) || Math.abs(s.time - s.run.elapsed) > 1e-6 ||
+        !Array.isArray(raw.stops) || raw.stops.length !== route.length - 1) return invalid();
+    const { sigil } = choice;
+    const purchased = s.run.takenUpgrades.length - Number(!!sigil);
+    if (purchased < 0 || purchased > s.run.level - 1 - s.run.pendingLevelUps) return invalid();
+    if (sigil) {
+      const first = captureGifts(s)?.[0];
+      if (s.run.takenUpgrades[0] !== sigil || first?.id !== sigil || first.acquired !== 0) return invalid();
+    }
+    rankFields.ascent = copyChoice(choice);
+    rankFields.salvage = readSalvage(raw.salvage);
+    if (choice.tier > 0) {
+      const record = readEclipse(raw.eclipse, s, choice.tier);
+      if (record.pulse && record.pulse.rank !== route.length) return invalid();
+      rankFields.eclipse = record;
+    } else if (raw.eclipse !== undefined) return invalid();
+  } else if (frozen || raw.salvage !== undefined || raw.eclipse !== undefined || raw.stops !== undefined) {
+    return invalid();
+  }
   if(raw.tactics!==undefined&&raw.tactics!==1 || !!guard!==(raw.tactics===1) ||
     guard&&(guard.length!==route.length||guard.some((key,i)=>key!==route[i])))invalid();
   for(let i=1;i<route.length;i++){
@@ -135,6 +218,19 @@ export function restoreExpedition(s:CombatState,raw:Expedition|undefined,world?:
   if(!Array.isArray(raw.huntIds)||raw.huntIds.length!==stamped||s.run.kills<stamped||
       raw.enteredKills<c.rank-1)return invalid();
   const ids=Array.from(raw.huntIds);
+  if (choice) {
+    const past = Array.from(raw.stops!, (stop, index): FinishedStop => {
+      if (!stop || stop.biome !== route[index] || stop.huntId !== ids[index] ||
+          typeof stop.trial !== "boolean" ||
+          (stop.chest !== null && stop.chest !== "safe" && stop.chest !== "risk")) return invalid();
+      return { biome: stop.biome, huntId: stop.huntId, trial: stop.trial, chest: stop.chest };
+    });
+    if (!trial || !chest ||
+        raw.trials !== past.filter(r => r.trial).length + Number(trial.done) ||
+        raw.opened !== past.filter(r => r.chest !== null).length + Number(chest.done) ||
+        raw.risks !== past.filter(r => r.chest === "risk").length + Number(chest.done && chest.choice === "risk")) return invalid();
+    rankFields.stops = past;
+  }
   for(const [i,id] of ids.entries()){
     if(!count(id,s.nextEnemyId-1)||id<=(ids[i-1]??0)||s.enemies.some(e=>e.alive&&e.id===id))invalid();
     const key="enemy.elite_"+route[i];
@@ -145,7 +241,7 @@ export function restoreExpedition(s:CombatState,raw:Expedition|undefined,world?:
   if(sightings)for(const [name,n] of Object.entries(sightings)){
     if(n&&isExpeditionElite(name)&&!route.slice(0,stamped).some(b=>"enemy.elite_"+b===name))invalid();
   }
-  const j:Expedition={version:1,...(guard&&{tactics:1 as const}),route:[...route],huntIds:ids,camp:{rank:c.rank,biome:c.biome,
+  const j:Expedition={version:1,...rankFields,...(guard&&{tactics:1 as const}),route:[...route],huntIds:ids,camp:{rank:c.rank,biome:c.biome,
     landing:{x:c.landing.x,z:c.landing.z},regionId:c.regionId,sites},tracker:raw.tracker,
     since:raw.since,enteredKills:raw.enteredKills,eliteId:raw.eliteId,secured:raw.secured,
     summoned:raw.summoned,devices,trials:raw.trials,opened:raw.opened,risks:raw.risks};

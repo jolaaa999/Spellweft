@@ -1,16 +1,21 @@
 import { grantXp, spawnEnemy, triggerTrap, vec3, type CombatState, type CombatEvent } from "@spellweft/combat-core";
-import type { HarvestGrant, WorldRuntime } from "@spellweft/world-runtime";
+import { regionAtWorld, type HarvestGrant, type WorldRuntime } from "@spellweft/world-runtime";
 import { preparePack } from "./roster";
 import { advanceWards,hasWards } from "./wards/director";
 import { encounterPositions } from "../encounterPlacement";
-import { eliteDefinition, eliteName, beforeStepElitePhase } from "./elites";
+import { eliteName, beforeStepElitePhase } from "./elites";
+import { challenger } from "./opposition";
+import { tickEclipse } from "./eclipse";
+import { answerSeal } from "./reprisal";
 import { areas, distance, surveyDestination, type Camp } from "./layout";
 import { MECHANISM_REACH, interactMechanism, stepMechanism, type MechanismSignal } from "./mechanisms";
 import { clues, clueGoal, configureGuardian, device, expedition, installCamp, ready, seals, REQUIRED, type Expedition } from "./progress";
-import type { ExpeditionSite as Site } from "./types";
+import type { ExpeditionBiome, ExpeditionSite as Site } from "./types";
 
 export interface JourneyPort {
   world: WorldRuntime;
+  /** 传送和非战斗交互由调用方持有，不另建界面状态。 */
+  interacting?: () => boolean;
   loot: (items: HarvestGrant[])=>void;
   message: (message:string)=>void;
   effect?:(kind:import("./feedback").TrailSignal,at:{x:number;z:number})=>void;
@@ -75,15 +80,45 @@ function consume(s:CombatState,j:Expedition,site:Site,signals:MechanismSignal[],
   if(lines.length)port.message(lines.join("  /  "));
 }
 
+function eclipseStep(s: CombatState, j: Expedition, port: JourneyPort, dt: number) {
+  const tier = j.ascent?.tier;
+  if (!tier || !j.eclipse) return;
+  const player = s.player.position;
+  const cell = port.world.worldToCell(player.x, player.z);
+  const location = regionAtWorld(port.world.world, cell.cellX, cell.cellZ)?.biomeId;
+  const biome = location && Object.hasOwn(areas, location) ? location as ExpeditionBiome : undefined;
+  const atDevice = j.devices.some(d => {
+    if (d.done) return false;
+    if (d.kind === "cache") return d.choosing || d.remaining > 0;
+    const site = j.camp.sites.find(x => x.id === d.id);
+    return d.started && !!site && distance(player, site) < 7.3;
+  });
+  const previous = j.eclipse.pulse;
+  const armed = previous?.phase === "warning";
+  tickEclipse(j.eclipse, s, {
+    tier, rank: j.camp.rank, biome: biome ?? j.camp.biome,
+    encounter: j.eliteId !== null, boss: j.summoned,
+    // 荒野没有对应地貌，已取得猎印后留一段选择中继门的空档。
+    enabled: !!biome && !atDevice && !port.interacting?.() && (!j.secured || j.summoned),
+  }, dt);
+  // 仅第一次落地成功时反击；读入余波或暂停续帧不会重发。
+  const now = j.eclipse.pulse;
+  if (armed && now?.phase === "broken" && previous === now) {
+    answerSeal(s, now.biome);
+    port.effect?.("trial", s.player.position);
+  }
+}
+
 /** 每个固定步只消费一次。暂停、读档、升级弹窗与地图外帧率都不改变倒计时。 */
 export function beforeJourneyStep(s:CombatState,dt:number,port:JourneyPort) {
   const j=expedition(s);
   if(!j||s.run.phase!=="playing"||!s.player.alive)return;
   if(j.eliteId!==null)beforeStepElitePhase(s);
   if(hasWards(s)){
-    preparePack(s,port.world,j.camp.rank,j.eliteId!==null||j.summoned);
+    preparePack(s,port.world,j.camp.rank,j.eliteId!==null||j.summoned,j.ascent?.tier);
     advanceWards(s,dt);
   }
+  eclipseStep(s, j, port, dt);
   for(const d of j.devices){
     if(d.done||s.run.phase!=="playing")continue;
     if(d.kind==="cache"?!d.choosing&&d.choice===null:!d.started)continue;
@@ -113,7 +148,7 @@ function startHunt(s:CombatState,j:Expedition,site:Site,port:JourneyPort) {
     port.message("追踪 "+clues(s,j)+"/"+clueGoal(j)+" · 击败敌人、解开踏盘或搜寻宝箱");
     return;
   }
-  const foe=eliteDefinition(site.biome,site.rank,hasWards(s));
+  const foe=challenger(site.biome,site.rank,hasWards(s),j.ascent?.tier ?? 0,j.route.at(-2));
   if (foe.isBoss||foe.id!=="enemy.elite_"+site.biome)throw Error("非法精英定义");
   const spots=encounterPositions(port.world,s,[foe],{x:site.x-2.2,z:site.z+6});
   if(!spots.length){port.message("猎场周围太挤，先清出空位再按 G");return}

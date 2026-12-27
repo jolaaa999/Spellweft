@@ -1,0 +1,43 @@
+import { OATHS, SIGILS, TIERS, isTier, oathProgress, validChoice, type VoyageResult } from "../../../game/expedition/ascent";
+import { areas } from "../../../game/expedition/layout";
+
+/** 历史是可选的回顾页。单场缺失或损坏时只隐去新增明细，保留旧的材料与胜负记录。 */
+export function readableVoyage(record?: VoyageResult): VoyageResult | undefined {
+  if (!record || !validChoice(record)) return;
+  if (!Array.isArray(record.route) || !record.route.length || record.route.length > 3 ||
+      !Array.from(record.route).every(id => typeof id === "string" && Object.hasOwn(areas, id))) return;
+  const counts = [record.seals, record.trials, record.opened, record.risks];
+  if (counts.some(n => !Number.isInteger(n) || n < 0 || n > record.route.length) || record.risks > record.opened) return;
+  if ([record.newBest, record.firstClear, record.oathMet].some(flag => typeof flag !== "boolean") ||
+      (record.unlocked !== undefined && !isTier(record.unlocked))) return;
+  if (!Array.isArray(record.study) || !Array.from(record.study).every(row => typeof row?.label === "string" &&
+      Number.isSafeInteger(row.points) && row.points >= 0)) return;
+  return record;
+}
+
+export function voyageReport(record: VoyageResult, victory: boolean, elapsed: number) {
+  const oath = OATHS.find(item => item.id === record.oath);
+  const carried = SIGILS.find(item => item.id === record.sigil);
+  const first = victory && record.firstClear;
+  const sigil = first && SIGILS.find(item => item.tier === record.tier);
+  const unlocked = first && record.unlocked === record.tier + 1 && TIERS[record.unlocked];
+  const oathMet = victory && record.oathMet;
+  const notes = [
+    first && "首次通关",
+    victory && record.newBest && "刷新本阶纪录",
+    carried && "携带 · " + carried.name,
+  ].filter(Boolean);
+  return {
+    ...record,
+    name: TIERS[record.tier].name,
+    itinerary: record.route.map(id => areas[id]),
+    notes: notes.join("　"),
+    oathMet,
+    pledge: oath && oath.name + (oathMet ? " · 已履约" : " · 未履约"),
+    missed: oath && victory && !oathMet && oathProgress(record, elapsed),
+    rewards: [
+      sigil && "获得星印「" + sigil.name + "」",
+      unlocked && "开放 " + unlocked.name,
+    ].filter(Boolean).join("　"),
+  };
+}

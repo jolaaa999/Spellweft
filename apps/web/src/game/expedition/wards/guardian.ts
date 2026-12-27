@@ -1,6 +1,7 @@
 import { GUARDIAN_BOSS_PLAN, type BossPlan, type CombatState, type EnemyAttackSpec } from "@spellweft/combat-core";
 import { eliteDefinition } from "../elites";
-import { wardRoute } from "./director";
+import { wardRoute, wardTier } from "./director";
+import { finalAct } from "./crown";
 import type { ExpeditionBiome } from "../types";
 
 const echoes:Record<ExpeditionBiome,string>={
@@ -13,7 +14,8 @@ const plans=new Map<string,BossPlan>();
 export function guardianKit(s:CombatState):BossPlan {
   const route=wardRoute(s);
   if(!route||route.length!==3)return GUARDIAN_BOSS_PLAN;
-  const key=route.join("/");
+  const tier = wardTier(s) ?? 0;
+  const key=tier+"/"+route.join("/");
   const cached=plans.get(key);
   if(cached)return cached;
   const extra:EnemyAttackSpec[]=route.map((biome,index)=>{
@@ -28,6 +30,15 @@ export function guardianKit(s:CombatState):BossPlan {
     phases:GUARDIAN_BOSS_PLAN.phases.map(phase=>({...phase,
       attackIds:[...phase.attackIds,...extra.filter(t=>(t.minPhase??1)<=phase.phase).map(t=>t.id)]
     }))};
-  plans.set(key,plan);
-  return plan;
+  const scaled: BossPlan = !tier ? plan : {
+    ...plan,
+    attacks: plan.attacks.map(a => {
+      const damage = Math.round(a.damage*(1+.029*tier)*10)/10;
+      return { ...a, damage, cooldown: a.cooldown*(1-.021*tier),
+        ...(a.projectile && { projectile: { ...a.projectile, damage } }) };
+    }),
+  };
+  const result = tier === 6 ? finalAct(scaled) : scaled;
+  plans.set(key,result);
+  return result;
 }
