@@ -72,6 +72,7 @@ export type SoundId =
   | "combat.explosion"
   | "enemy.hit"
   | "enemy.death"
+  | "enemy.break"
   | "enemy.telegraph"
   | "enemy.shot"
   | "player.hurt"

@@ -5,6 +5,7 @@ import { ELEMENT_SOUNDS, SOUNDS } from "./library";
 import type { SoundId } from "./types";
 import type { WardFrame } from "../game/expedition/wards/types";
 import { WardSoundTracker } from "./wardSound";
+import { isKeeper } from "../game/keeper";
 
 /**
  * CombatEvent → 音效 的**唯一**翻译层。
@@ -26,6 +27,7 @@ export interface SoundCue {
   /** 世界坐标；只有声明了 distance 的音效会用到 */
   position?: { x: number; z: number };
   gainScale?: number;
+  rateScale?: number;
   /** 去重键：同一次事件只允许产生一次 */
   key: string;
 }
@@ -145,7 +147,8 @@ export function resolveCombatSounds(event: CombatEvent, listener?: Listener): So
     case "enemy-died": {
       return [
         {
-          id: "enemy.death",
+          id: event.definitionId === "enemy.guardian" ? "enemy.death" :
+            isKeeper(event.definitionId) || event.definitionId?.endsWith(".elite") ? "enemy.break" : "enemy.death",
           position: positionOf(event),
           key: "enemy-died:" + event.enemyId,
         },
@@ -170,10 +173,13 @@ export function resolveCombatSounds(event: CombatEvent, listener?: Listener): So
       ];
     }
     case "player-hit": {
+      if (!Number.isFinite(event.damage) || event.damage <= 0) return [];
       return [
         {
           id: event.critical ? "critical.hurt" : "player.hurt",
           key: "player-hit:" + event.sourceId,
+          gainScale: .94 + .26 * Math.min(1, event.damage / 22),
+          rateScale: 1.04 - .19 * Math.min(1, event.damage / 22),
         },
       ];
     }
@@ -266,6 +272,10 @@ export class CombatAudioBinding {
   private softXpUntil = 0;
   private lastXpAt = -Infinity;
   private xpChain = 0;
+  private lastBreak = -Infinity;
+  private breakCount = 0;
+  private nextRush = 0;
+  private hurtUntil = 0;
 
   constructor(
     private readonly audio: GameAudioService,
@@ -306,7 +316,10 @@ export class CombatAudioBinding {
   handlePhase(phase: RunPhase): void {
     if (this.lastPhase === phase) return;
     this.lastPhase = phase;
-    if (phase === "playing") this.lastXpAt = -Infinity;
+    if (phase === "playing") {
+      this.lastXpAt = this.lastBreak = -Infinity;
+      this.breakCount = this.hurtUntil = this.nextRush = 0;
+    }
     this.audio.setPhase(phase);
   }
 
@@ -338,11 +351,30 @@ export class CombatAudioBinding {
     const now = this.now();
     let reactions: Set<SoundId> | undefined;
     let deaths: Set<number> | undefined;
+    let rush = false, special = false;
+    // 受伤音先占据听觉前景，避免它被同一模拟批次的命中和清群音效掩盖。
+    if (events.some(e => e.type === "player-hit" && e.damage > 0 && !this.processed.has(e))) {
+      this.hurtUntil = now + 180;
+    }
     let near: SoundCue | undefined;
     let pickup: SoundCue | undefined;
     let amount = 0;
     const play = (cue: SoundCue) => {
-      if (!this.audio.playSfx(cue.id, { position: cue.position, gainScale: cue.gainScale })) return false;
+      const death = cue.id === "enemy.death";
+      const voice = cue.id === "player.hurt" || cue.id === "critical.hurt";
+      const masked = now < this.hurtUntil && !voice && SOUNDS[cue.id].bus === "sfx" &&
+        cue.id !== "critical.warning" && cue.id !== "enemy.telegraph";
+      const streak = now - this.lastBreak > 650 ? 0 : this.breakCount;
+      const pitch = death ? .96 + Math.min(streak, 6) * .044 : cue.rateScale;
+      const trim = masked ? .36 : death && streak > 2 ? .84 : 1;
+      if (!this.audio.playSfx(cue.id, { position: cue.position,
+        gainScale: trim === 1 ? cue.gainScale : (cue.gainScale ?? 1) * trim,
+        ...(pitch !== undefined && {rateScale:pitch}) })) return false;
+      if (death && !masked) {
+        this.lastBreak = now;
+        this.breakCount = streak + 1;
+        if (this.breakCount === 3 || (this.breakCount > 3 && this.breakCount % 6 === 0)) rush = true;
+      }
       played.push({ id: cue.id, key: cue.key });
       return true;
     };
@@ -360,8 +392,14 @@ export class CombatAudioBinding {
       }
       if (event.type === "enemy-died") {
         deaths ??= new Set<number>();
-        if (deaths.size >= 3 || deaths.has(event.enemyId)) continue;
+        if (deaths.has(event.enemyId)) continue;
+        const elite = isKeeper(event.definitionId) || event.definitionId?.endsWith(".elite");
+        if (deaths.size >= 3 && !elite) continue;
         deaths.add(event.enemyId);
+        if (elite) {
+          if (special) continue;
+          special = true;
+        }
       }
       for (const cue of resolveCombatSounds(event, this.listener)) {
         // 先消费强反馈，最后再决定是否保留擦身或清群余势，不让事件顺序改变取舍。
@@ -388,7 +426,8 @@ export class CombatAudioBinding {
     }
     if (now >= this.focusUntil) {
       if (near) play(near);
-      else if (deaths?.size === 3) play({ id: "combat.momentum", key: "momentum" });
+      else if (!special && now >= this.nextRush && (rush || deaths?.size === 3) &&
+               play({ id: "combat.momentum", key: "momentum" })) this.nextRush = now + 590;
     }
     if (pickup && this.collect(pickup, amount, now)) played.push({ id: pickup.id, key: pickup.key });
     return played;
@@ -406,6 +445,8 @@ export class CombatAudioBinding {
 
   reset(): void {
     this.shields.reset();
+    this.lastBreak = -Infinity;
+    this.breakCount = this.hurtUntil = this.nextRush = 0;
     this.processed = new WeakSet<CombatEvent>();
     this.lastPhase = null;
     this.listener = undefined;

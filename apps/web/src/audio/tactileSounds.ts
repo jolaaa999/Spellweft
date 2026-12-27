@@ -33,8 +33,9 @@ export const TACTILE_SOUNDS: Record<TactileSoundId, SoundSpec> = {
     ]),
     distance: battlefield,
   },
-  "critical.hurt": cue("critical.hurt", "combat", 9, .91, 240, [
-    tap("impact.punch", .6, .72, .218),
+  "critical.hurt": cue("critical.hurt", "combat", 10, 1, 190, [
+    tap("impact.punch", .79, .72, .218),
+    tap("impact.hit-metal", .44, .71, .148, .026),
     { kind: "noise", duration: .31, gain: .54, filter: { type: "lowpass", freq: 1270, to: 110, q: 1.8 } },
     { kind: "noise", duration: .13, delay: .057, gain: .22, filter: { type: "bandpass", freq: 1470, to: 360 } },
   ]),
@@ -42,8 +43,9 @@ export const TACTILE_SOUNDS: Record<TactileSoundId, SoundSpec> = {
     { kind: "noise", duration: .175, attack: .026, gain: .24, filter: { type: "bandpass", freq: 1100, to: 4800 } },
     { kind: "noise", duration: .114, delay: .046, gain: .18, filter: { type: "bandpass", freq: 4300, to: 1040 } },
   ]),
-  "combat.momentum": cue("combat.momentum", "combat", 5, .5, 650, [
-    tap("folks.slice", .25, .86, .13),
+  "combat.momentum": cue("combat.momentum", "combat", 7, .69, 590, [
+    tap("folks.slice", .38, .94, .13),
+    tap("impact.glass-light", .34, 1.46, .128, .053),
     { kind: "noise", duration: .23, attack: .041, gain: .21, filter: { type: "bandpass", freq: 640, to: 3100 } },
   ]),
 

@@ -1,4 +1,4 @@
-import { followMasterVolume, watchAudioPage } from "./pageAudio";
+import { DEFAULT_MIX, followBattleMix, followMasterVolume, watchAudioPage } from "./pageAudio";
 import { analyzeSamples, type AudioFingerprint } from "./analysis";
 import { MusicDirector } from "./MusicDirector";
 import { CLIP_PATHS, PRELOAD_CRITICAL, PRELOAD_REST, SOUNDS } from "./library";
@@ -66,7 +66,7 @@ function clamp01(value: number): number {
 }
 
 function readStoredVolumes(): Volumes {
-  const fallback: Volumes = { master: 0.45, sfx: 0.9, music: 0.55, muted: false };
+  const fallback: Volumes = { master: 0.45, sfx: DEFAULT_MIX.sfxVolume, music: DEFAULT_MIX.musicVolume, muted: false };
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (raw) {
@@ -503,8 +503,8 @@ export class GameAudioService {
       this.recordDrop("locked");
       return false;
     }
-    if (this.volumes.muted || this.visibilitySuspended ||
-        (id === "loot.xp" && (!this.volumes.master || !this.volumes.sfx))) {
+    if (this.volumes.muted || this.visibilitySuspended || !this.volumes.master ||
+        (spec.bus === "sfx" && !this.volumes.sfx)) {
       this.recordDrop("muted");
       return false;
     }
@@ -581,6 +581,7 @@ export class GameAudioService {
     this.activeByGroup.set(spec.group, (this.activeByGroup.get(spec.group) ?? 0) + 1);
     this.lastPlayedAt.set(id, now);
     this.playCounts.set(id, (this.playCounts.get(id) ?? 0) + 1);
+    if (id === "player.hurt" || id === "critical.hurt") this.musicDirector?.duckForHit();
     this.lastPlayed = [...this.lastPlayed.filter((entryId) => entryId !== id), id].slice(-LAST_PLAYED_LIMIT);
     return true;
   }
@@ -830,11 +831,18 @@ const unfollow = followMasterVolume(value => {
   if (gameAudio.getMasterVolume() !== value) gameAudio.setMasterVolume(value);
 });
 
+const unfollowMix = followBattleMix(({sfxVolume, musicVolume}) => {
+  const current = gameAudio.getVolumes();
+  if (current.sfx !== sfxVolume) gameAudio.setSfxVolume(sfxVolume);
+  if (current.music !== musicVolume) gameAudio.setMusicVolume(musicVolume);
+});
+
 // 开发期热更新：模块被替换前先关掉旧上下文。
 // 否则每改一次音频代码就多一个活着的 AudioContext，几分钟后浏览器会直接把页面搞崩。
 if (import.meta.hot) {
   import.meta.hot.dispose(() => {
     unfollow();
+    unfollowMix();
     gameAudio.dispose();
   });
 }
