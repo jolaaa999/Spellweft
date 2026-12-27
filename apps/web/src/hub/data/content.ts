@@ -363,8 +363,11 @@ export const RESOURCE_META: Record<ResourceId, { name: string; icon: string; des
 
 export interface GameSettings {
   spellFlair?: import("../../game/fieldPreferences").SpellFlair;
+  battleRate?: import("../../game/fieldPreferences").BattleRate;
   guideMode?: import("../../game/fieldPreferences").GuideMode;
   masterVolume: number;
+  sfxVolume?: number;
+  musicVolume?: number;
   quality: "low" | "medium" | "high";
   uiScale: number;
 }

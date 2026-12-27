@@ -33,7 +33,7 @@ import { creatureKey, noteSightings, type EncounterNotes } from "./encounterNote
 import { biomeEnemyLabels, enemyDrops, keeperForBiome, rosterForBiome, stagesForBiome } from "./biomeContent";
 import { registerSpawnHook, runSpawnHooks } from "./r43Hooks";
 import { bossSpawnHook } from "./boss/index";
-import { beginExpedition, expedition, recordedVoyage } from "./expedition/progress";
+import { beginExpedition, expedition, recordedVoyage, seals } from "./expedition/progress";
 import { ordinary, type AscentChoice, type VoyageFacts } from "./expedition/ascent";
 import { enduranceDescription } from "./expedition/endurance";
 import { refineDrops } from "./expedition/salvage";
@@ -66,6 +66,8 @@ import { runWandRewards, type RunWandReward, type WandBootSnapshot, type WandRun
 import { VfxManager } from "../vfx/VfxManager";
 import { criticalProfile } from "@spellweft/combat-core";
 import { HitLabels } from "./critical/HitLabels";
+import { ImpactFeedback } from "./feedback/impact";
+import { battleRate, type BattleRate } from "./fieldPreferences";
 import { toVfxEvents } from "../vfx/combatCompat";
 import {
   APPRENTICE_WAND,
@@ -315,6 +317,7 @@ export interface GameBootOptions {
   carryPotions?: number;
   quality?: GameQuality;
   guideMode?: GuideMode;
+  battleRate?: BattleRate;
   spellFlair?: SpellFlair;
   /**
    * 从最近一次存档接管一局。
@@ -495,6 +498,8 @@ export class GameApp {
   /** 玩家弹体、施法、命中、触发、场与飞溅统一由数值渲染。 */
   private vfx: VfxManager | null = null;
   private readonly critLabels=new HitLabels();
+  private readonly impact = new ImpactFeedback();
+  private rate: BattleRate = .9;
   /** 构造失败原因：DEV 诊断用，正常路径应为 null */
   private vfxError: string | null = null;
   /**
@@ -736,6 +741,7 @@ export class GameApp {
       }
     }
     this.applyVisuals(boot.guideMode, boot.spellFlair);
+    this.applyBattleRate(boot.battleRate);
     this.setFamiliar(boot.familiar);
     // 程序化法术特效：不依赖任何贴图，所以放在构造期而不是 applyArt 里——
     // 美术资源加载失败时，法术该有的反馈不能跟着一起消失
@@ -776,8 +782,8 @@ export class GameApp {
     this.combat = this.createRun();
     this.initSaveService();
     this.syncHud(0);
-    // 首局就把「有两种攻击模式」讲清楚，避免玩家以为只能自动打
-    this.showTip("control");
+    // 继续冒险先等待真实档案接管，不能在占位局消费新手提示。
+    if (!boot.resumeFromSave) this.showTip("control");
     // 从存档接管：refreshSaveInfo 先填 hud.menuHasSave，continueRun 才肯恢复
     if (boot.resumeFromSave === true) {
       // 「继续冒险」的启动模式：构造期先给一个可用的新局（引擎/场景/服务都需要它），
@@ -1520,7 +1526,8 @@ export class GameApp {
   /** 教学提示：同一机制只出现一次，静音后不再出现 */
   private showTip(id: TipId): void {
     if (hud.tip) return;
-    const tip = this.tips.take(id);
+    const journey = expedition(this.combat);
+    const tip = this.tips.take(id, !!journey && seals(journey) > 0);
     if (!tip) return;
     hud.tip = { title: tip.title, text: tip.text };
     this.tipTimer = TIP_DURATION;
@@ -3005,6 +3012,7 @@ export class GameApp {
     bossProbe.observe(events, this.combat.time, this.combat);
     // 同一批战斗事件输入弹体、能量脉冲和微粒。地表状态仍以战斗侧为准。
     this.vfx?.consumeEvents(toVfxEvents(events));
+    this.impact?.consume(events, this.combat);
     if(this.combat.critical) this.critLabels?.consume(events,this.combat.player.position);
     this.trailFeedback?.consume(events,this.combat.player.position);
     this.response?.consume(events,this.combat);
@@ -3397,6 +3405,8 @@ export class GameApp {
 
   private beginEntry(transit=false): void {
     this.finale?.enter(this.combat);
+    this.impact?.reset();
+    hud.impact = undefined;
     this.finaleArt?.reset();
     hud.finale = undefined;
     if(!transit){this.crossing=undefined;hud.transfer=undefined;}
@@ -3483,7 +3493,8 @@ export class GameApp {
       const cast = this.computeIntent();
       if (command.moveX !== 0 || command.moveZ !== 0) this.showTip("move");
       let activeCast=cast;
-      this.accumulator += delta;
+      // 只改变每秒送给模拟的时间份额。固定步、选牌、镜头响应和输入轮询仍按原接口。
+      this.accumulator += delta * this.rate;
       let steps = 0;
       while (this.accumulator >= FIXED_DT && steps < MAX_STEPS_PER_FRAME) {
         const s=this.combat, count=s.weapon.state.castCount;
@@ -3562,7 +3573,8 @@ export class GameApp {
     if (!this.saveGate.capturesState) noteSightings(this.sightings, this.combat);
     const phase = this.combat.run.phase;
     const hold = phase === "paused" || phase === "levelup";
-    const effectDt = visualTime(phase, this.saveGate.paused || hud.entering, delta);
+    const worldDelta = phase === "playing" ? delta * this.rate : delta;
+    const effectDt = visualTime(phase, this.saveGate.paused || hud.entering, worldDelta);
     const pauseEffects = effectDt === 0;
     if (this.saveGate.capturesState) this.vfx?.setPaused(true);
     else this.handleEvents(drainEvents(this.combat), pauseEffects);
@@ -3577,7 +3589,7 @@ export class GameApp {
       this.cadence.invalidate();
     }
     const draw = this.cadence.draw((hold || (terminal && !finale)) && !hud.entering && !this.artLoading, performance.now());
-    if (!pauseEffects) this.effects.update(delta);
+    if (!pauseEffects) this.effects.update(worldDelta);
     // 胜负已经判定。停止补画悬在原地的弹丸，保留末击余辉自行衰减。
     this.vfx?.syncFields(terminal ? [] : this.combat.fields);
     this.vfx?.syncProjectiles(terminal ? [] : this.combat.projectiles);
@@ -3592,8 +3604,8 @@ export class GameApp {
       else this.bossView.update(this.combat, effectDt);
       this.familiarView?.update(playerPosition, effectDt);
       // 手动单步和载入时允许位置同步，静止菜单保留动作与预警。
-      this.characters?.update(this.combat, hold || this.saveGate.capturesState ? 0 : delta);
-      this.views.update(this.combat, hold ? 0 : delta, this.vfx !== null, this.characters, this.surfaceQuality);
+      this.characters?.update(this.combat, hold || this.saveGate.capturesState ? 0 : worldDelta);
+      this.views.update(this.combat, hold ? 0 : worldDelta, this.vfx !== null, this.characters, this.surfaceQuality);
       this.contactShadows.update(this.shadowTargets());
       const boss = this.combat.enemies.find(enemy => enemy.isBoss && enemy.alive);
       const close = this.cameraRig.getMode() === "third-person";
@@ -3630,6 +3642,11 @@ export class GameApp {
     if (!terminal) paintResonance(this.combat,this.vfx);
     this.vfx?.update(effectDt);
     this.syncHud(delta);
+    if (terminal || hud.entering) hud.impact = undefined;
+    else if (this.scene.activeCamera && !pauseEffects) {
+      const canvas = this.engine.getRenderingCanvas();
+      if (canvas) hud.impact = this.impact.frame(this.scene.activeCamera, delta, canvas.clientWidth, canvas.clientHeight);
+    }
     if (hud.critical && this.scene.activeCamera) {
       const canvas=this.engine.getRenderingCanvas();
       if (canvas && !pauseEffects) {
@@ -3869,6 +3886,10 @@ export class GameApp {
   }
 
   /** 法术反光和路引独立于画质，切换时保留场内实例。 */
+  applyBattleRate(value?: BattleRate): void {
+    this.rate = battleRate(value);
+  }
+
   applyVisuals(route?: GuideMode, flair?: SpellFlair): void {
     this.air.mode = guideMode(route);
     this.vfx?.setFlair(spellFlair(flair));
@@ -4076,6 +4097,8 @@ export class GameApp {
     // 同步交还共享音频、输入桥与菜单。旧局的磁盘任务可能到下一局才收尾。
     if (bridge.actions === this.actions) {
       this.finishFinale();
+      this.impact?.reset();
+      hud.impact = undefined;
       bridge.actions = null;
       bridge.notify = () => {};
       hud.menuBusy = false;

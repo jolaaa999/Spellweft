@@ -25,6 +25,7 @@ import { hud } from "../../ui/hud";
 import { copyChoice, ordinary, type AscentChoice, type VoyageResult } from "../../game/expedition/ascent";
 import { campaignOf, choiceAllowed } from "../growth/campaign";
 import { playHubSound, setHubVolume } from "./hubAudio";
+import { publishBattleMix } from "../../audio/pageAudio";
 import { confirmAction, navigateTo, openModal } from "./navigation";
 import { isRunSettled, markRunSettled, probeAdventureSave, resolveSettledRunId } from "../adapters/adventureProbe";
 import {
@@ -404,9 +405,11 @@ function applySettingsToDom(): void {
   // 变量名必须与 hub.css 的 --ui-scale 间接层一致，否则会被 .hub-root 的局部值覆盖
   document.documentElement.style.setProperty("--hub-ui-scale", String(settings.uiScale));
   setHubVolume(settings.masterVolume);
+  if (profile) publishBattleMix(profile.settings);
   if (game) {
     game.applyQuality(settings.quality);
     game.applyVisuals?.(profile?.settings.guideMode, profile?.settings.spellFlair);
+    game.applyBattleRate?.(profile?.settings.battleRate);
   }
   bridge.actions?.setVolume(settings.masterVolume);
 }
@@ -1315,6 +1318,7 @@ async function startAdventure(loadout: FrozenLoadout, force: boolean, resume = f
     quality: hub.profile.settings.quality,
     spellFlair: hub.profile.settings.spellFlair,
     guideMode: hub.profile.settings.guideMode,
+    battleRate: hub.profile.settings.battleRate,
     // 刷新后「继续冒险」：新建 GameApp 后自动读档接管真实 RunState
     resumeFromSave: resume,
     // 冷读时仅给无角色字段的老档准备织火者兜底，新档由存档里的出发快照接管。

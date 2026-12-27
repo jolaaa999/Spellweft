@@ -36,13 +36,28 @@
                 {{ volume === 0 ? '恢复声音' : '静音' }}
               </button>
             </div>
+            <div class="mix-controls">
+              <div v-for="track in tracks" :key="track.key" class="mix-track">
+                <label class="mix-label" :for="track.key">
+                  <span>{{ track.label }}</span>
+                  <span>{{ mix[track.key] === 0 ? '关闭' : Math.round(100 * mix[track.key]) + '%' }}</span>
+                </label>
+                <input type="range" :id="track.key" min="0" max="1" step="0.01" :value="mix[track.key]"
+                       :style="{ '--level': mix[track.key] * 100 + '%' }"
+                       :aria-valuetext="mix[track.key] === 0 ? '关闭' : Math.round(mix[track.key] * 100) + '%'"
+                       @input="adjustMix(track.key, $event)" />
+              </div>
+              <button type="button" class="mix-reset" :disabled="defaultMix" @click="updateSettings(DEFAULT_MIX)">
+                恢复默认配比
+              </button>
+            </div>
             <div class="note-box">
               <HubIcon class="note-icon" name="info" :size="14" />
               <span>切换到其他标签页或最小化时，游戏会自动静音。</span>
             </div>
           </GamePanel>
 
-          <GamePanel class="settings-display" title="画面" sigil="arcane" :framed="false">
+          <GamePanel class="settings-display" title="画面与节奏" sigil="arcane" :framed="false">
             <div class="field">
               <span class="field-label"><span>画质</span><span class="field-value">{{ qualityLabel }}</span></span>
               <div class="segmented" role="group" aria-label="画质">
@@ -54,6 +69,17 @@
               <span class="field-hint">画面卡顿时可以调低画质，减少渲染负担。</span>
             </div>
 
+            <div class="field">
+              <span class="field-label">战斗节奏</span>
+              <div class="segmented" role="group" aria-label="战斗节奏">
+                <button v-for="speed in rates" :key="speed" type="button" :data-battle-rate="speed"
+                        :aria-pressed="battleRate(profile.settings.battleRate) === speed"
+                        :class="{ active: battleRate(profile.settings.battleRate) === speed }" @click="setRate(speed)">
+                  {{ speed === 1 ? "原速" : speed === .9 ? "从容" : "舒缓" }} {{ Math.round(speed * 100) }}%
+                </button>
+              </div>
+              <span class="field-hint">同步调整冒险中的移动、施法、出招与计时。奖励和誓约按局内时间计算。</span>
+            </div>
             <div class="field">
               <span class="field-label">法术表现</span>
               <div class="segmented" role="group" aria-label="法术表现">
@@ -132,12 +158,23 @@ import HubShell from "../components/HubShell.vue";
 import PageBackdrop from "../components/PageBackdrop.vue";
 import { playHubSound } from "../state/hubAudio";
 import { DEFAULT_SETTINGS } from "../data/content";
-import { guideMode, spellFlair, type GuideMode, type SpellFlair } from "../../game/fieldPreferences";
+import { battleMix, DEFAULT_MIX, type BattleMix } from "../../audio/pageAudio";
+import { battleRate, guideMode, spellFlair, type GuideMode, type SpellFlair, type BattleRate } from "../../game/fieldPreferences";
 import { goBack, navigateTo } from "../state/navigation";
 import { flash, hub, requestLogout, updateSettings } from "../state/hubStore";
 
 const profile = computed(() => hub.profile!);
 const volume = computed(() => profile.value.settings.masterVolume);
+const tracks = [
+  { key: "sfxVolume", label: "战斗音效" },
+  { key: "musicVolume", label: "背景音乐" },
+] as const;
+const mix = computed(() => battleMix(profile.value.settings));
+const defaultMix = computed(() => tracks.every(({key}) => mix.value[key] === DEFAULT_MIX[key]));
+function adjustMix(key: keyof BattleMix, event: Event) {
+  const value = (event.target as HTMLInputElement).valueAsNumber;
+  if (Number.isFinite(value)) updateSettings({ [key]: value });
+}
 let audibleVolume = volume.value > 0 ? volume.value : DEFAULT_SETTINGS.masterVolume;
 const fullscreen = ref(typeof document !== "undefined" && Boolean(document.fullscreenElement));
 const changingFullscreen = ref(false);
@@ -152,6 +189,11 @@ const flairOptions = [
   { id: "full", label: "标准", hint: "近身收敛光晕，弹道清楚，命中时碎屑短促散开。" },
   { id: "vivid", label: "绚丽", hint: "命中和连携时增强粒子，弹幕密集时减少装饰。" },
 ] as const;
+const rates: readonly BattleRate[] = [.8,.9,1];
+function setRate(next: BattleRate) {
+  playHubSound("click");
+  updateSettings({ battleRate: next });
+}
 const guideOptions = [
   { id: "none", label: "关闭", hint: "仅保留地图和罗盘指引。" },
   { id: "tracked", label: "仅追踪", hint: "在地图选中猎场、机关或中继门后显示路标。" },

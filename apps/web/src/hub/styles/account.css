@@ -53,6 +53,34 @@
   width: min(38%, 7.2em);
   filter: drop-shadow(0 4px 12px #04142483);
 }
+.mix-controls {
+  display: grid;
+  gap: .64em;
+  padding-block: .95em;
+  border-block-start: 1px solid var(--line-soft);
+}
+.mix-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  color: var(--text);
+}
+.mix-label span:last-child {
+  color: var(--gold-bright);
+  font-variant-numeric: tabular-nums;
+}
+.mix-track input[type="range"] { display: block; }
+.mix-reset {
+  justify-self: start;
+  color: var(--gold-bright);
+  background: none;
+  border: 0;
+  padding: .2em 0;
+  font-size: .88em;
+  cursor: pointer;
+}
+.mix-reset:disabled { color: var(--muted); cursor: default; }
+.mix-reset:hover:enabled { text-decoration: underline; text-underline-offset: .21em; }
 .settings-volume input[type="range"] {
   appearance: none;
   width: 100%;
