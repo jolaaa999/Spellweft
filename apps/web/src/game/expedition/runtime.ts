@@ -5,6 +5,7 @@ import { advanceWards,hasWards } from "./wards/director";
 import { encounterPositions } from "../encounterPlacement";
 import { eliteName, beforeStepElitePhase } from "./elites";
 import { challenger } from "./opposition";
+import { echoDefinition, isPaired, openPair, quarry, recordPairDeath, weaveAttacks } from "./duet/bond";
 import { tickEclipse } from "./eclipse";
 import { answerSeal } from "./reprisal";
 import { areas, distance, surveyDestination, type Camp } from "./layout";
@@ -41,6 +42,10 @@ function award(s:CombatState,j:Expedition,type:"seal"|"trial"|"safe"|"risk",port
     trial:{ore:2,mana:rank+1,rare:1,heal:16,xp:.35},
     seal:{ore:rank*3,mana:rank+1,rare:rank,heal:36,xp:.65},
   }[type];
+  if (type === "seal" && isPaired(j)) {
+    data.mana += 3;
+    data.rare += 2;
+  }
   const items:HarvestGrant[]=[{id:"ore",count:data.ore},{id:"mana-crystal",count:data.mana}];
   if (data.rare)items.push({id:"special-crystal",count:data.rare});
   port.loot(items);
@@ -113,7 +118,10 @@ function eclipseStep(s: CombatState, j: Expedition, port: JourneyPort, dt: numbe
 export function beforeJourneyStep(s:CombatState,dt:number,port:JourneyPort) {
   const j=expedition(s);
   if(!j||s.run.phase!=="playing"||!s.player.alive)return;
-  if(j.eliteId!==null)beforeStepElitePhase(s);
+  if (j.eliteId !== null) {
+    beforeStepElitePhase(s);
+    if (isPaired(j)) weaveAttacks(s, j);
+  }
   if(hasWards(s)){
     preparePack(s,port.world,j.camp.rank,j.eliteId!==null||j.summoned,j.ascent?.tier);
     advanceWards(s,dt);
@@ -130,15 +138,31 @@ export function beforeJourneyStep(s:CombatState,dt:number,port:JourneyPort) {
 /** 匹配正式击杀事件，不能由血条消失、离屏或一次补员决定猎印。 */
 export function recordHunt(s:CombatState,e:Extract<CombatEvent,{type:"enemy-died"}>,port:JourneyPort){
   const j=expedition(s);
-  if(!j||j.secured||j.eliteId!==e.enemyId||e.definitionId!=="enemy.elite_"+j.camp.biome||
-    j.huntIds.length!==j.camp.rank-1||e.enemyId<=(j.huntIds.at(-1)??0)||e.enemyId>=s.nextEnemyId||
-    s.run.kills<=j.enteredKills||s.enemies.some(enemy=>enemy.id===e.enemyId&&enemy.alive)||
-    !s.player.alive||s.run.phase==="gameover"||s.run.phase==="victory")return false;
-  j.huntIds.push(e.enemyId);
+  if (!j || j.secured || j.eliteId === null || !s.player.alive ||
+      s.run.phase === "gameover" || s.run.phase === "victory" ||
+      j.huntIds.length !== j.camp.rank - 1 || e.enemyId <= (j.huntIds.at(-1) ?? 0) ||
+      e.enemyId >= s.nextEnemyId || s.run.kills <= j.enteredKills) return false;
+  const paired = isPaired(j);
+  if (paired) {
+    const result = recordPairDeath(s, j, e);
+    if (result === "ignore") return false;
+    if (result === "first") {
+      const survivor = quarry(s, j);
+      if (survivor) {
+        j.tracker = null;
+        port.message("双猎 · 还需击败" + survivor.name);
+      }
+      return false;
+    }
+  } else if (j.eliteId !== e.enemyId || e.definitionId !== "enemy.elite_" + j.camp.biome ||
+      s.enemies.some(enemy => enemy.id === e.enemyId && enemy.alive)) return false;
+
+  // 无论先后手，三枚猎印只存本站本体编号。先封存，再发出唯一的战利品及升级事件。
+  j.huntIds.push(j.eliteId);
   j.eliteId=null;j.secured=true;j.tracker=null;
   port.effect?.("seal",e.position);
   const bonus=award(s,j,"seal",port);
-  port.message("猎印 "+seals(j)+"/"+REQUIRED+" · "+eliteName(j.camp.biome)+" 已击败　"+bonus);
+  port.message("猎印 "+seals(j)+"/"+REQUIRED+" · "+(paired ? "双猎完成" : eliteName(j.camp.biome)+" 已击败")+"　"+bonus);
   return true;
 }
 
@@ -150,17 +174,24 @@ function startHunt(s:CombatState,j:Expedition,site:Site,port:JourneyPort) {
   }
   const foe=challenger(site.biome,site.rank,hasWards(s),j.ascent?.tier ?? 0,j.route.at(-2));
   if (foe.isBoss||foe.id!=="enemy.elite_"+site.biome)throw Error("非法精英定义");
-  const spots=encounterPositions(port.world,s,[foe],{x:site.x-2.2,z:site.z+6});
-  if(!spots.length){port.message("猎场周围太挤，先清出空位再按 G");return}
-  const enemy=spawnEnemy(s,foe,spots[0]);
-  j.eliteId=enemy.id;
-  j.tracker=null;
-  port.message(foe.name+" 现身 · 击败它取得猎印");
+  const echo = isPaired(j) ? echoDefinition(j.route.at(-2)!, site.rank, j.ascent!.tier, foe) : undefined;
+  if (echo && (echo.isBoss || j.pairs?.length !== site.rank - 2)) throw Error("双猎次序无效");
+  const group = echo ? [foe, echo] : [foe];
+  // 整组先找齐位置，避免先刷一只，再因墙面或人群阻挡而永远拿不到猎印。
+  const spots = encounterPositions(port.world, s, group, { x: site.x - (echo ? 0 : 2.2), z: site.z + 6 });
+  if (spots.length !== group.length) { port.message("猎场周围太挤，先清出空位再按 G"); return; }
+  const enemy = spawnEnemy(s, foe, spots[0]);
+  j.eliteId = enemy.id;
+  j.tracker = null;
+  if (echo) {
+    openPair(s, j, enemy, spawnEnemy(s, echo, spots[1]));
+    port.message("双猎 · " + foe.name + "与" + echo.name + "同时现身");
+  } else port.message(foe.name + " 现身 · 击败它取得猎印");
 }
 
 /** 越过中继门时，只退场旧区域的普通补员。不计击杀，原地点遭遇守卫继续与所属地点绑定。 */
 function goThrough(s:CombatState,j:Expedition,site:Site,port:JourneyPort) {
-  if(!j.secured){port.message("先击败本域精英，取得猎印");return}
+  if(!j.secured){port.message(isPaired(j) ? "先击败本体与残影，取得猎印" : "先击败本域精英，取得猎印");return}
   if(j.summoned||s.boss.spawned)return;
   if(j.devices.some(d=>d.kind==="cache"&&d.remaining>0)){port.message("先躲过宝箱机关");return}
   if(!site.destination){

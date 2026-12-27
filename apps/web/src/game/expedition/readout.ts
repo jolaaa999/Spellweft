@@ -1,7 +1,9 @@
 import type { CombatState } from "@spellweft/combat-core";
 import type { WorldRuntime } from "@spellweft/world-runtime";
 import type { HudMapPoi } from "../../ui/hud";
-import { eliteName, eliteTip } from "./elites";
+import { eliteBiome, eliteName, eliteTip } from "./elites";
+import { isPaired, quarry } from "./duet/bond";
+import { pairReadout, type DuelPair } from "./duet/readout";
 import { areas, distance, walkingMap } from "./layout";
 import { mechanismView } from "./mechanisms";
 import { clues, clueGoal, device, expedition, seals, REQUIRED, type Expedition } from "./progress";
@@ -10,6 +12,7 @@ import type { ExpeditionView, ExpeditionPoint as Point, SiteView } from "./types
 
 export interface JourneyReadout {
   rank:number;
+  duelPair?: DuelPair;
   seals:number;
   required:number;
   count:number;
@@ -34,16 +37,17 @@ export interface JourneyReadout {
 }
 
 function sitesFor(j:Expedition,found:boolean):SiteView[] {
+  const paired = isPaired(j);
   return j.camp.sites.map(site=>{
     const state=device(j,site);
     if (state)return {...site,...mechanismView(site,state)};
-    if(site.kind==="hunt")return {...site,name:eliteName(site.biome),
+    if(site.kind==="hunt")return {...site,name:(paired ? "双猎·" : "") + eliteName(site.biome),
       status:j.secured?"cleared":j.eliteId!==null?"active":found?"ready":"locked",
-      prompt:found?"G 挑战"+eliteName(site.biome):"寻踪中 · 清敌、解谜或开箱"};
+      prompt:found ? paired ? "G 挑战双猎 · 本体与上一站残影" : "G 挑战"+eliteName(site.biome) : "寻踪中 · 清敌、解谜或开箱"};
     const travel=!!site.destination;
     return {...site,status:j.summoned?"active":j.secured?"ready":"locked",
       name:travel?"中继门 · "+site.name:site.name,
-      prompt:!j.secured?"取得本域猎印后开启":travel?"G 前往"+site.name+" · 本站无法折返":"G 献上三枚猎印 · 唤醒遗迹守卫"};
+      prompt:!j.secured ? paired ? "击败本体与残影后开启" : "取得本域猎印后开启" : travel?"G 前往"+site.name+" · 本站无法折返":"G 献上三枚猎印 · 唤醒遗迹守卫"};
   });
 }
 export function sceneFrame(s:CombatState,world:WorldRuntime):ExpeditionView|undefined {
@@ -90,7 +94,13 @@ export function readJourney(s:CombatState,world:WorldRuntime):JourneyReadout|und
   const j=expedition(s);
   if(!j)return;
   const count=clues(s,j),goal=clueGoal(j),found=count>=goal;
-  const sites=sitesFor(j,found),foe=eliteName(j.camp.biome);
+  const sites = sitesFor(j, found);
+  const paired = isPaired(j);
+  const live = quarry(s, j);
+  const duelPair = pairReadout(s, j, live);
+  const survivor = duelPair?.some(e => e.beaten) && live;
+  const foe = survivor ? survivor.name : eliteName(j.camp.biome) +
+    (paired ? "与残影·" + eliteName(j.route.at(-2)!) : "");
   const mode=j.summoned?"boss":j.secured?(j.camp.rank===3?"altar":"travel"):
     j.eliteId!==null?"duel":found?"summon":"trail";
   const inside=nearSite(s,j);
@@ -100,31 +110,34 @@ export function readJourney(s:CombatState,world:WorldRuntime):JourneyReadout|und
   const choosing=j.devices.some(d=>d.choosing);
   const trial=sites.find(t=>t.kind==="trial"&&t.status==="active"&&distance(pos,t)<7.3);
   const nextPad=trial?.pads?.find(p=>p.state==="next");
-  const live=s.enemies.find(e=>e.alive&&e.id===j.eliteId);
   const focus=sites.find(t=>t.id===j.tracker&&t.status!=="cleared");
   const priority=sites.filter(t=>t.status==="ready").sort((a,b)=>distance(pos,a)-distance(pos,b));
   const objective=j.secured?"gate":"hunt";
-  const target=hazard??(choosing?near:undefined)??trial??focus??
+  const dualTarget = duelPair && live ? sites.find(t => t.kind === "hunt") : undefined;
+  const target=hazard??(choosing?near:undefined)??trial??dualTarget??focus??
     (mode==="trail"?priority[0]:priority.find(t=>t.kind===objective))??sites.find(t=>t.kind===objective)!;
   const at=live?.position??nextPad??target;
   const path=live||hazard||j.summoned?[]:follow(s,world,at);
   const look=path[Math.min(path.length-1,3)]??at;
   const angle=Math.round(Math.atan2(look.x-pos.x,look.z-pos.z)*180/Math.PI);
-  const hint=hazard?.hint??(choosing?near?.hint:undefined)??trial?.hint??(live?eliteTip(j.camp.biome):
+  const hint=hazard?.hint??(choosing?near?.hint:undefined)??trial?.hint??(live?
+    eliteTip(eliteBiome(live.definitionId) ?? j.camp.biome):
     mode==="trail"?"清敌寻踪 · 踏盘与宝箱加速":
-    mode==="summon"?"踪迹已齐 · 在猎场按 G":
+    mode==="summon" ? paired ? "双猎已就绪 · 在猎场按 G" : "踪迹已齐 · 在猎场按 G" :
     mode==="travel"?"选择中继门 · M 查看去向":
     mode==="altar"?"抵达祭坛后按 G 唤醒守卫":"击败遗迹守卫");
   const prompt=hazard?.prompt??trial?.hint??near?.prompt??"";
   return {
     rank:j.camp.rank,seals:seals(j),required:REQUIRED,count,goal,mode,foe,
+    ...(duelPair && { duelPair }),
     title:live?.name??(nextPad?"回响踏盘 "+nextPad.order:target.name),
     hint,prompt,choosing,hazard:hazard?.hazard?.remaining,
     targetId:target.id,tracker:j.tracker,angle,metres:Math.round(distance(pos,at)),path,
     entries:sites.map(t=>({
-      id:t.id,label:t.name,kind:t.kind,state:t.status,
+      id:t.id,label:t.kind==="hunt" && survivor ? survivor.name : t.name,kind:t.kind,state:t.status,
       info:t.status==="cleared"?"已完成":t.kind==="cache"?"稳取或避险 · +10 / 16":
-        t.kind==="trial"?"按序点亮 · +22":t.kind==="hunt"?(found?"击败取得猎印":"收集踪迹"):
+        t.kind==="trial"?"按序点亮 · +22":t.kind==="hunt"?(
+          survivor ? "双猎 · 还余一敌" : paired ? "双猎 · 同获一印" : found?"击败取得猎印":"收集踪迹"):
         t.destination?"中继门 · 仅此一程":"终战 · 主动开启",
     })),
     trials:j.trials,opened:j.opened,risks:j.risks,itinerary:j.route.map(k=>areas[k]),
@@ -137,11 +150,13 @@ export function routePois(s:CombatState,world:WorldRuntime):HudMapPoi[] {
   const placement=world.world.layout.placements.find(p=>p.regionId===j.camp.regionId);
   if(!placement)return [];
   const b=placement.tileBounds;
+  const live = quarry(s, j);
   return sitesFor(j,clues(s,j)>=clueGoal(j)).map(site=>{
-    const point=site.kind==="hunt"&&j.eliteId!==null?s.enemies.find(e=>e.id===j.eliteId)?.position??site:site;
+    const point=site.kind==="hunt" && live ? live.position : site;
+    const label=site.kind==="hunt" && live && isPaired(j) ? live.name : site.name;
     const cell=world.worldToCell(point.x,point.z);
     const pin=(value:number,low:number,high:number)=>Math.max(.06,Math.min(.94,(value-low)/Math.max(high-low,1)));
-    return {id:site.id,kind:"exp_"+site.kind,label:site.name,worldX:point.x,worldZ:point.z,
+    return {id:site.id,kind:"exp_"+site.kind,label,worldX:point.x,worldZ:point.z,
       regionId:j.camp.regionId,gx:placement.cell.gx,gz:placement.cell.gz,
       fx:pin(cell.cellX,b.minX,b.maxX),fz:pin(cell.cellZ,b.minZ,b.maxZ),
       known:true,done:site.status==="cleared",distance:Math.round(distance(s.player.position,point))};

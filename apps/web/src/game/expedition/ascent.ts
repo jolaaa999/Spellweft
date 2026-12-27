@@ -5,12 +5,15 @@ export type EclipseTier = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 export type OathId = "runes" | "risk" | "haste";
 
 export interface AscentChoice {
+  /** 星蚀 III 后可选；老档无此开关。 */
+  dual?: true;
   tier: EclipseTier;
   oath: OathId | null;
   sigil?: string;
 }
 
 export interface VoyageFacts extends AscentChoice {
+  duets?: number;
   seals: number;
   trials: number;
   opened: number;
@@ -49,6 +52,7 @@ export const TIERS: readonly Chapter[] = [
 ];
 
 export const MAX_TIER: EclipseTier = 6;
+export const DUAL_TIER: EclipseTier = 3;
 export const HASTE_SECONDS = 390;
 export const OATHS: readonly { id: OathId; name: string; detail: string; bonus: number }[] = [
   { id: "runes", name: "踏遍星轨", detail: "解开三个地域的回响踏盘并通关。", bonus: 1 },
@@ -74,16 +78,26 @@ export function isTier(value: unknown): value is EclipseTier {
 export function validChoice(value: unknown): value is AscentChoice {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const item = value as Partial<AscentChoice>;
-  return isTier(item.tier) && (item.oath === null || OATHS.some(o => o.id === item.oath)) &&
+  return isTier(item.tier) && (item.dual === undefined || (item.dual === true && item.tier >= DUAL_TIER)) &&
+    (item.oath === null || OATHS.some(o => o.id === item.oath)) &&
     (item.sigil === undefined || SIGILS.some(s => s.id === item.sigil));
 }
 
 export function copyChoice(value: AscentChoice): AscentChoice {
-  return { tier: value.tier, oath: value.oath, ...(value.sigil && { sigil: value.sigil }) };
+  return { tier: value.tier, oath: value.oath, ...(value.sigil && { sigil: value.sigil }),
+    ...(value.dual && { dual: true }) };
 }
 
 export function ordinary(): AscentChoice {
   return { tier: 0, oath: null };
+}
+
+/** 双猎只在第二、三站生效。旧局没有该字段，普通局不接受附加战果。 */
+export function validDuoFacts(facts: VoyageFacts, kills?: number): boolean {
+  if (!facts.dual) return facts.duets === undefined;
+  const expected = Math.max(0, facts.seals - 1);
+  return facts.tier >= DUAL_TIER && facts.duets === expected &&
+    (kills === undefined || kills >= facts.seals + expected);
 }
 
 export function oathFulfilled(facts: VoyageFacts, elapsed: number): boolean {
