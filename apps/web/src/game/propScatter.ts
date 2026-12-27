@@ -510,14 +510,13 @@ export class PropScatter {
         }
 
         if (reserved?.(wx, wz)) continue;
-        const nearWall =
-          solidAt(cellX + 1, cellZ) ||
-          solidAt(cellX - 1, cellZ) ||
-          solidAt(cellX, cellZ + 1) ||
-          solidAt(cellX, cellZ - 1);
+        const east = solidAt(cellX + 1,cellZ), west = solidAt(cellX - 1,cellZ);
+        const north = solidAt(cellX,cellZ + 1), south = solidAt(cellX,cellZ - 1);
+        const nearWall = east || west || north || south;
         if (biomeId === "forest" && nearWall && besidePillar(cellX, cellZ, solidAt)) continue;
         if (scenery && paint(nearWall ? "verge" : "trail", wx, wz, cellX, cellZ)) continue;
-        details.clearing(wx, wz, biomeId, nearWall, wear);
+        details.clearing(wx, wz, biomeId, nearWall, wear,
+          Number(east) - Number(west), Number(north) - Number(south));
         if (scenery || pieces.length >= MAX_PER_CHUNK) continue;
 
         // 成簇：噪声高的地方才长东西，簇心密、边缘稀

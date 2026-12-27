@@ -5,7 +5,7 @@ import { bellTower, hoist, meridian, oreWagon } from "./realmMasonry";
 import { fir, frostCurl, glowbells, maple, pennant, umbrella } from "./realmWild";
 import { eclipse, ribCage } from "./realmDepths";
 
-type Builder = (model: Form) => void;
+export type Builder = (model: Form) => void;
 const models = new Map<string, readonly [Builder, Builder]>([
   ["ruins", [meridian, bellTower]],
   ["mine", [hoist, oreWagon]],
@@ -24,9 +24,14 @@ export function dressRealm(
 ): void {
   const pair = models.get(biome);
   if (!pair || (variant !== 0 && variant !== 1) || !Number.isFinite(yaw) || !Number.isFinite(scale) || scale <= 0) return;
-  const build = pair[variant];
-  // 两种局部结构，左右手、尺寸与受光再按放置点独立变化。缓存上限为 24 个静态模板。
-  const edition = hash2(Math.floor(at[0] * 4), Math.floor(at[2] * 4), 61411) < .5 ? 0 : 1;
+  placeForm(batch, at, pair[variant], yaw, scale);
+}
+
+/** 只接收模块级固定构造器。每种造型缓存至多两版，实例的镜像和受光再按世界落点计算。 */
+export function placeForm(
+  batch: ForestBatch, at: Point, build: Builder, yaw: number, scale: number,
+  edition: 0 | 1 = hash2(Math.floor(at[0] * 4), Math.floor(at[2] * 4), 61411) < .5 ? 0 : 1,
+): void {
   const pairCache: [Form?, Form?] = cache.get(build) ?? [];
   let model = pairCache[edition];
   if (!model) {

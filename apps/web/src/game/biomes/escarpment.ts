@@ -50,7 +50,24 @@ const sections: Record<Region, Section> = {
   },
 };
 
+// 裸岩与风化层的乘色。明度、阴影和矿脉仍由原有顶面及断面决定。
+const patinas: Partial<Record<Region, readonly [RGB, RGB]>> = {
+  ruins:  [[.982, 1.032, .898], [.575, .926, .842]], // 骨白石灰岩，铜绿
+  mine:   [[.913, .985, 1.038], [1.108, .831, .684]], // 青灰板岩，铁锈
+  fungal: [[.917, 1.036, .9], [1.091, .761, .987]],   // 湿苔，紫菌毡
+  ice:    [[1.032, 1.044, 1.018], [.684, .89, 1.036]], // 风积雪，冰芯
+  abyss:  [[.958, .914, 1.012], [.708, 1.136, 1.043]], // 暮紫，高水位潮痕
+};
+
 const lerp = (a: number, b: number, f: number): number => a + (b - a) * f;
+
+/** 同一片斜向色带从岩顶走到岩腰。只依赖世界坐标，切到微格或从邻块读端点也不重排。 */
+function exposure(x: number, z: number, salt: number): number {
+  const wash = valueNoise(x * .131 + z * .068, z * .183 - x * .055, salt + 6991);
+  const t = Math.min(1, Math.max(0, (wash - .361) * 2.676));
+  return t * t * (3 - 2 * t);
+}
+
 const columnSize = 9;
 interface CliffSupport extends CapSupport {
   shoulder?: (wx: number, wz: number) => [number, number, number] | undefined;
@@ -97,12 +114,17 @@ export function crestScale(id: Region): [number, number] {
 }
 
 /** 岩顶的砖缝和冰裂保持一定的直线感。沿用已有相位，缩小低视角近景过大的拉伸。 */
-export function crestUv(top: number[], uvs: number[], style: Surface): void {
+export function crestUv(top: number[], uvs: number[], style: Surface, colors?: number[]): void {
   const [units, weight] = crestScale(style.id);
+  const glaze = patinas[style.id];
   for (let i = 0, j = 0; i < top.length; i += 3, j += 2) {
     const x = top[i], z = top[i + 2];
     uvs[j] = x / units + (uvs[j] - x / TILE_UNITS.wallTop) * weight;
     uvs[j + 1] = z / units + (uvs[j + 1] - z / TILE_UNITS.wallTop) * weight;
+    if (colors && glaze) {
+      const stain = exposure(x, z, style.salt);
+      for (let c = 0; c < 3; c++) colors[j * 2 + c] *= lerp(glaze[0][c], glaze[1][c], stain);
+    }
   }
 }
 
@@ -123,7 +145,7 @@ export function sculptCliff(
   }
   const result: Facets = { positions: [], colors: [], indices: [], uvs: [] };
   const { positions, colors, indices, uvs } = result;
-  const rock = sections[style.id];
+  const rock = sections[style.id], glaze = patinas[style.id];
   const crown = support ? wornCrown(support, style) : (x: number, z: number) => crownAt(x, z, RIDGE_HEIGHT);
   for (let i = 0; i < top.length; i += 3) {
     const q = crown(top[i], top[i + 2]);
@@ -175,6 +197,7 @@ export function sculptCliff(
       const fracture = valueNoise(x * 0.67, z * 0.67, style.salt + 1103);
       const bed = valueNoise(x * .53 - z * .28, z * .57 + x * .22, 2821);
       const luster = .8 + t * .18 + bed * .19;
+      const stain = glaze ? exposure(x, z, style.salt) : 0;
       const vein = rock.vein * Math.max(0, fracture * 2.47 - 1.21);
       const cut = Math.abs(x + z - Math.round(x + z)) * 2;
       // 微块与区块共有的端点不依赖邻面的方向。单侧微格被挖时，截面也须在边界闭合。
@@ -190,7 +213,12 @@ export function sculptCliff(
       const put = (a: number, h: number, b: number, light: number, v: number, pigment: RGB, fleck = 0) => {
         positions.push(a, h, b);
         uvs.push(phase + v * noise * 0.39, v);
-        for (let j = 0; j < 3; j++) colors.push(lerp(pigment[j], style.vein[j], fleck) * light * tone);
+        // 斜面下方只有少量淋痕，上缘完全承接顶面的风化色。金线与晶脉最后落笔。
+        const soak = v > .67 ? 1 : .24 + v;
+        for (let j = 0; j < 3; j++) {
+          const multiplier = glaze ? lerp(1, lerp(glaze[0][j], glaze[1][j], stain), soak) : 1;
+          colors.push(lerp(pigment[j] * multiplier, style.vein[j], fleck) * light * tone);
+        }
         colors.push(1);
       };
       put(x, 0, z, 0.41, 0.067, style.side);

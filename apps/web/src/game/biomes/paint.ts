@@ -62,6 +62,21 @@ class Tile {
   }
 }
 
+/** 旧观星台的拱形浅龛。上下错开的两笔把坐落在砖里的凹槽与受光的外唇分开。 */
+function alcove(g: Tile, cx: number, y: number, width: number, h: number): void {
+  const w = Math.min(width * .33, 23);
+  const arch: Point[] = [[cx - w, y + .136 * h], [cx - w * .96, y + .526 * h],
+    [cx - w * .62, y + .688 * h], [cx, y + .861 * h], [cx + w * .62, y + .688 * h],
+    [cx + w * .96, y + .526 * h], [cx + w, y + .136 * h]];
+  g.fill("#344451", .76, arch);
+  g.stroke("#d4bd8f", .51, 2.46, arch.map(([x, z]): Point => [x + 1, z + 2]), .17);
+  g.stroke("#40354a", .86, 1.97, arch, .12);
+  g.stroke("#8f7355", .89, 1.48, [arch[0], arch[6]], .06);
+  g.fill("#548475", .76, [[cx - .66 * w, y + .22 * h], [cx, y + .68 * h],
+    [cx + .51 * w, y + .21 * h], [cx - .037 * w, y + .365 * h]]);
+  g.fleck(cx, y + .51 * h, 2.64, 4.19, "#ebc88e", .79);
+}
+
 /** 砌石错缝，旧金从砖角断开。地面仅保留一部分星盘的弧度和象限刻痕。 */
 function limestone(g: Tile): void {
   const cols = g.wall ? 7 : g.ground ? 9 : 6, rows = g.wall ? 3 : g.ground ? 13 : 8;
@@ -86,7 +101,13 @@ function limestone(g: Tile): void {
         const u = x + width * (0.2 + 0.47 * g.roll(seed, 36));
         g.stroke("#473f53", 0.57, 1.28, [[u, y + 0.5], [u + 7, y + h * 0.23], [u + 4, y + h * 0.33], [u + 15, y + h * 0.64]]);
       }
+      if (g.wall && j === 1 && (i === 0 || i === 4)) alcove(g, x + .5 * width, y, width, h);
       if (g.wall && j === 2 && i !== 1) {
+        if (i % 2 === 0) {
+          const u = x + .22 * width, foot = y - h * (.22 + .58 * g.roll(seed, 38));
+          g.stroke("#376059", .52, 4.19, [[u, y + 9], [u + 2, y - 1], [u - 3, foot]]);
+          g.stroke("#779e80", .52, 1.58, [[u - 2, y + 11], [u - 2, y], [u - 1, foot]]);
+        }
         g.stroke("#705138", 0.85, 4, [[x + 2, y + 10], [x + width - 4, y + 10]], 0.15);
         g.stroke("#e9c16d", 0.87, 1.65, [[x + 5, y + 12], [x + width - chip, y + 12]], 0.12);
         const cx = x + width / 2;

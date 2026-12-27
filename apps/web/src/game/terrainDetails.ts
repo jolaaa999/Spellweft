@@ -8,7 +8,9 @@ import { firefly, growFern, growTree, hasOldTree, litter, mossRock, overhang, to
 import { trailAt } from "./forestFloor";
 import { crownClipsMarker, lantern, openSides, type MarkerClearance } from "./forestLantern";
 import { vergeBlossoms } from "./forest/understory";
-import { dressRealm } from "./landmarks/realmScenery";
+import { dressRealm, placeForm } from "./landmarks/realmScenery";
+import { finialAt, ledgeAt } from "./scenery/ledge";
+import { bankAt } from "./scenery/bank";
 import { bordersRidgeSite, ridgeSite } from "./scenicSites";
 import { addRuin } from "./forest/ruin";
 import { relicAt } from "./forest/sentinels";
@@ -78,15 +80,25 @@ export class TerrainDetails {
   /** 保持粗格与微块使用同一邻域判据与藤蔓方向。 */
   ridgeAt(x: number, z: number, biome: string, i: number, j: number, solid: (i: number, j: number) => boolean): void {
     const dz = !solid(i, j - 1) ? -1 : !solid(i, j + 1) ? 1 : 0;
-    if (biome === "forest" && dz === -1 && openSides(i, j, solid)) {
+    const isolated = dz === -1 && openSides(i, j, solid);
+    if (isolated) {
       const site = this.reserved?.siteAt?.(x, z);
       if (site && site.kind !== "spawn" && site.kind !== "extraction") return;
-      lantern(this.solid, x, z, this.rockShade(x, z, 0.78, true), hash2(x, z, 3331) * TAU, site);
-      return;
+      if (biome === "forest") {
+        lantern(this.solid, x, z, this.rockShade(x, z, 0.78, true), hash2(x, z, 3331) * TAU, site);
+        return;
+      }
+      if (site) {
+        const cap = finialAt(biome, site.kind === "extraction");
+        if (cap) placeForm(this.solid, this.rockShade(x, z, .78), cap, 0, .962, z > site.anchorWorld.z ? 1 : 0);
+        return;
+      }
     }
     if (this.reserved?.(x, z)) return;
     const dx = dz ? 0 : !solid(i - 1, j) ? -1 : !solid(i + 1, j) ? 1 : 0;
-    this.ridge(x, z, biome, !dx && !dz, dx, dz);
+    // 两个相邻的开口会切去一个岩角，只有没有切角的台面承托整座小景。
+    const supported = isolated || !dz || (solid(i - 1, j) && solid(i + 1, j));
+    this.ridge(x, z, biome, !dx && !dz, dx, dz, supported);
   }
 
   grovePatch(x: number, z: number, cell: number, height: number, border: boolean): void {
@@ -159,10 +171,15 @@ export class TerrainDetails {
 
   /**
    * 粗格与细化后的完整格共用世界坐标和选种规则。调用方确保树根所在格有完整支撑。
-   * 树冠只长在距通行面至少一格的位置，边沿只留低矮碎岩与蕨丛。
+   * 树冠和大地标只长在距通行面至少一格的位置。墙沿的造型更矮，并朝向开口。
    */
-  ridge(x: number, z: number, biome: string, interior: boolean, edgeX = 0, edgeZ = 0): void {
+  ridge(x: number, z: number, biome: string, interior: boolean, edgeX = 0, edgeZ = 0, supported = true): void {
+    const ledge = supported ? ledgeAt(biome, x, z, edgeX, edgeZ) : undefined;
     if (biome === "forest") {
+      if (ledge && !crownClipsMarker(this.reserved, x, z)) {
+        placeForm(this.solid, this.rockShade(x, z, .74, true), ledge.build, ledge.yaw, ledge.scale);
+        return;
+      }
       this.woodland(x, z, interior, edgeX, edgeZ);
       return;
     }
@@ -175,13 +192,17 @@ export class TerrainDetails {
     const roll = hash2(x, z, 991);
     const size = hash2(x, z, 997);
     // 同方向的石带错落成组。大地标周围留出完整轮廓，微格只在有完整支撑时经过此分支。
-    if (roll > .195 || crownClipsMarker(this.reserved, x, z) || bordersRidgeSite(biome, x, z)) return;
+    if ((!ledge && roll > .195) || crownClipsMarker(this.reserved, x, z) || bordersRidgeSite(biome, x, z)) return;
     const height = propThemeFor(biome).ornamentHeight;
     const frequency = biome === "ruins" ? .008 : .022;
     if (height && roll < frequency * (interior ? 1 : 0.58)) {
       const [cx, cy, cz] = this.rockShade(x, z, 0.79);
       const scale = height * (interior ? 0.64 + size * 0.26 : 0.38 + size * 0.16);
       addBiomeOrnament(this.solid, biome, cx, cy, cz, scale, hash2(x, z, 1217));
+      return;
+    }
+    if (ledge) {
+      placeForm(this.solid, this.rockShade(x, z, .72), ledge.build, ledge.yaw, ledge.scale);
       return;
     }
     const bed = fbm2(x * .196 - z * .043, z * .21 + x * .06, 2939);
@@ -192,8 +213,19 @@ export class TerrainDetails {
     }
   }
 
-  clearing(x: number, z: number, biome: string, nearWall: boolean, wear = trailAt): void {
+  clearing(x: number, z: number, biome: string, nearWall: boolean, wear = trailAt, wallX = 0, wallZ = 0): void {
     const chance = hash2(x, z, 1021);
+    if (this.reserved?.(x, z)) return;
+    // 复用原来的墙根落点，留出稀有地物和萤火的概率区间。路面、营地边缘都不扩展小簇。
+    if (nearWall && chance > .14 && chance < .327) {
+      const bank = bankAt(biome, x, z, wallX, wallZ);
+      if (bank && !this.reserved?.(bank.x, bank.z)
+          && ((biome !== "forest" && wear === trailAt) || wear(bank.x, bank.z) < .49)) {
+        placeForm(this.solid, [bank.x, .047, bank.z], bank.build, bank.yaw, bank.scale);
+        this.shadow(bank.x, bank.z, .456 * bank.scale, .43);
+        return;
+      }
+    }
     if (biome === "forest") {
       const clump = fbm2(x * 0.23, z * 0.23, 2741);
       const px = x + (hash2(x, z, 1031) - 0.5) * 0.84;
@@ -215,14 +247,15 @@ export class TerrainDetails {
         growFern(this.solid, px, 0.052, pz, scale, angle);
       } else {
         if (size > .55 && clump > .52) {
+          const bloom = clump > .728 ? 2 : clump > .62 ? 1 : clump > .554 ? 0 : 5;
           woodFloor(this.solid, px, pz + .074, scale * .68, angle, true);
-          vergeBlossoms(this.solid, px, pz, Math.floor(size * 8191), clump > .62 ? 1 : 0, .79 + clump * .22, nearWall);
+          vergeBlossoms(this.solid, px, pz, Math.floor(size * 8191), bloom, .79 + clump * .22, nearWall);
         } else woodFloor(this.solid, px, pz, scale, angle, clump > .61);
       }
       this.shadow(px, pz, scale * 0.66, 0.47);
       return;
     }
-    if (chance > (nearWall ? .37 : .18) || this.reserved?.(x, z)) return;
+    if (chance > (nearWall ? .37 : .18)) return;
     const px = x + (hash2(x, z, 1031) - 0.5) * 0.74;
     const pz = z + (hash2(x, z, 1033) - 0.5) * 0.74;
     const angle = hash2(x, z, 1039) * TAU;

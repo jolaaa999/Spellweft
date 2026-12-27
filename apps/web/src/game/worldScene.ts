@@ -887,7 +887,7 @@ export class WorldTerrainView {
         intact: (x, z) => support[cellIndex(x, z)] === microPerCellArea,
       });
     } else if (surface) {
-      crestUv(topPositions, topUvs, surface);
+      crestUv(topPositions, topUvs, surface, topColors);
       const intact = (x: number, z: number) => support[cellIndex(x, z)] === microPerCellArea;
       sculptCliff(topPositions, faces, surface, (x, z) => intact(Math.floor(x - baseX), Math.floor(z - baseZ)),
         { x: baseX, z: baseZ, span: blockCells, solid: cellSolid, intact,
@@ -1227,7 +1227,7 @@ export class WorldTerrainView {
       span, solid: solidIn,
     }, lipPositions);
     else if (surface) {
-      crestUv(topPositions, topUvs, surface);
+      crestUv(topPositions, topUvs, surface, topColors);
       sculptCliff(topPositions, faces, surface, undefined, {
         x: this.runtime.cellToWorldX(originCellX) - half, z: this.runtime.cellToWorldZ(originCellZ) - half,
         span, solid: solidIn,

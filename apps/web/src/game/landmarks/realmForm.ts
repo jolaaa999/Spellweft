@@ -184,6 +184,22 @@ export class Form {
     }
   }
 
+  /** 一根一尖的折叶或花瓣。五个共享顶点，避免在两端重复写入退化网格。 */
+  blade(start: P, angle: number, length: number, up: number, width: number,
+    base: Paint, light: Paint, fold = .56): void {
+    const x = Math.cos(angle), z = Math.sin(angle);
+    const [u, h, v] = start;
+    const root = this.v(start, unit(.4 * x, .31, .4 * z), base, .77, [.065, materials[light[3]]]);
+    const middle = this.v([u + x * length * .53, h + up * fold + width, v + z * length * .53],
+      unit(.4 * x, .98, .4 * z), light, 1);
+    const tip = this.v([u + x * length, h + up, v + z * length], unit(.4 * x, .98, .4 * z), light, 1);
+    const edge = (s: number) => this.v([u + x * length * .496 - s * z * width, h + up * fold - width * .18,
+      v + z * length * .496 + s * x * width], unit(.4 * x - s * z * .56, .98, .4 * z + s * x * .56),
+      light, s < 0 ? .84 : 1);
+    const left = edge(-1), right = edge(1);
+    this.faces.push(root, left, middle, root, middle, right, left, tip, middle, middle, tip, right);
+  }
+
   /** 细叶仅添在闭合冠体之外，沿用树木原图集的同一套摆动和视线避让。 */
   spray(at: P, yaw: number, reach: number, rise: number, width: number, root: Paint, tip: Paint,
     tile: 5 | 6 | 7 | 8 | 12, brightness = 1): void {
