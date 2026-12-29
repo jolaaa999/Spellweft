@@ -15,7 +15,7 @@ export enum Shape {
   Hearth, Floe, Toxin, Thunder, Sink, Remedy,
   Flare, Fork, Bloom,
   Sunburst, Thunderhead, RimeLance, AirCut, Pinion,
-  ImpactFan, BreakFan,
+  ImpactFan, BreakFan, Speck, Splinter,
 }
 const STRIDE = 10;
 const QUADS = 4096;
@@ -32,12 +32,18 @@ void main(void) {
   gl_Position = worldViewProjection * vec4(position,1.);
   // 普通四角 X 是 ±1。实体弹的四角用 ±2 携带标记，在插值之前还原坐标。
   // 复用现有顶点，不增加纹理、顶点流或绘制批次。四角的 w 完全一致。
-  // 主形 Y 的绝对值携带材质序号与循环相位。其他笔触没有该通道。
-  ink = vec4(clamp(uv.xy,-1.,1.),uv.z,step(1.5,abs(uv.x))*abs(uv.y));
+  // Y 的绝对值携带弹体材质或地面内纹及其循环相位。普通笔触始终为 1。
+  // ±3 只用于短命的崩解笔触，仍与装饰共用密度衰减。
+  // ±(4+密度) 只用于真实地面场，解码为 -2-密度。飞行碎片与短时爆炸均不走该路径。
+  float span=abs(uv.x);
+  float tag=span>3.5 ? 2.-span : span>2.5 ? -1. : step(1.5,span)*abs(uv.y);
+  ink = vec4(clamp(uv.xy,-1.,1.),uv.z,tag);
   if(ink.z>=64.){
     ink.z-=64.;
     if(gl_Position.w>1.2) gl_Position.z-=.378/max(1.,gl_Position.w-1.9);
   }
+  // 外沿和旧的范围读取仍用 uv.z，片元只需要场内图案与相位。
+  if (span>3.5) ink.z=abs(uv.y);
   tint = color;
 }`;
 
@@ -63,10 +69,34 @@ void main(void) {
 #else
   float edgeAA = .057;
 #endif
-  bool solidHead = ink.w > .5;
-  vec3 flow = vec3(0.);
 #ifdef FLIGHT_INK
-  if (solidHead) flow = currents(p,ink.w,edgeAA);
+#ifdef WEBGL2
+  vec2 xStep=dFdx(p), yStep=dFdy(p);
+#else
+  vec2 xStep=vec2(0.), yStep=vec2(0.);
+#endif
+  if (ink.w>.5) {
+    gl_FragColor=spellGrains(grainCell(p,xStep,yStep,1.),k,ink.w,tint,edgeAA);
+    return;
+  }
+  if (ink.w < -1.5) {
+    if (r >= 1.) {
+      gl_FragColor = vec4(0.);
+      return;
+    }
+  } else if (ink.w<-.5) {
+    gl_FragColor=chipShower(grainCell(p,xStep,yStep,.65),k,tint);
+    return;
+  }
+  if (k>=50.) {
+    gl_FragColor=flyingChip(p,k,tint);
+    return;
+  }
+  if (k>=48.) {
+    // 碎片扇和弹头使用同一粒度。扇形之外完全透出目标与地面。
+    p=grainCell(p,xStep,yStep,.75).xy;
+    q=abs(p);r=length(q);
+  }
 #endif
   float opacity = .16, hot = 0., intensity = 0., shade = 1.;
   if (k < .5) {
@@ -141,7 +171,17 @@ void main(void) {
 #ifdef FLIGHT_INK
     if (k >= 48.) glyph = splinters(p,fract(k),k >= 49.,edgeAA);
     else if (k >= 43.) glyph = firstLight(p,k,edgeAA);
-    else glyph = etching(p,k,r);
+    else {
+      bool field=ink.w < -1.5;
+      vec2 cell=floor(p*38.+.5);
+      vec2 at=field ? cell*(1./38.) : p;
+      glyph=etching(at,k,field ? length(at) : r);
+      if (field) {
+        float pixel=.5*(length(xStep)+length(yStep));
+        gl_FragColor=groundSeal(cell,r,k,glyph,tint,-ink.w-2.,pixel);
+        return;
+      }
+    }
 #else
     glyph = etching(p,k,r);
 #endif
@@ -174,12 +214,6 @@ void main(void) {
         float fin = max(abs(q.y-.55+.21*p.x)-.16,abs(p.x+.06)-.52);
         float shank = q.y+.47*abs(p.x+.25)-.334;
         d=min(min(fin,shank),shell);
-        if (solidHead) {
-          // 破岩弹有沉重的迎风端和逐渐崩离的两束尾焰。
-          float rock = max(p.x-nose,q.y+.51*max(.0,-p.x)-.68+.079*sin(8.*p.x+4.*p.y));
-          float jet = max(abs(q.y+.39*p.x-.19)-.14,max(-p.x-.92,p.x+.09));
-          d = min(max(rock,-p.x-.59+.24*flow.z),jet);
-        }
         hot = .46*rim(p.x-nose+.175,.111)+.43*rim(shank+.13,.083);
         hot += .28*rim(fin+.1,.075) + .27*step(.26,p.y)*step(.32,p.x);
         spine=.55*rim(p.x-nose+.175,.119)+.51*rim(shank+.075,.053);
@@ -200,12 +234,6 @@ void main(void) {
         float a = atan(p.y,p.x+.00001);
         float blade = .65+.23*cos(3.*a+3.*r);
         d = min(r-.54,max(r-.96,abs(r-blade)-.18));
-        if (solidHead) {
-          // 三道渐尖的旋臂围绕亮核流动，叶隙中透出地面。
-          float whorl = .5+.5*sin(3.*a+5.1*r);
-          float arm = abs(r-.32-.48*whorl)-(.016+.19*whorl);
-          d = min(r-.29,max(arm,r-.938));
-        }
         hot = .65*rim(r-blade-.047,.119) + .62*bell(r*2.);
         spine = .72*rim(r-.37,.061)+.6*rim(r-blade-.09,.067);
         glints = .82*rim(r-.48,.107)*rim(cos(3.*a+1.3),.49);
@@ -231,18 +259,7 @@ void main(void) {
       float body = 1.-smoothstep(-edgeAA,edgeAA,d);
       intensity = body*.96+.16*rim(d,.135);
       float bevel = 1.-smoothstep(-.17,-.028,d);
-      if (solidHead) {
-        // 迎风面稳定，背风面才出现烧蚀的缺口。暗部依靠元素色的浓淡区分。
-        float tail = 1.-smoothstep(-.78,.7,p.x);
-        float wear = tail*(.12*flow.z+.045*(.57-flow.y));
-        float skin = 1.-smoothstep(-edgeAA-.036,edgeAA+.038,d+wear);
-        float channel = max(flow.x,clamp(.67*spine+.26*glints,0.,1.));
-        float fired = smoothstep(-.65,.65,p.x);
-        intensity = skin*(.69+.16*flow.y+.12*fired+.19*channel-.24*flow.z);
-        shade = .61+.22*flow.y+.12*channel+.05*fired;
-        hot = min(.88, .49*channel+.32*hot+.14*glints+.13*fired*flow.y)*skin;
-        opacity = 1.;
-      } else if (k > 23.5) {
+      if (k > 23.5) {
         // 透光的孢液。反光和冷色小边缘随液滴一起旋转，短片段没有黑线。
         float glint = bell(length((p-vec2(.23,.32))*vec2(3.3,4.9)));
         intensity = body*(.53+.32*bevel)+.26*rim(d+.05,.18)+glint*.47;
@@ -355,30 +372,9 @@ void main(void) {
 #ifdef FLIGHT_INK
   // 预乘覆盖，所有色道都受覆盖率约束。无论多少发叠在同一点也不会累加成白屏。
   float alpha = min(.99,s*(.46+.54*opacity));
-  if (solidHead) {
-    // 火舌、藤刺、电弧等没有统一距离场。保留它们的细尖和中心留白，压实主轮廓。
-    float mask = intensity;
-    if (k < 19. || k >= 25.) {
-      // 解除整片封口，火舌余热和起手三枚法术保留细尖的梯度。
-      mask = smoothstep(.018,.88,intensity)*(.74+.13*flow.y+.13*flow.x+.14*hot-.18*flow.z);
-      hot = .82*hot + .26*flow.x*mask;
-      shade *= .84+.16*flow.y;
-    }
-    alpha = min(.988,clamp(mask,0.,1.)*tint.a);
-  }
   // 亮部仍保留本元素色相，火焰不偏蓝，冰刺不显黄。颜色始终按覆盖率预乘。
   vec3 glint = mix(sqrt(max(tint.rgb,vec3(0.))),vec3(1.),.65);
   vec3 pigment = mix(tint.rgb,glint,clamp(hot,0.,.73));
-  if (solidHead) {
-    // 冷端取深色底，只有温度最高的细丝接近白热。避免统一白色包边。
-    vec3 tip = ink.w<2. ? vec3(1.,.862,.337) : ink.w<3. ? vec3(.39,1.,1.) :
-      ink.w<4. ? vec3(.53,.93,1.) : ink.w<5. ? vec3(.81,1.,.28) :
-      ink.w<6. ? vec3(1.,.48,.96) : vec3(.36,1.,.77);
-    float fuel = clamp(hot+.36*flow.x+.07*flow.y,0.,1.);
-    pigment = mix(tint.rgb*(.78+.22*flow.y),tip,.85*fuel);
-    pigment = mix(pigment,vec3(1.,.992,.94),.76*smoothstep(.71,1.,fuel));
-    shade = mix(shade,1.,fuel*.84);
-  }
   gl_FragColor = vec4(pigment*shade*alpha,alpha);
 #else
   gl_FragColor = vec4(mix(tint.rgb,vec3(1.),hot)*s,min(.98,s*opacity));
@@ -485,14 +481,19 @@ export class InkBatch {
 
   /** rx、ry 是半轴。法阵平铺在地面，其余笔触始终面向镜头。 */
   stamp(shape: Shape, x: number,y: number,z: number, rx: number,ry: number,
-        angle: number, color: number, alpha: number, ground = false, phase = 0, solidHead = false, material = 5): void {
+        angle: number, color: number, alpha: number, ground = false, phase = 0, fill: boolean | "chips" | { readonly pattern: Shape } = false, material = 5): void {
     if (shape >= Shape.Cinder) shape += Math.min(.9999, phase - Math.floor(phase));
     if (shape === Shape.Plume) shape += Math.min(.9999, phase - Math.floor(phase));
     if (shape === Shape.Fuse || shape === Shape.Husk) shape += Math.min(.9999,Math.max(0,phase));
     if (this.cover && !ground) alpha *= this.visibility(x,y,z);
     // 只有每枚弹的第一层享有独立覆盖率，近身避让仍在上一步生效。
-    const extent = solidHead ? 2 : 1;
-    const surface = solidHead ? material + Math.min(.9999, phase-Math.floor(phase)) : 1;
+    const solidHead = fill===true;
+    // 地面复用不可变的图案配置，外沿形态不加相位。material 在这里表示地纹密度。
+    const field = typeof fill === "object";
+    const extent = field ? 4+Math.max(0,Math.min(1,material))
+      : fill==="chips" ? 3 : solidHead ? 2 : 1;
+    const surface = (field || solidHead)
+      ? (field ? fill.pattern : material) + Math.min(.9999, phase-Math.floor(phase)) : 1;
     if (!solidHead) alpha *= this.gain;
     // 同轨副本可能很淡，仍需保留每枚飞弹的几何与方向。透明裁剪只淘汰装饰。
     if (alpha <= 0 || (!solidHead && alpha < .008) || rx <= 0 || ry <= 0) return;
