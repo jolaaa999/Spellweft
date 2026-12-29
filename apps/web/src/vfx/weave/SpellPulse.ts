@@ -143,7 +143,7 @@ export class SpellPulse {
     const facing = Math.atan2(Math.sin(heading)*b.upZ,Math.cos(heading));
     const a = 1-t, flash = a*a*a*a;
     const sign = solar ? Shape.Flare : fire ? Shape.Flame : ice ? Shape.Snow : spark ? Shape.Bolt : leaf ? Shape.Petal : Shape.Crescent;
-    const whiteHeat = fire ? 0xffed97 : c.light;
+    const whiteHeat = fire ? 0xffb230 : c.light;
     const accentScale = this.accentScale(b);
     const spray = 1+.62*(accentScale-1);
     // 短促点亮，避免连续普攻在受击目标上长期叠白。后段只亮外围碎片。
@@ -161,22 +161,23 @@ export class SpellPulse {
       b.stamp(Shape.ImpactFan,x,y,z,stretch,(heavy ? 1.59 : needle ? .94 : 1.12)*spray,
         facing,solar || fire ? 0xffd34d : c.light,(1-sweep*sweep)*(quality>.45 ? .95 : .73),false,sweep);
     }
-    b.stamp(Shape.Flare,x,y,z,(needle ? 1.62 : heavy ? 1.74 : 1.24)*accentScale,(needle ? .39 : .62)*spray,
-      entry+.08,whiteHeat,(b.reduced ? .51 : .89)*snap,false,seed/TAU+t);
+    b.stamp(Shape.Flare,x,y,z,(needle ? 1.24 : heavy ? 1.03 : .86)*accentScale,(needle ? .27 : .41)*spray,
+      entry+.08,whiteHeat,(b.reduced ? .51 : .89)*snap,false,seed/TAU+t,"chips");
     b.gain = gain;
     if (heavy || spinCut) {
       // 前方短促弧痕强调重击方向。轮刃的两道切口沿圆周收束。
       const r = (.43+(heavy ? .92 : .63)*(1-flash))*spray;
-      b.stamp(heavy ? Shape.Kite : Shape.Crescent,x,y,z,r,r,facing+(heavy ? 0 : 1.57+t*4),c.light,.87*a*a);
-      if (quality>.45 && spinCut) b.stamp(Shape.Crescent,x,y,z,r*.8,r*.8,facing-1.57+t*4,c.ink,a*a);
+      b.stamp(heavy ? Shape.Kite : Shape.Crescent,x,y,z,r*.84,r*.77,facing+(heavy ? 0 : 1.57+t*4),
+        heavy ? c.ink : c.light,.73*a*a,false,t,"chips");
+      if (quality>.45 && spinCut) b.stamp(Shape.Crescent,x,y,z,r*.8,r*.8,facing-1.57+t*4,c.ink,a*a,false,t,"chips");
     }
     if (t<.4) {
       // 首击绽出弹心同源的元素纹，不同角度、不同介质也能认出母法术。
       const scale = (.45+.45*(1-flash))*accentScale;
       const spin = solar ? .86*t : ice ? .18*t : astral ? -1.8*t : leaf ? .98*t : 0;
       const heat = 1-t/.4;
-      b.stamp(etchOf(c),x,y,z,scale,scale*(fire ? .61 : leaf ? .743 : .895),facing+spin,
-        mark !== undefined ? c.ink : c.light,.963*heat,false,b.reduced ? 0 : t*2.4+seed/TAU);
+      b.stamp(etchOf(c),x,y,z,scale*.81,scale*(fire ? .54 : leaf ? .68 : .798),facing+spin,
+        mark !== undefined || fire ? c.ink : c.light,.837*heat,false,b.reduced ? 0 : t*2.4+seed/TAU,"chips");
       if (quality>.45 && this.overlap<1.5 && b.quads<b.capacity*.45) {
         // 没有新增飞行体。两瓣沿撞击面翻起，中央的短亮芯在碎片散开之前退去。
         const turn = seed*.017+.177*Math.sin(seed);
@@ -185,11 +186,11 @@ export class SpellPulse {
           const d = scale*(.17+.48*(1-flash));
           const u = Math.cos(facing)*d, v = Math.sin(facing)*d;
           const rx = scale*(solar ? .66 : ice ? .32 : .49);
-          const ry = scale*(b.vivid ? 1.15 : .91);
-          b.stamp(Shape.AirCut,x+u,y+v*b.upY,z+v*b.upZ,rx,ry,facing,c.light,.874*heat,false,t*2);
+          const ry = scale*(b.vivid ? .95 : .76);
+          b.stamp(Shape.AirCut,x+u,y+v*b.upY,z+v*b.upZ,rx,ry,facing,c.light,.874*heat,false,t*2,"chips");
           if (b.vivid && t>.042) {
             b.stamp(Shape.AirCut,x-u*.64,y-v*b.upY,z-v*b.upZ,rx*.92,ry*1.19,
-              facing+Math.PI,c.ink,.78*heat,false,t*2);
+              facing+Math.PI,c.ink,.78*heat,false,t*2,"chips");
           }
         }
         for (let side=-1; side<=1; side+=2) {
@@ -199,7 +200,7 @@ export class SpellPulse {
           const kind = solar ? Shape.Pinion : fire ? Shape.Cinder : ice ? Shape.IceVein :
             spark ? Shape.Fork : leaf ? Shape.Bramble : Shape.Flare;
           b.stamp(kind,x+ux,y+uy*b.upY,z+uy*b.upZ,scale*(fork ? .86 : .691),scale*(spark ? .382 : .227),
-            wing+side*t,side<0 ? c.ink : whiteHeat,.879*heat,false,seed/TAU+.47*side+t*2);
+            wing+side*t,side<0 ? c.ink : whiteHeat,.879*heat,false,seed/TAU+.47*side+t*2,"chips");
         }
       }
     }
@@ -216,7 +217,7 @@ export class SpellPulse {
     let emitted = 0;
     for (let i=0; i<count; i++) {
       const spin = hash01(seed+i*7), energy = hash01(seed-i*5);
-      const accent = i%4 === 0;
+      const accent = i===0;
       const delay = accent ? 0 : .17*spin;
       if (t < delay) continue;
       emitted++;
@@ -240,24 +241,22 @@ export class SpellPulse {
       const drop = medium && i%3===1 && !accent;
       const color = drop ? medium.color : fire ? (phase>.67 ? 0xff6a18 : accent ? 0xff9413 : spin>.49 ? whiteHeat : c.light)
         : accent ? c.light : spin>.6 ? c.glint : c.ink;
-      const kind = drop ? medium.shape : accent ? sign : heavy ? Shape.Crystal : fire ? Shape.Flare
-        : solar ? Shape.Crystal : spark && i%3===2 ? Shape.Fork : ice ? Shape.IceVein : leaf ? Shape.Bramble : c.speck;
-      const slender = fire || leaf || kind === Shape.Crystal || kind === Shape.IceVein;
-      // 第一枚碎片的光晕额度已用于着地点，避免增加同屏直击的几何预算。
-      if (accent && i===4 && phase>.04 && phase<.42 && quality>.45) {
-        b.stamp(Shape.Glow,px,py,pz,size*2,size*2,0,c.ink,.48*fade);
-      }
+      const kind = drop ? medium.shape : accent ? sign :
+        i%3===2 || (leaf && !cone) ? Shape.Speck : Shape.Splinter;
+      const block = kind===Shape.Speck;
       if (i%2 && phase>.02 && phase<.62 && quality>.45) {
-        const streak = Math.min(.44,(1-phase)*(cone ? .415 : .28)*spray);
-        b.line(px,py,pz,px-streak*dx,py-streak*lift,pz-streak*dz,
-          size*.45,.003,c.light,.72*fade,c.tail,.1*fade);
+        const lag = Math.min(.31,(1-phase)*(cone ? .26 : .17));
+        const scale = size*.35;
+        b.stamp(Shape.Speck,px-lag*dx,Math.max(.08,py-lag*lift),pz-lag*dz,
+          scale,scale,0,fire ? 0xff8c28 : c.ink,.85*fade,false,phase);
       }
       const angle = tilt + (ice ? .2 : fire ? .42 : 1.82)*phase*(spin-.5);
       const flicker = spark && !b.reduced ? .79+.21*Math.sin(61*age+spin*TAU) : 1;
-      const stretch = drop ? .927 : fire ? accent ? 1.18 : 1.38+.67*fade : slender ? 1.22 : 1;
-      const width = drop ? .624 : fire ? accent ? .159 : .459 : leaf ? .377 : slender ? .492 : 1;
-      b.stamp(kind,px,py,pz,size*stretch,size*width,angle,
-        color,flicker*Math.min(1,Math.sqrt(fade)*(.31+2.8*travel)),false,spin+phase*1.7);
+      const stretch = drop ? .927 : accent ? 1.16 : block ? .53 : .94+1.14*fade;
+      const width = drop ? .624 : accent ? (fire ? .31 : .68) : block ? .53 : .43;
+      b.stamp(kind,px,py,pz,size*stretch,size*width,block ? 0 : angle,
+        color,flicker*Math.min(1,Math.sqrt(fade)*(.31+2.8*travel)),false,spin+phase*1.7,
+        accent || drop ? "chips" : false);
     }
     return emitted;
   }
@@ -297,11 +296,11 @@ export class SpellPulse {
             // 五个折光点各自在一段内前进；不回绕，不越过实际截断处。
             const f = .065+.182*i+.142*spread;
             b.stamp(shape,this.fx+dx*f,this.fy+dy*f,this.fz+dz*f,
-              Math.min(.414*scale,length*.055),.297*a*scale,facing,i%2 ? c.light : c.ink,a);
+              Math.min(.414*scale,length*.055),.297*a*scale,facing,i%2 ? c.light : c.ink,a,false,t,"chips");
             if (b.quads<b.capacity*.51 && !(i%2)) {
               const ray = c===palette.lightning ? Shape.Fork : Shape.Flare;
               b.stamp(ray,this.fx+dx*f,this.fy+dy*f,this.fz+dz*f,
-                Math.min(.51*scale,length*.055),.481*a*scale,facing,c.light,.747*a,false,t+.14*i);
+                Math.min(.51*scale,length*.055),.481*a*scale,facing,c.light,.747*a,false,t+.14*i,"chips");
             }
             emitted++;
           }
@@ -310,14 +309,14 @@ export class SpellPulse {
             const f = .167 + .661*spread;
             const aperture = Math.min(length*.096,.38*scale);
             b.stamp(Shape.AirCut,this.fx+dx*f,this.fy+dy*f,this.fz+dz*f,
-              aperture,aperture*(b.vivid ? 1.99 : 1.57),facing,c.glint,.89*a,false,t);
+              aperture,aperture*(b.vivid ? 1.99 : 1.57),facing,c.glint,.89*a,false,t,"chips");
           }
         }
       } else {
         const flicker = b.reduced ? .8 : .84+.16*Math.cos(age*66+seed);
         arc(b,this.fx,this.fy,this.fz,x,y,z,c,seed,a*flicker,quality,t);
       }
-      b.stamp(Shape.Flare,x,y,z,1.16*a*scale,.93*a*scale,seed,c.light,a,false,t);
+      b.stamp(Shape.Flare,x,y,z,1.16*a*scale,.93*a*scale,seed,c.light,a,false,t,"chips");
       b.stamp(Shape.Glow,x,y,z,scale,scale,0,c.ink,a);
       return emitted;
     }
@@ -345,10 +344,10 @@ export class SpellPulse {
         b.stamp(drop ? medium.shape : trigger ? c.speck : Shape.Crystal,
           x+Math.cos(theta)*d,y+Math.sin(theta)*d*b.upY,z+Math.sin(theta)*d*b.upZ,
           r*scale*(trigger ? .38 : .27)*a,r*scale*(drop ? .21 : .112),theta+.64*a,
-          drop ? medium.color : i%2 ? c.light : c.glint,a);
+          drop ? medium.color : i%2 ? c.light : c.glint,a,false,t,"chips");
       }
       b.stamp(Shape.Glow,x,y,z,r*scale,r*scale,0,c.ink,.62*a);
-      b.stamp(etchOf(c),x,y,z,r*scale*.85*a,r*scale*.65*a,turn,c.light,.87*flash,false,t);
+      b.stamp(etchOf(c),x,y,z,r*scale*.85*a,r*scale*.65*a,turn,c.light,.87*flash,false,t,"chips");
       return petals;
     }
 
@@ -356,19 +355,19 @@ export class SpellPulse {
     const spray = 1+.61*(scale-1);
     const focus = Math.min(1.21,r*.58)*spray;
     b.stamp(Shape.Glow,x,y,z,focus*1.67,focus*1.67,0,c.ink,.793*a*a);
-    b.stamp(Shape.Flare,x,y,z,focus*1.97,focus*1.16,seed+spread*.2,c.light,.87*flash,false,t);
+    b.stamp(Shape.Flare,x,y,z,focus*1.97,focus*1.16,seed+spread*.2,c.light,.87*flash,false,t,"chips");
     const face = this.heading === undefined ? seed : Math.atan2(Math.sin(this.heading)*b.upZ,Math.cos(this.heading));
     const ice = c === palette.ice, fire = c === palette.fire, electric = c === palette.lightning;
     const bud = fire || c === palette.poison;
     const heart = focus*(.51+.79*spread);
     b.stamp(bud ? Shape.Bloom : etchOf(c),x,y,z,heart,heart*(bud ? .91 : .72),
-      face,fire ? 0xff7310 : bud ? c.ink : c.light,.943*a*a,false,t);
+      face,fire ? 0xff7310 : bud ? c.ink : c.light,.943*a*a,false,t,"chips");
     if (full && b.quads<b.capacity*.45 && this.overlap<2 && t<.52) {
       // 外壳从低处展开；内核先亮再退，相邻爆破只保留各自的颜色。
       const h = (1-t/.52)*heart*(1+.25*Math.sin(t*6));
       const shape = fire ? Shape.Cinder : ice ? Shape.Snow : electric ? Shape.Discharge : etchOf(c);
       b.stamp(shape,x,y+focus*.157*spread,z,h*.957,h*.715,
-        fire ? Math.PI*.5+.23*Math.cos(seed) : face,fire ? 0xffda50 : c.light,.983*(1-t/.52),false,t*1.97);
+        fire ? Math.PI*.5+.23*Math.cos(seed) : face,fire ? 0xffda50 : c.light,.983*(1-t/.52),false,t*1.97,"chips");
     }
     if (full && this.overlap<1.5 && t>.06 && t<.51 && b.quads<b.capacity*.44) {
       // 从落地尘锋内侧翻起两道带色料的薄浪。外沿始终收在真实半径里，中央快速留白。
@@ -426,7 +425,7 @@ export class SpellPulse {
           const shape = plume ? Shape.Cinder : bud ? Shape.Bloom : electric ? Shape.Fork : ice ? Shape.IceVein : Shape.Aster;
           const color = fire ? (plume ? 0xffb722 : 0xff4b13) : ice || electric ? c.light : c.ink;
           b.stamp(shape,x+dx*offset,rise,z+dz*offset,size*(plume ? 1.176 : 1),
-            size*(plume ? .634 : ice ? .411 : electric ? .574 : .918),phi+.18*spin,color,.951*fan,false,f*.999);
+            size*(plume ? .634 : ice ? .411 : electric ? .574 : .918),phi+.18*spin,color,.951*fan,false,f*.999,"chips");
         } else {
           const drag = Math.min(d,.3*r*flash*spray);
           b.line(px,height,pz,px-drag*dx,height-lift*.17,pz-drag*dz,rx*(fire ? .214 : .361),.005,
@@ -443,26 +442,20 @@ export class SpellPulse {
       const length = fire && !drop ? rx*(1.04+.769*(1-fraction)) : rx;
       const width = drop ? rx*.696 : shard===Shape.Snow ? rx : fire ? rx*(shard===Shape.Flame ? .193 : .406) : ry;
       b.stamp(shard,px,height,pz,length,width,heading+t*(spin-.5)*(fire ? 1.38 : 4),
-        tint,Math.sqrt(a)*(.74+.26*a),false,spin+fraction);
+        tint,Math.sqrt(a)*(.74+.26*a),false,spin+fraction,"chips");
     }
     return emitted;
   }
 }
 
-const fieldShape = {
-  burn: Shape.Circle, frost: Shape.Seal, venom: Shape.Venom,
-  storm: Shape.Storm, gravity: Shape.Vortex, mend: Shape.Blossom,
-};
-
 const fieldMotion = {
-  // 大色面保持元素色相。毒液偏黄绿、复苏偏青绿，风暴用靛蓝托住金色弧光。
-  burn:    { shape: Shape.Hearth,  pigment: 0xff590b, speed: .61 },
-  frost:   { shape: Shape.Floe,    pigment: 0x249fff, speed: .36 },
-  venom:   { shape: Shape.Toxin,   pigment: 0x8bd612, speed: .43 },
-  storm:   { shape: Shape.Thunder, pigment: 0x6240ff, speed: 1.18 },
-  gravity: { shape: Shape.Sink,    pigment: 0x9a39ff, speed: .84 },
-  mend:    { shape: Shape.Remedy,  pigment: 0x08edac, speed: .33 },
-};
+  burn:    { outline: Shape.Circle,  pattern: Shape.Hearth,  speed: .61 },
+  frost:   { outline: Shape.Seal,    pattern: Shape.Floe,    speed: .36 },
+  venom:   { outline: Shape.Venom,   pattern: Shape.Toxin,   speed: .43 },
+  storm:   { outline: Shape.Storm,   pattern: Shape.Thunder, speed: 1.18 },
+  gravity: { outline: Shape.Vortex,  pattern: Shape.Sink,    speed: .84 },
+  mend:    { outline: Shape.Blossom, pattern: Shape.Remedy,  speed: .33 },
+} as const;
 
 /** 作用半径完全来自战斗快照。坍缩的引力环、向上生长的治愈花和折线风暴各有独立动势。 */
 export function fieldSeal(b: InkBatch, f: VfxField, quality: number, clarity: number, pressure = 0): void {
@@ -474,12 +467,12 @@ export function fieldSeal(b: InkBatch, f: VfxField, quality: number, clarity: nu
   if (!left) return;
   const fade = left*left*(3-2*left);
   // clarity² 是局部重叠数的倒数。叠放时先减薄铺色，窄边单独保底。
-  // 末段只退亮度，作用半径不跟着收缩。低档同样绘制原来的两片地纹。
+  // 边界和地纹共用同一片，末段只退亮度。低动态下内纹固定，保留真实到期时间。
   const edge = (.50+.47*clarity*clarity)*fade;
-  const fill = (.16+.32*clarity)*clarity*fade*(1-.56*pressure);
+  const fill = (.26+.36*clarity)*clarity*(1-.38*pressure);
   const a = .84*clarity*fade*(1-.48*pressure);
-  b.stamp(fieldShape[f.kind],x,.074,z,r,r,0,c.light,edge,true);
-  b.stamp(motion.shape,x,.078,z,r,r,0,motion.pigment,fill,true,age*motion.speed+seed);
+  const fieldPhase = seed+(b.reduced ? 0 : age*motion.speed);
+  b.stamp(motion.outline,x,.074,z,r,r,0,c.light,edge,true,fieldPhase,motion,fill);
   // 刚落地先报范围。持续期保留场型和准确外沿，让后续飞弹与敌人穿行。
   const onset = Math.max(0,1-age/.39);
   drawWeaverSeal(b, f, quality, clarity*(.58+.34*onset)*(1-.41*pressure));
@@ -511,7 +504,7 @@ export function fieldSeal(b: InkBatch, f: VfxField, quality: number, clarity: nu
     const hh = flame ? .12+size*1.42 : ice ? .11+size*.71 : height;
     const tint = flame ? (i%2 ? c.ink : c.light) : ice || spark || inward ? (i%3 ? c.light : c.glint) : c.glint;
     b.stamp(fleck,px,hh,pz,size*(flame ? 1.91 : spark ? 1.658 : 1.33),
-      size*(inward || fleck===Shape.Snow ? 1.18 : flame ? .816 : .67),angle,tint,a,false,t+roll);
-    if (f.kind === "mend") b.stamp(Shape.Petal,px,height,pz,size*1.3,size*.5,Math.PI/2,c.light,a);
+      size*(inward || fleck===Shape.Snow ? 1.18 : flame ? .816 : .67),angle,tint,a,false,t+roll,"chips");
+    if (f.kind === "mend") b.stamp(Shape.Petal,px,height,pz,size*1.3,size*.5,Math.PI/2,c.light,a,false,t,"chips");
   }
 }

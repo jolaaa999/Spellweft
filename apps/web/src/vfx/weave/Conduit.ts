@@ -84,7 +84,7 @@ export class Conduit {
       // 杖尖与角色共用同一深度偏移，亮芯能从镶嵌的宝石中透出。
       ink.onWand = true;
       ink.stamp(Shape.Glow, x,y,z, size*1.9,size*1.9,0,pen.ink,.29+f*.45);
-      ink.stamp(Shape.Flare, x,y,z, size*.94,size*.91,time*.54,pen.glint,.63+f*.3,false,time*.38);
+      ink.stamp(Shape.Flare, x,y,z, size*.94,size*.91,time*.54,pen.glint,.63+f*.3,false,time*.38,"chips");
       if (f > .02) {
         const turn = time*4.3;
         const radius = .58-.37*f;
@@ -96,7 +96,7 @@ export class Conduit {
           const r = .11+(1-d)*.59;
           const sparkle = f*Math.sin(d*Math.PI);
           const u = x+Math.cos(a)*r, v = y+Math.sin(a)*r*.82, w = z+Math.sin(a+.6)*r*.71;
-          ink.stamp(pen.speck,u,v,w,.023+sparkle*.045,.032+sparkle*.077,a,pen.glint,sparkle);
+          ink.stamp(Shape.Speck,u,v,w,.023+sparkle*.043,.023+sparkle*.043,0,pen.glint,sparkle,false,d);
         }
         if (this.lead) this.silk(ink,x,y,z,this.lead,turn,f,pen,detail);
       }
@@ -125,11 +125,11 @@ export class Conduit {
       const angle = aim === undefined ? x*2.26+z*.71 : Math.atan2(Math.sin(aim)*ink.upZ,Math.cos(aim));
       const center = y+.57;
       // 一簇最多六个面。先在击杀位置迸出短芒，再向穿出侧甩出细碎亮屑。
-      ink.stamp(Shape.Bloom,x,center,z,r*.55,r*.44,angle,pen.light,bright*v*v,false,t);
+      ink.stamp(Shape.Bloom,x,center,z,r*.55,r*.44,angle,pen.light,bright*v*v,false,t,"chips");
       if (ink.reduced) continue;
       if (t<.59) {
-        const phase=t/.59, long=mark.size*(mark.critical ? 2.55 : 2.15);
-        ink.stamp(Shape.BreakFan,x,center,z,long,long*.83,angle,pen.glint,
+        const phase=t/.59, long=mark.size*(mark.critical ? 2.67 : 2.28);
+        ink.stamp(Shape.BreakFan,x,center,z,long,long*.83,angle,mark.critical ? pen.light : pen.ink,
           (1-phase*phase)*bright,false,phase);
       }
       if (!detail) continue;
@@ -144,11 +144,10 @@ export class Conduit {
         const along = Math.cos(a), across = Math.sin(a);
         const u = x+along*travel, h=center+lift+across*travel*ink.upY, w=z+across*travel*ink.upZ;
         if (t < .39) {
-          const span = travel*(.71-t);
-          ink.line(u,h,w,u-along*span,h-across*span*ink.upY,w-across*span*ink.upZ,
-            width,.002,pen.glint,.93*v,pen.ink,.28*v);
+          const span = width+travel*(.51-t)*.55;
+          ink.stamp(Shape.Splinter,u,h,w,span,width,a,pen.glint,.97*v,false,t);
         } else {
-          ink.stamp(pen.speck,u,h,w,width*1.66,width*.69,a+t*1.7,
+          ink.stamp(Shape.Speck,u,h,w,width,width,0,
             i%2 ? pen.light : pen.ink,.84*v);
         }
       }
