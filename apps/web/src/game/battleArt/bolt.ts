@@ -54,58 +54,54 @@ vec3 tint(float style) {
   return vec3(.68, .84, 1.);
 }
 
-void main() {
-  float r = length(point);
-  float age = mark.z;
-  bool hostile = mark.w < .5;
-  vec3 hot = tint(mark.w);
-  vec3 white = hostile ? vec3(1.,.951,.702) : vec3(1.);
-  vec3 dark = hostile ? vec3(.255,.014,.075) : hot * .25;
-  // 轴向余光只往飞行位置后方延长。新弹和静止弹没有预生成的长尾。
-  float u = clamp((-point.x-.55)/max(.001,trail),0.,1.);
-  float along = (1. - smoothstep(.08,1.,u)) * smoothstep(0.,.36,trail);
-  float wing = .48 * (1. - u) + .048*sin(11.*u - age*20.);
-  float breadth = abs(point.y);
-  float flare = along * (1. - smoothstep(.09,.54,abs(breadth - wing)));
-  float filament = along * (1. - smoothstep(.018,.155,abs(breadth - wing)));
-  float jet = along * (1. - smoothstep(.01,.37,abs(point.y + .078*sin(13.*u-age*18.))));
-  float tail = step(point.x,0.) * min(1.,.22*flare+.51*filament+.68*jet);
+// 沿飞行方向的局部格。分母 17 使相邻格错开，17 列后接回同一排列。
+float scatter(vec2 cell) {
+  return fract((cell.x * (cell.x + 7. * cell.y + 3.) + 11. * cell.y) / 17.);
+}
 
-  // 暗边包裹明亮内核，伤害实体的半径对应 r=1，外部只留低亮度雾光。
-  float orb = 1. - smoothstep(.92,1.02,r);
-  float edge = 1. - smoothstep(.725,.82,r);
-  float rim = 1. - smoothstep(.029,.114,abs(r-.663));
-  float spec = 1. - smoothstep(.04,.36,length(point-vec2(.2,.18)));
-  float core = 1. - smoothstep(.175,.575,r);
-  float glow = 1. - smoothstep(.24,1.52,r);
-  if (mark.w < -.5) {
-    // 双箭在真实弹径内，负形分隔前后两刃。两股红绶从后缘分出，长度仍由弹龄和速度限制。
-    float cut = point.x + .88*breadth;
-    float chevrons = min(abs(cut-.45),abs(cut-.028));
-    float pair = (1.-smoothstep(.069,.158,chevrons))*(1.-smoothstep(.49,.675,breadth));
-    float groove = (1.-smoothstep(.169,.224,chevrons))*(1.-smoothstep(.54,.723,breadth));
-    float wake = abs(breadth - (.79-.49*u+.068*sin(7.*u-age*14.)));
-    float flutter = along*step(point.x,-.25);
-    float silk = flutter*(1.-smoothstep(.06,.224,wake));
-    float seam = flutter*(1.-smoothstep(.023,.105,wake));
-    vec3 scarlet = vec3(1.,.028,.106);
-    vec3 wine = vec3(.158,.004,.054);
-    vec3 shell = mix(wine,scarlet,1.-smoothstep(.79,.905,r));
-    shell = mix(shell,wine,groove);
-    shell = mix(shell,white,max(pair,.46*rim*(1.-groove)));
-    vec3 ribbons = mix(scarlet,vec3(1.,.472,.132),seam);
-    float opacity = max(orb,max(.49*tail,.83*silk));
-    gl_FragColor = vec4(mix(ribbons,shell,orb)*opacity,opacity);
-    return;
-  }
-  float dart = abs(point.x + .97*breadth - .394);
-  float crest = (1. - smoothstep(.055,.18,dart)) * (1. - smoothstep(.41,.62,breadth));
-  vec3 head = mix(dark, hot, edge);
-  head = mix(head,white,clamp(rim*.52 + .67*core + .81*crest + .55*spec,0.,1.));
-  float alpha = orb + (1.-orb)*tail*.74;
-  vec3 color = mix(hot*tail*.95, head, orb);
-  color += hot * (glow * .28 + flare * step(point.x,0.) * .12);
-  gl_FragColor = vec4(color, alpha);
+void main() {
+  bool hostile = mark.w < .5;
+  float critical = 1. - step(-.5, mark.w);
+  vec3 hot = tint(mark.w);
+  vec3 light = hostile ? vec3(1.,.962,.718) : mix(hot,vec3(1.),.85);
+  vec3 dark = hostile ? vec3(.19,.009,.049) : hot * .24;
+  vec3 ember = hostile ? vec3(1.,.34,.053) : mix(hot,light,.39);
+
+  // 碰撞核保持圆形。斑块形成断续的内缘，箭锋和最外沿不受弹龄影响。
+  float r = length(point);
+  float body = 1. - smoothstep(.92,1.02,r);
+  vec2 cell = floor(point * 6. + .5);
+  float grain = scatter(cell);
+  float boundary = .755 + .109 * grain;
+  float fill = 1. - smoothstep(boundary-.05,boundary+.053,r);
+  vec3 scarlet = mix(hot,ember,.39 * step(.66,grain)) * (.86+.14*grain);
+  vec3 head = mix(dark,scarlet,fill);
+
+  // 单箭与双箭共享轴线。暗槽隔开两道刃，避免暴击弹缩小时合成一片高光。
+  float breadth = abs(point.y);
+  float axis = point.x + .89 * mix(breadth,abs(cell.y)/6.,.49);
+  float cut = min(abs(axis-.446),abs(axis+.038) + (1.-critical));
+  float blade = (1.-smoothstep(.079,.15,cut)) * (1.-smoothstep(.51,.664,breadth));
+  float notch = (1.-smoothstep(.145,.218,cut)) * (1.-smoothstep(.575,.72,breadth));
+  head = mix(mix(head,dark,notch),light,blade);
+
+  // 只在走过的路段上逆向退火。离开弹心后逐列拆成离散颗粒。
+  // mark.z 由视图在减少动态时封顶，静止或新生的弹体没有长尾。
+  float back = -point.x-.55;
+  float u = clamp(back/max(.001,trail),0.,1.);
+  vec2 ash = floor(vec2(back*5. - mod(mark.z*15.,17.),point.y*5.+.5));
+  float seed = scatter(ash);
+  float row = abs(ash.y);
+  float reach = 3. + critical - 2.*u;
+  float spray = step(row,reach)*step(.16 + .087*row + .27*u,seed);
+  float heat = step(.78,seed) * (1.-u);
+  vec3 sparks = mix(hot,ember,heat);
+  float tail = spray * step(0.,back) * smoothstep(0.,.32,trail)
+    * (1.-smoothstep(.08,1.,u)) * (.57+.36*seed);
+
+  // 与 BattleInk 的预乘混色一致，碎屑躲在危险轮廓之后。
+  float exposed = tail * (1.-body);
+  gl_FragColor = vec4(head*body + sparks*exposed,body+exposed);
 }
 `;
 
