@@ -75,6 +75,7 @@
         >{{ hub.closeError ? "重试保存本局" : isVictory ? "再次踏入遗迹" : "重新挑战" }}</button>
         <button
           ref="secondaryBtn"
+          aria-keyshortcuts="Escape" title="返回遗迹大厅（Esc）"
           type="button"
           class="btn secondary"
           :disabled="busy || !hub.session.finalized"
@@ -95,6 +96,8 @@ import { readableVoyage, voyageReport } from "../hub/components/ascent/voyage";
 import { REQUIRED } from "../game/expedition/progress";
 import HudMark from "./battleHud/HudMark.vue";
 import { ArtLibrary } from "../game/artAssets";
+import { nav } from "../hub/state/navigation";
+import { canReturnFromResult } from "./resultEscape";
 import { resolveResultTab, type ResultTabDecision } from "./resultFocus";
 import { formatTime, hud } from "./hud";
 import CriticalSummary from "./battleHud/CriticalSummary.vue";
@@ -171,6 +174,18 @@ function focusResultTarget(decision: ResultTabDecision): void {
  * 监听挂在 document 上：焦点已经跑到背景时，只有 document 级监听还能收到 keydown。
  */
 function handleTabTrap(event: KeyboardEvent): void {
+  if (!isOpen.value || nav.modal) return;
+  if (event.key === "Escape") {
+    const ready = !busy.value && !hub.closeError && hub.session.active && hub.session.finalized &&
+      !hub.session.suspended && hub.gameVisible && hub.phase === "game" && nav.path === "/game" && !hub.restore.active &&
+      !hud.entering && !hud.finale && secondaryBtn.value?.disabled === false &&
+      !document.querySelector?.("dialog[open]");
+    if (!canReturnFromResult(event, ready)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    backToHall();
+    return;
+  }
   // 长按跳过时焦点会交到主按钮，同一次按压不能再触发一次重开。
   if (event.repeat && (event.key === "Enter" || event.key === " " || event.code === "Space")) {
     event.preventDefault();
@@ -190,7 +205,7 @@ function handleTabTrap(event: KeyboardEvent): void {
 /** 背景元素（游戏隐藏 input / canvas）抢到焦点时把焦点拉回面板内。 */
 function handleFocusIn(event: FocusEvent): void {
   const target = event.target as Node | null;
-  if (!target || !overlayEl.value) return;
+  if (nav.modal || !target || !overlayEl.value) return;
   if (overlayEl.value.contains(target)) return;
   (dialogButtons()[0] ?? overlayEl.value)?.focus({ preventScroll: true });
 }
@@ -207,7 +222,7 @@ function detachFocusGuard(): void {
 
 // 等 DOM 更新后再查询 disabled。保存完成或失败重试时，都应能直接按 Enter。
 function focusResult(): void {
-  if (!isOpen.value || !overlayEl.value) return;
+  if (!isOpen.value || nav.modal || !overlayEl.value) return;
   (dialogButtons()[0] ?? overlayEl.value).focus({ preventScroll: true });
 }
 
