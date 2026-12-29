@@ -5,10 +5,11 @@ import { ResonanceArt } from "./resonance";
 import { CriticalArt } from "./critical";
 import { isKnownElement } from "../elements";
 import { ParticleField } from "../kinetics/ParticleField";
-import type { VfxBudgetConfig } from "../limits";
+import { MAX_DEFEAT_SITES, type VfxBudgetConfig } from "../limits";
 import type { VfxEvent, VfxField, VfxProjectileState, VfxStats, VfxTier, VfxVec3 } from "../types";
 import { Conduit } from "./Conduit";
 import { InkBatch } from "./InkBatch";
+import { FlightDensity } from "./FlightDensity";
 import { COST, silhouette, SpellFlight } from "./SpellFlight";
 import { signature, type Signature } from "./SpellInk";
 import { fieldSeal, SpellPulse, type PulseKind } from "./SpellPulse";
@@ -32,7 +33,7 @@ function direction(from: VfxVec3 | undefined, to: VfxVec3): number | undefined {
 const valid = (p: VfxVec3) => Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z);
 
 /** 以当前相机的投影计算局部重叠。每对只计算一次，远处独立的闪光不受影响。 */
-function meter(ink: InkBatch, marks: readonly (SpellFlight | SpellPulse)[]): void {
+function meterPulses(ink: InkBatch, marks: readonly SpellPulse[]): void {
   for (let i=0; i<marks.length; i++) {
     const m = marks[i];
     m.overlap = 0;
@@ -45,8 +46,7 @@ function meter(ink: InkBatch, marks: readonly (SpellFlight | SpellPulse)[]): voi
       if (t <= 0) continue;
       const overlap = t*t;
       // 按事件顺序保留同一小块屏幕上最新的一次击中，散布在不同敌人身上的落点互不抢占。
-      if (m instanceof SpellPulse && m.kind === "hit" && m.weight > .48 &&
-          other instanceof SpellPulse && other.kind === "hit" && dx*dx+dy*dy < .64) other.leading = false;
+      if (m.kind === "hit" && m.weight > .48 && other.kind === "hit" && dx*dx+dy*dy < .64) other.leading = false;
       m.overlap += overlap*other.weight;
       other.overlap += overlap*m.weight;
     }
@@ -59,6 +59,7 @@ function meter(ink: InkBatch, marks: readonly (SpellFlight | SpellPulse)[]): voi
  */
 export class SpellLayer {
   private readonly ink: InkBatch;
+  private readonly density = new FlightDensity();
   private readonly reduceMotion = typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   private readonly grains = new ParticleField();
   private readonly chords = new ResonanceArt();
@@ -218,7 +219,7 @@ export class SpellLayer {
           this.strikes.delete(e.enemyId);
           break;
         }
-        if (this.fading.length < 12) this.fading.push(e);
+        if (this.fading.length < MAX_DEFEAT_SITES) this.fading.push(e);
         else {
           // 角色击杀同一批怪时，尾部精英不能被前面的杂兵遮掉。保持 12 个槽的上限。
           const slot = prized(e) ? this.fading.findIndex(item=>!prized(item)) : -1;
@@ -260,7 +261,7 @@ export class SpellLayer {
           contact.heading=e.source==="direct" || e.source==="chain" ? incoming : undefined;
           contact.burst=e.source==="explosion" ? e.projectileId : undefined;
         }
-        if (e.source === "direct") this.pulse("hit",e.position,e.element,1.24,undefined,this.paths.get(e.projectileId),e.spellId);
+        if (e.source === "direct") this.pulse("hit",e.position,e.element,1.24,undefined,this.paths.get(e.projectileId),e.spellId,1,e.enemyId);
         else if (e.source === "chain") this.pulse(e.from ? "chain" : "hit",e.position,e.element,.8,e.from);
         break;
       case "explosion":
@@ -300,28 +301,47 @@ export class SpellLayer {
     this.pulse("trigger", origin, element, radius);
   }
 
-  /** 保留最新命中。容量与上方管理器的短命效果预算相同。 */
-  private evict(blast: boolean): void {
-    const i = this.pulses.findIndex(p => (p.kind === "explosion") === blast);
-    if (i < 0) return;
-    this.pool.push(this.pulses[i]);
-    this.pulses.splice(i,1);
-    if (blast) this.explosions--;
+  /**
+   * 同一目标还没画出的直击只更新最后一次的亮脊，独立粒子和伤害事件已逐条消费。
+   * 满载时先换走已有首帧的旧笔触，再让施法装饰让路。爆炸一直独立计数。
+   */
+  private reserve(kind:PulseKind, at:VfxVec3, target?: number): boolean {
+    const blast = kind==="explosion";
+    const limit = blast ? this.budget.maxExplosions : this.budget.maxImpacts;
+    if (limit<=0) return false;
+    const full = (blast ? this.explosions : this.impacts)>=limit;
+    if (!full && target===undefined) return true;
+    let slot=-1, best=4;
+    for (let i=0;i<this.pulses.length;i++) {
+      const existing=this.pulses[i];
+      if ((existing.kind==="explosion")!==blast) continue;
+      if (target!==undefined && existing.pending && existing.target===target) {
+        const dx=existing.x-at.x, dy=existing.y-at.y, dz=existing.z-at.z;
+        if (dx*dx+dy*dy+dz*dz < .64) {slot=i;break;}
+      }
+      if (!full) continue;
+      const rank = !existing.pending || blast ? 0
+        : existing.kind==="cast" || existing.kind==="trigger" ? 1 : 2;
+      if(rank<best){slot=i;best=rank;}
+    }
+    if (slot<0) return !full;
+    if (best===2 && (kind==="cast" || kind==="trigger")) return false;
+    this.pool.push(this.pulses[slot]);
+    this.pulses.splice(slot,1);
+    if(blast)this.explosions--;
+    return true;
   }
 
   private pulse(kind: PulseKind, p: VfxVec3, element: string | null | undefined, radius: number,
-                from?: VfxVec3, flight?: SpellFlight, spellId?: string, amount = 1): void {
+                from?: VfxVec3, flight?: SpellFlight, spellId?: string, amount = 1, target?: number): void {
     if (!valid(p) || (from && !valid(from)) || !Number.isFinite(radius) || radius <= 0) return;
-    const blast = kind === "explosion";
-    const max = blast ? this.budget.maxExplosions : this.budget.maxImpacts;
-    if (max <= 0) return;
-    if ((blast ? this.explosions : this.impacts) >= max) this.evict(blast);
+    if (!this.reserve(kind,p,target)) return;
     const pulse = this.pool.pop() ?? new SpellPulse();
     // 只复制当前形状、介质和方向。飞行对象可在下一次 sync 被立即回收。
     const shape = flight?.shape ?? (spellId ? silhouette(spellId,element ?? "") : undefined);
-    pulse.init(kind,p,element,radius,++this.index,from,flight?.heading,shape,flight?.medium,amount,spellId);
+    pulse.init(kind,p,element,radius,++this.index,from,flight?.heading,shape,flight?.medium,amount,spellId,target);
     this.pulses.push(pulse);
-    if (blast) this.explosions++;
+    if (kind==="explosion") this.explosions++;
   }
 
   update(now: number, quality: number, dt = Math.max(0, now - this.lastFrame), solid?: (x: number, z: number) => boolean): void {
@@ -344,7 +364,7 @@ export class SpellLayer {
     // 一发是主角，齐射看方向。只收束装饰预算，保留每枚弹体、地面边界和全部出招信号。
     const pressure = Math.min(1,Math.max(0,
       (this.visible.length + this.fieldCount*1.75 + this.pulses.length*.58 - 5) / 16));
-    meter(this.ink,this.visible);
+    this.density.measure(this.ink,this.visible);
     this.ink.cover = actor ? .77 : 0;
     for (const path of this.visible) {
       this.ink.gain = (this.ink.reduced ? .48 : 1)/(1+path.overlap);
@@ -373,7 +393,7 @@ export class SpellLayer {
       this.activeParticles += path.trail(this.ink,now,tight ? Math.min(.4,deco) : deco,pressure);
     }
     for (const pulse of this.pulses) pulse.prepare(now);
-    meter(this.ink,this.pulses);
+    meterPulses(this.ink,this.pulses);
     for (let i=this.pulses.length-1; i>=0; i--) {
       const pulse = this.pulses[i];
       this.ink.gain = (this.ink.reduced ? .69 : 1)*(1-.34*pressure)/(1+.95*pulse.overlap);

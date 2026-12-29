@@ -77,6 +77,8 @@ export class SpellPulse {
   private pen = palette.arcane;
   private art?: Signature;
   private start = -1;
+  target?: number;
+  get pending(): boolean { return this.start<0; }
   private throwScale = 1;
   private seed = 0;
   private apertures = 1;
@@ -86,8 +88,9 @@ export class SpellPulse {
   kind: PulseKind = "hit";
 
   init(kind: PulseKind, pos: VfxVec3, element: string | undefined | null, radius: number, seed: number,
-       from?: VfxVec3, heading?: number, shape?: Shape, medium?: VfxWeave["medium"], amount = 1, spellId?: string): void {
+       from?: VfxVec3, heading?: number, shape?: Shape, medium?: VfxWeave["medium"], amount = 1, spellId?: string, target?: number): void {
     this.kind = kind;
+    this.target = target;
     this.x = pos.x; this.y = pos.y; this.z = pos.z;
     this.fx = from?.x ?? pos.x;
     this.fy = from?.y ?? pos.y;

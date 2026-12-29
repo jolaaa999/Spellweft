@@ -70,6 +70,10 @@ export abstract class VfxEventStream {
    * 混在一个数字里比较会出现「渲染帧 42」与「模拟 tick 42」被误判成同一帧（ISSUE-20261029-077）。
    */
   protected readonly seenKeys = new Map<string, SeenKeyStamp>();
+  private readonly expiry = {
+    render: new ExpiryBuckets("render"),
+    upstream: new ExpiryBuckets("upstream"),
+  };
   protected dedupedEvents = 0;
   /** 靠「同一对象引用」判定的重复次数 */
   protected dedupedByReference = 0;
@@ -81,14 +85,11 @@ export abstract class VfxEventStream {
   /** 批量消费事件（渲染层每帧把 combat.events 整批丢进来即可） */
   consumeEvents(events: readonly VfxEvent[]): void {
     for (const event of events) this.consumeEvent(event);
-    // 顺手清理过期去重记录：超过 600 帧（10 秒）的键不再有意义。
-    // 清理必须**按域**比较（ISSUE-20261029-077）：上游模拟 tick 与本地渲染帧是两套计数器，
-    // 拿渲染帧去和上游 tick 比大小会把刚写入的键误删（或者永远删不掉）。
+    // 过期判定仍在整批投递后进行。两种时钟独立推进，不能用渲染帧清除上游标记。
     if (this.seenKeys.size > 512) {
-      for (const [key, entry] of this.seenKeys) {
-        const now = entry.domain === "upstream" ? this.lastUpstreamSimulationTick : this.renderFrame;
-        if (now !== null && entry.stamp < now - 600) this.seenKeys.delete(key);
-      }
+      this.expiry.render.expire(this.renderFrame - 600, this.seenKeys);
+      if (this.lastUpstreamSimulationTick !== null)
+        this.expiry.upstream.expire(this.lastUpstreamSimulationTick - 600, this.seenKeys);
     }
   }
 
@@ -130,8 +131,8 @@ export abstract class VfxEventStream {
     // 既会让 stats.simulationTick 报出一个假数字，也会让戳记比较永远不相等（TMP-vfxrev2-20261030-07）。
     const upstreamTick = upstreamTickOf(event);
     if (upstreamTick !== null) this.lastUpstreamSimulationTick = upstreamTick;
-    const stamp: SeenKeyStamp =
-      upstreamTick === null ? { domain: "render", stamp: this.renderFrame } : { domain: "upstream", stamp: upstreamTick };
+    const domain = upstreamTick === null ? "render" : "upstream";
+    const time = upstreamTick ?? this.renderFrame;
     const key = identity.eventId
       ? "event|" + identity.eventId
       : (() => {
@@ -146,13 +147,15 @@ export abstract class VfxEventStream {
     // 内容指纹则只在**同一域同一刻度**内算重复（跨帧的同位置命中是真实的第二次命中）。
     const duplicate = identity.eventId
       ? seen !== undefined
-      : seen !== undefined && seen.domain === stamp.domain && seen.stamp === stamp.stamp;
+      : seen !== undefined && seen.domain === domain && seen.stamp === time;
     if (duplicate) {
       this.dedupedEvents += 1;
       this.dedupedByTick += 1;
       return true;
     }
-    this.seenKeys.set(key, stamp);
+    // 同一内容跨帧再次出现时，旧时间桶不再拥有该键。
+    if (seen) this.expiry[seen.domain].remove(seen, key);
+    this.seenKeys.set(key, this.expiry[domain].add(time, key));
     return false;
   }
   protected resetEventHistory(): void {
@@ -160,6 +163,8 @@ export abstract class VfxEventStream {
     this.lastUpstreamSimulationTick = null;
     this.consumedObjects = new WeakSet<object>();
     this.seenKeys.clear();
+    this.expiry.render.clear();
+    this.expiry.upstream.clear();
     this.dedupedEvents = 0;
     this.dedupedByReference = 0;
     this.dedupedByTick = 0;
@@ -211,6 +216,56 @@ export function dedupeKeyOf(event: VfxEvent): string | null {
 interface SeenKeyStamp {
   domain: "upstream" | "render";
   stamp: number;
+  keys: Set<string>;
+}
+
+/** 按帧共享戳记。正常输入有序，清理到第一组仍有效的键即可。 */
+class ExpiryBuckets {
+  private readonly groups = new Map<number, SeenKeyStamp>();
+  private last = -Infinity;
+  private ordered = true;
+
+  constructor(private readonly domain: SeenKeyStamp["domain"]) {}
+
+  add(stamp: number, key: string): SeenKeyStamp {
+    let group = this.groups.get(stamp);
+    if (!group) {
+      group = { domain: this.domain, stamp, keys: new Set<string>() };
+      this.groups.set(stamp, group);
+      if (stamp < this.last) this.ordered = false;
+      this.last = stamp;
+    }
+    group.keys.add(key);
+    return group;
+  }
+
+  remove(group: SeenKeyStamp, key: string): void {
+    group.keys.delete(key);
+    if (!group.keys.size) this.groups.delete(group.stamp);
+  }
+
+  expire(before: number, seen: Map<string, SeenKeyStamp>): void {
+    let last = -Infinity, ordered = true;
+    for (const [stamp, group] of this.groups) {
+      if (stamp >= before) {
+        if (this.ordered) return;
+        // 乱序重投时只扫描时间桶，待剩余桶重新有序后恢复快速路径。
+        if (stamp < last) ordered = false;
+        last = stamp;
+        continue;
+      }
+      for (const key of group.keys) seen.delete(key);
+      this.groups.delete(stamp);
+    }
+    this.ordered = ordered;
+    this.last = last;
+  }
+
+  clear(): void {
+    this.groups.clear();
+    this.last = -Infinity;
+    this.ordered = true;
+  }
 }
 
 /** 供调试：把档位字符串转成中文标签 */

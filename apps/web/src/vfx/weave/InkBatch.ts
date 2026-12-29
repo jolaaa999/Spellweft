@@ -494,7 +494,8 @@ export class InkBatch {
     const extent = solidHead ? 2 : 1;
     const surface = solidHead ? material + Math.min(.9999, phase-Math.floor(phase)) : 1;
     if (!solidHead) alpha *= this.gain;
-    if (alpha < .008 || rx <= 0 || ry <= 0) return;
+    // 同轨副本可能很淡，仍需保留每枚飞弹的几何与方向。透明裁剪只淘汰装饰。
+    if (alpha <= 0 || (!solidHead && alpha < .008) || rx <= 0 || ry <= 0) return;
     if (this.quads >= this.capacity) { this.dropped++; return; }
     const cos = Math.cos(angle), sin = Math.sin(angle);
     const i = this.quads++ * 4 * STRIDE;

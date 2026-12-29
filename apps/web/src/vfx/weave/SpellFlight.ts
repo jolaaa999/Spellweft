@@ -91,6 +91,15 @@ export class SpellFlight {
   active = false;
   readonly weight = 1;
   overlap = 0;
+  headCopies = 0;
+
+  /** 同心但不同轨道、不同形状或不同元素的弹头仍各自保留主色。 */
+  sameHead(other: SpellFlight): boolean {
+    return this.spellId === other.spellId && this.element === other.element &&
+      this.shape === other.shape && this.medium === other.medium && this.radius === other.radius &&
+      this.angle === other.angle && this.slope === other.slope && this.y === other.y && this.z === other.z &&
+      this.shape !== Shape.Wheel && this.shape !== Shape.Seed;
+  }
 
   get x() { return this.path[this.head]; }
   get y() { return this.path[this.head+1]; }
@@ -114,7 +123,7 @@ export class SpellFlight {
     this.seed = hash01((hash+p.id) % 100000) * TAU;
     this.angle = this.seed;
     this.slope = 0;
-    this.overlap = 0;
+    this.overlap = this.headCopies = 0;
     const field = p.weave?.field;
     this.accent = p.weave?.leech ? 0xff6595 : field ? fieldInk[field].light
       : shade(this.pen.ink,this.pen.light,.38+.51*hash01(hash % 100000));
@@ -255,6 +264,8 @@ export class SpellFlight {
     const solar = head === Shape.Sunburst, fork = head === Shape.Thunderhead, lance = head === Shape.RimeLance;
     // 对应 Flux 的焰、冰、雷、毒、奥术与治愈分支。回旋、反弹和介质只能改形，不能改元素。
     const material = solar || flame ? 1 : ice ? 2 : spark ? 3 : this.element === "poison" ? 4 : c===palette.mend ? 6 : 5;
+    // 完全重合且同向的副本只加少量颜色。第一枚保持原覆盖，一旦分离各自恢复。
+    const coat = 1 / ((1 + this.headCopies) * (1 + this.headCopies));
     // 连发时只收起边饰。弹心保持实色和模拟坐标，宽度不借共鸣阶位反复放大。
     const stage = batch.stage ?? 0;
     const bloom = minimal ? 1 : 1+.061/(1+this.overlap);
@@ -298,15 +309,15 @@ export class SpellFlight {
     }
     // 薄壳、热芯和折光脊沿同一弹位。十二枚径向火矢在最低档也各用一片流动火丝。
     if (head !== undefined) {
-      batch.stamp(head,x,y,z,w*length,w*width,angle,c.ink,.994,false,swirl,true,material);
+      batch.stamp(head,x,y,z,w*length,w*width,angle,c.ink,.994*coat,false,swirl,true,material);
     } else if (jet) {
       batch.stamp(Shape.Cinder,x,y,z,w*length,w*width,angle,
-        ray ? 0xff9713 : minimal ? 0xff7812 : 0xff420c,.998,false,swirl,true,material);
+        ray ? 0xff9713 : minimal ? 0xff7812 : 0xff420c,.998*coat,false,swirl,true,material);
     } else if (briar) {
       batch.stamp(Shape.Bramble,x,y,z,w*length,w*width,angle,
-        minimal ? 0x8aeb34 : 0x14e88b,.99,false,swirl,true,material);
+        minimal ? 0x8aeb34 : 0x14e88b,.99*coat,false,swirl,true,material);
     } else {
-      batch.stamp(shape,x,y,z,w*length,w*width,turn,tone,.992,false,swirl,true,material);
+      batch.stamp(shape,x,y,z,w*length,w*width,turn,tone,.992*coat,false,swirl,true,material);
     }
     if (!minimal || (drop && medium)) {
       const wide = hammer || wheel || pod;
