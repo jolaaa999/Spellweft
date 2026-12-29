@@ -25,6 +25,7 @@ import { hud } from "../../ui/hud";
 import { copyChoice, ordinary, type AscentChoice, type VoyageResult } from "../../game/expedition/ascent";
 import { campaignOf, choiceAllowed } from "../growth/campaign";
 import { playHubSound, setHubVolume } from "./hubAudio";
+import { nextRestoreAttempt, restoreBlock, type RestoreBlock } from "./restoreReply";
 import { publishBattleMix } from "../../audio/pageAudio";
 import { confirmAction, navigateTo, openModal } from "./navigation";
 import { isRunSettled, markRunSettled, probeAdventureSave, resolveSettledRunId } from "../adapters/adventureProbe";
@@ -177,7 +178,11 @@ export interface RestoreState {
   stage: RestoreStage;
   /** 失败时的真实原因（来自 GameApp 的 failResume 或本地的自动收口），非失败时为空串 */
   error: string;
-  /** 本轮恢复的真实尝试次数（重试 +1），只用来展示「第 N 次尝试」 */
+  /** 首次点击确定的槽，重试不得自动改成另一局。 */
+  targetId?: string;
+  rechecking?: boolean;
+  checks?: number;
+  /** 同一失败面板中真正启动恢复的次数。仅检查目录不计入。 */
   attempt: number;
   /** 恢复开始时间戳；遮罩据此算真实已用秒数（不是假进度） */
   startedAt: number;
@@ -235,7 +240,7 @@ export function beginRestoreAttempt(prev: RestoreState): RestoreState {
     active: true,
     stage: "preparing",
     error: "",
-    attempt: prev.attempt + 1,
+    attempt: nextRestoreAttempt(prev),
     startedAt: now,
     stageChangedAt: now,
     sawBusy: false,
@@ -893,11 +898,13 @@ function clearRestoreStallTimer(): void {
 
 function armRestoreStallTimer(): void {
   clearRestoreStallTimer();
-  const stage = hub.restore.stage;
-  if (!hub.restore.active || stage === "failed") return;
+  const pending = hub.restore;
+  const stage = pending.stage;
+  if (!pending.active || stage === "failed") return;
   const timer = setTimeout(() => {
+    if (restoreStallTimer !== timer || hub.restore !== pending) return;
     restoreStallTimer = null;
-    if (!hub.restore.active || hub.restore.stage !== stage) return;
+    if (!pending.active || pending.stage !== stage) return;
     abortRestore(
       "恢复在「" + (RESTORE_STAGE_LABEL[stage] ?? stage) + "」阶段停留超过 " + Math.round(RESTORE_STALL_MS / 1000) + " 秒，已自动停止等待。",
     );
@@ -1012,13 +1019,17 @@ function syncRestoreGuards(): void {
 }
 
 function resetRestore(attempt = 0, error = ""): void {
+  cancelRetryCheck?.();
   hub.restore = emptyRestoreState(attempt, error);
   syncRestoreGuards();
 }
 
 /** 开始一轮读档恢复：遮罩立即进入 preparing，后续阶段由真实边界推进 */
 function beginRestore(): void {
-  hub.restore = beginRestoreAttempt(hub.restore);
+  cancelRetryCheck?.();
+  // 较早的目录请求不再代表本次选择，不能在新轮启动后覆盖其状态。
+  ++probeEpoch;
+  hub.restore = { ...beginRestoreAttempt(hub.restore), targetId: bootOptions?.resumeRunId };
   syncRestoreGuards();
 }
 
@@ -1030,7 +1041,6 @@ function beginRestore(): void {
  */
 function finishRestore(): void {
   if (!hub.restore.active) return;
-  const attempt = hub.restore.attempt;
   const summary = game?.getRunSummary();
   if (summary) {
     adoptSessionSummary(summary);
@@ -1048,7 +1058,7 @@ function finishRestore(): void {
     hub.session.startingSlots = [...summary.startingWand.slots];
     bootOptions.startingWand = summary.startingWand;
   }
-  resetRestore(attempt);
+  resetRestore();
   hub.session.restoreError = "";
   hub.phase = "game";
   navigateTo("/game");
@@ -1124,8 +1134,9 @@ watch(
     // 延到宏任务再裁决：失败时 GameApp 会在同一段微任务链里紧接着调 bridge.onResumeFailed，
     // 未捕获异常也在这个窗口里被 unhandledrejection 记进失败标志，
     // 提前判定就会把「异常中断」误当成成功。
+    const pending = hub.restore;
     setTimeout(() => {
-      settleRestore();
+      if (hub.restore === pending) settleRestore();
     }, 0);
   },
   { flush: "sync" },
@@ -1351,10 +1362,11 @@ async function startAdventure(loadout: FrozenLoadout, force: boolean, resume = f
     // 而遮罩挂在大厅视图里，会跟着一起消失，玩家又掉回「黑屏 + 可点」的旧状态。
     // GameViewport 只依赖 hub.gameVisible、不依赖路由，所以恢复期间可以停在 /menu，
     // 等真实阶段推进到完成（finishRestore）再切路由进 /game。
+    const request = bootOptions;
     beginRestore();
     await nextTick();
     await nextFrame();
-    if (!hub.restore.active) return; // 等待期间已被收口（失败/中止），不要再挂引擎
+    if (!hub.restore.active || hub.restore.stage === "failed" || bootOptions !== request) return;
     hub.gameVisible = true;
     return;
   }
@@ -1526,6 +1538,7 @@ const RESTORE_ERROR_COPY: [RegExp, string][] = [
 export function toPlayerFacingRestoreError(raw: string): string {
   const text = (raw ?? "").trim();
   if (!text) return "";
+  if (text === "没有可继续的存档") return "未能读取这次冒险，请重新检查存档。";
   // 内部标识 / 调试字样：统一换成一句人话，避免把字段名当文案暴露给玩家。
   if (INTERNAL_IDENTIFIER.test(text)) return "存档数据损坏或版本不兼容，这份记录暂时读不出来。";
   for (const [pattern, copy] of RESTORE_ERROR_COPY) {
@@ -1562,15 +1575,17 @@ export function handleResumeFailed(
     // 失败标志：本轮此后无论 menuBusy 怎么翻都不允许判成功
     hub.restore.failure = message;
   }
-  // 恢复失败说明这份存档当前不可用，重新探测以免大厅继续提示可继续
-  void refreshRestorable();
+  // 先保留原始原因，再用同一槽的真实目录证据细分。旧回调不能污染下一次恢复。
+  const failed = hub.restore;
+  const failedGame = game;
+  void recheckFailedRestore(failed, false);
   hub.gameVisible = false;
   hub.lastSettlement = null;
   hub.phase = "menu";
   navigateTo("/menu");
   // 从 GameApp 自己的异步调用栈里拆引擎：dispose 会停渲染循环/释放场景，
   // 放到微任务里执行，避免在它正在收尾的那一帧里拆除自己。
-  void Promise.resolve().then(() => detachGame());
+  void Promise.resolve().then(() => { if (game === failedGame) detachGame(); });
 }
 
 export function suspendCurrentGame(): void {
@@ -1646,35 +1661,111 @@ export function continueFromSave(): RestoreStartResult {
       attempt,
     };
   }
+  const blocked = hub.restore.stage === "failed" ? retryBlock(hub.restore) : null;
+  if (blocked) return { ok: false, ...blocked, attempt };
+  if (hub.recordingReward || hub.closing || !hub.profile.meta.characters[DEFAULT_CHARACTER_ID]) {
+    return { ok: false, kind: "restore-failed", message: "档案尚未就绪，请稍后重试。", attempt };
+  }
+  const nextAttempt = nextRestoreAttempt(hub.restore);
   // 角色/法杖/法术槽都从存档里恢复，这里的 loadout 只是构造 bootOptions 的占位；
   // continueRun() 会在 adoptRestored() 里把它们整体换成存档里的真实值。
-  void Promise.resolve(
-    startAdventure(
-      { characterId: DEFAULT_CHARACTER_ID, wandId: "", slots: [], potions: 0 },
-      false,
-      true,
-    ),
-  ).catch((error: unknown) => {
+  const start = startAdventure(
+    { characterId: DEFAULT_CHARACTER_ID, wandId: "", slots: [], potions: 0 },
+    false, true,
+  );
+  const request = bootOptions;
+  void start.catch((error: unknown) => {
+    if (request !== bootOptions || !hub.restore.active || hub.restore.stage === "failed") return;
     // 同步/异步启动异常也要收口成可感知的失败，不能变成「点了没反应」
     handleResumeFailed("恢复启动失败：" + describeThrown(error), "restore-failed");
   });
-  return { ok: true, attempt: attempt + 1, state: "valid" };
+  return { ok: true, attempt: nextAttempt, state: "valid" };
 }
 
-/**
- * 遮罩上的「重试恢复」：同一份存档再走一遍 continueFromSave。
- * 不删档、不改存档格式 —— 恢复失败大多不是存档坏了（见 handleResumeFailed 的注释）。
- */
+function retryBlock(state: RestoreState): RestoreBlock | null {
+  const target = state.targetId;
+  const settled = !!target && (!!hub.profile?.closedAdventureSlots?.includes(target) || isRunSettled(target));
+  if (!hub.restorableChecked && !settled && !target) return null;
+  return restoreBlock(target, hub.restorable, settled);
+}
+
+function showRetryFailure(state: RestoreState, blocked: RestoreBlock): void {
+  state.kind = blocked.kind;
+  state.error = blocked.message;
+  hub.session.restoreError = blocked.message;
+}
+
+// 失败面板不受常规恢复计时器管理。主动复查必须能超时，也必须能随面板关闭取消。
+let cancelRetryCheck: (() => void) | undefined;
+async function waitForRetryCheck(pending: Promise<void>, epoch: number) {
+  let cancel!: () => void;
+  let timer!: ReturnType<typeof setTimeout>;
+  const ended = new Promise<"timeout" | "cancelled">(resolve => {
+    cancel = () => {
+      if (epoch === probeEpoch) ++probeEpoch;
+      clearTimeout(timer);
+      resolve("cancelled");
+    };
+    timer = setTimeout(() => resolve("timeout"), RESTORE_STALL_MS);
+    (timer as unknown as { unref?: () => void }).unref?.();
+  });
+  cancelRetryCheck = cancel;
+  try {
+    return await Promise.race([pending, ended]);
+  } finally {
+    clearTimeout(timer);
+    if (cancelRetryCheck === cancel) cancelRetryCheck = undefined;
+  }
+}
+
+/** 自动复查与按钮复查共用目录探测。自动复查永远不启动新局。 */
+async function recheckFailedRestore(state: RestoreState, retry: boolean): Promise<void> {
+  const owner = adapter;
+  if (retry) state.rechecking = true;
+  try {
+    const pending = refreshRestorable();
+    const epoch = probeEpoch;
+    const outcome = retry ? await waitForRetryCheck(pending, epoch) : await pending;
+    if (outcome === "cancelled" || hub.restore !== state || state.stage !== "failed" || owner !== adapter) return;
+    if (outcome === "timeout" && epoch === probeEpoch) {
+      ++probeEpoch;
+      state.checks = (state.checks ?? 0) + 1;
+      showRetryFailure(state, {kind:"read-error", message:"检查存档超时，已停止等待。可以重新检查或返回大厅。"});
+      return;
+    }
+    if (epoch !== probeEpoch) {
+      if (retry) showRetryFailure(state, { kind: "read-error", message: "冒险目录已变化，请重新检查。" });
+      return;
+    }
+    if (retry) state.checks = (state.checks ?? 0) + 1;
+    const blocked = retryBlock(state);
+    if (blocked) {
+      showRetryFailure(state, blocked);
+      return;
+    }
+    if (retry) resumeAfterCheck(state);
+  } finally {
+    if (retry && hub.restore === state) state.rechecking = false;
+  }
+}
+
+function resumeAfterCheck(state: RestoreState): void {
+  const result = continueFromSave();
+  if (!result.ok) showRetryFailure(state, result);
+}
+
 export function retryRestore(): void {
-  if (!canRetryRestore(hub.restore)) return;
-  // 只重读同一份存档：不删档、不改格式（存档大概率没坏，见 handleResumeFailed 的注释）
-  continueFromSave();
+  const state = hub.restore;
+  if (!state.active || !canRetryRestore(state) || state.rechecking) return;
+  // 没有索引和槽号时保留原始旧档启动顺序；已探测的拒绝必须重新检查再决定。
+  if (!state.targetId && !retryBlock(state)) resumeAfterCheck(state);
+  else void recheckFailedRestore(state, true);
 }
 
 /** 遮罩上的「返回大厅」：收起失败遮罩，真实原因仍留在 session.restoreError 内联提示里 */
 export function dismissRestore(): void {
   if (!canRetryRestore(hub.restore)) return;
-  resetRestore(hub.restore.attempt, hub.restore.error);
+  resetRestore(0, hub.restore.error);
 }
 
 /**

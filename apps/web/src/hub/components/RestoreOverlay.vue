@@ -38,7 +38,8 @@
 
           <div class="restore-actions">
             <template v-if="failed">
-              <GameButton label="重试恢复" variant="primary" compact icon="continue" @click="retry" />
+              <GameButton :label="state.rechecking ? '正在检查存档' : '重试恢复'" :loading="state.rechecking"
+                          variant="primary" compact icon="continue" @click="retry" />
               <GameButton label="返回大厅" variant="ghost" compact @click="dismiss" />
             </template>
             <GameButton v-else-if="stalled" label="停止等待" variant="ghost" compact @click="abort" />
@@ -47,8 +48,8 @@
           <!-- 只显示真实经过的秒数，不是伪造的进度百分比 -->
           <p v-if="!failed && elapsedSeconds >= 3" class="restore-elapsed">已用 {{ elapsedSeconds }} 秒</p>
 
-          <p class="restore-note">
-            {{ failed ? "存档没有被删除，重试会重新读取同一份记录。" : stalled ? `恢复用时较长。可点「停止等待」，或等到当前阶段满 ${Math.round(RESTORE_STALL_MS / 1000)} 秒自动停止。` : "恢复期间界面不可操作，请不要刷新或关闭页面。" }}
+          <p class="restore-note" role="status">
+            {{ failed ? retryNote : stalled ? `恢复用时较长。可点「停止等待」，或等到当前阶段满 ${Math.round(RESTORE_STALL_MS / 1000)} 秒自动停止。` : "恢复期间界面不可操作，请不要刷新或关闭页面。" }}
           </p>
         </div>
       </div>
@@ -91,8 +92,14 @@ const STEPS: { stage: ActiveStage; label: string; caption: string }[] = [
 const state = computed(() => hub.restore);
 const failed = computed(() => state.value.stage === "failed");
 const title = computed(() => (failed.value ? "存档恢复失败" : "正在恢复冒险"));
+const retryNote = computed(() => {
+  if (state.value.rechecking) return "正在重新检查这次冒险的存档…";
+  const count = state.value.checks ?? 0;
+  const label = count ? "已重新检查 " + count + " 次。" : "";
+  return label + "本次恢复不会删除存档。重试时会先检查原冒险是否可用。";
+});
 const caption = computed(() => {
-  if (failed.value) return "这次没能把存档接回来，原因见下方。";
+  if (failed.value) return "第 " + state.value.attempt + " 次恢复未完成。";
   return STEPS.find((step) => step.stage === state.value.stage)?.caption ?? "正在恢复冒险…";
 });
 

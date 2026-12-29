@@ -675,6 +675,8 @@ export class GameApp {
 
   constructor(canvas: HTMLCanvasElement, boot: GameBootOptions = {}) {
     this.boot = boot;
+    // 在创建任何绘制资源之前确定读档归属，失败时占位场景不会留下异步编译任务。
+    this.awaitingResume = boot.resumeFromSave === true;
     this.runIndex = boot.worldIndex ?? 0;
     this.wandRun = {
       runId: boot.adventureRunId ?? "run." + crypto.randomUUID(),
@@ -785,11 +787,10 @@ export class GameApp {
     // 继续冒险先等待真实档案接管，不能在占位局消费新手提示。
     if (!boot.resumeFromSave) this.showTip("control");
     // 从存档接管：refreshSaveInfo 先填 hud.menuHasSave，continueRun 才肯恢复
-    if (boot.resumeFromSave === true) {
+    if (this.awaitingResume) {
       // 「继续冒险」的启动模式：构造期先给一个可用的新局（引擎/场景/服务都需要它），
       // 紧接着立刻用存档把它整体替换掉。替换失败绝不能留在新局里 ——
       // 那样玩家会以为回到了原来那局，实际是重开（ISSUE-20261102-002 的静默降级）。
-      this.awaitingResume = true;
       void this.resumeAtStartup();
     }
     // 这里**不能**再进主菜单。
@@ -1624,12 +1625,14 @@ export class GameApp {
       const summary = await this.saveService.latestSummary(this.boot.resumeRunId);
       if (this.disposed) return;
       hud.menuHasSave = summary !== null;
-      hud.menuSaveInfo = summary ? describeSaveSummary(summary) : "还没有存档：开一局新的吧";
+      // 摘要缺失既可能是原槽消失，也可能是记录无法解码。由大厅重查原槽后再定性。
+      hud.menuSaveInfo = summary ? describeSaveSummary(summary) : "没有读到这次冒险的可用记录。";
     } catch (error) {
       if (this.disposed) return;
       // 读库失败不等于「没有存档」：明确告诉玩家是读不出来，而不是悄悄禁用继续按钮
       hud.menuHasSave = false;
-      hud.menuSaveInfo = "读取存档失败：" + messageOf(error);
+      console.warn("[save.resume] 摘要读取失败", messageOf(error));
+      hud.menuSaveInfo = "暂时无法读取冒险存档，请稍后重试。";
     }
   }
 
@@ -1650,7 +1653,7 @@ export class GameApp {
   private async continueRun(options?: { keepFrozen?: boolean }): Promise<boolean> {
     if (this.disposed || hud.menuBusy) return false;
     if (!hud.menuHasSave) {
-      hud.menuError = "没有可继续的存档";
+      hud.menuError = hud.menuSaveInfo || "暂时无法读取这次冒险，请重新检查存档。";
       return false;
     }
     hud.menuBusy = true;
@@ -1675,7 +1678,11 @@ export class GameApp {
           durationMs: report.durationMs,
           warnings: (report.warnings ?? []).slice(0, 6),
         });
-        hud.menuError = "继续冒险失败：" + (report.message ?? report.code ?? "未知原因");
+        const reason = report.code === "incompatible" ? "这次冒险与当前游戏版本不兼容。"
+          : report.code === "no-valid-record" || report.code === "not-found"
+            ? "没有读到这次冒险的可用记录，请重新检查存档。"
+            : report.message ?? "暂时无法读取这次冒险。";
+        hud.menuError = "继续冒险失败：" + reason;
         // 失败时把摘要重新读一遍：可能存档已经被别的标签页改写/删除
         await this.refreshSaveInfo();
         return false;
@@ -3380,6 +3387,8 @@ export class GameApp {
 
   /** 返回 true 表示可以进入，包含程序着色成功和明确切换到原有几何后备两种情况。 */
   private prepareMagic(timedOut:boolean): boolean {
+    // 恢复成功后的入场帧会再次调用这里。占位期不能启动 GPU 编译或消费超时回退。
+    if (this.disposed || this.awaitingResume) return false;
     const renderer=this.vfx;
     if (!renderer) return true;
     try {
