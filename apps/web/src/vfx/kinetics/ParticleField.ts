@@ -7,8 +7,10 @@ import {
   vapor, veil, venom, wakeProfile, type GrainProfile,
 } from "./grains";
 import { WakeMeter } from "./WakeMeter";
+import { MAX_DEFEAT_SITES as SITES } from "../limits";
 
 const LIMIT = 640;
+const capacity = (q: number) => Math.ceil(128 + 512 * q);
 const STEP = 1 / 120;
 const FLOOR = .078;
 const TURN = 2 * Math.PI;
@@ -36,6 +38,12 @@ export class ParticleField {
   private fresh = 0;
   private freshRock = 0;
   private freshDeath = 0;
+  private freshSites = 0;
+  private peakQuality = 0;
+  private wave = 0;
+  // 上次 advance 压紧后的旧粒子前缀。新地形段始终追加在它之后。
+  private settled = 0;
+  private readonly victims: (Grain | undefined)[] = [undefined, undefined, undefined];
   private cursor = 0;
   private quality = 1;
 
@@ -57,6 +65,7 @@ export class ParticleField {
     // 即使当前余量用尽也消费这段里程，以免下一帧在同一个点补发整团。
     const count = Math.min(steps, Math.floor(52 * q) - this.fresh, Math.floor(302 * q) - this.count);
     if (count <= 0) return;
+    this.peakQuality = Math.max(this.peakQuality, q);
     const dx = p.position.x - x, dy = p.position.y - y, dz = p.position.z - z;
     const distance = Math.hypot(dx, dy, dz), speed = Math.hypot(p.velocity.x, p.velocity.y, p.velocity.z);
     const ux = dx / distance, uy = dy / distance, uz = dz / distance;
@@ -104,18 +113,51 @@ export class ParticleField {
     }
   }
 
+  /** 仅在确实没有空位时扫描一次旧前缀，后续首片直接取槽，不交换索引。 */
+  private reclaim(): Grain | undefined {
+    for (let i = this.settled - 1; i >= 0; i--) {
+      const g = this.grains[i];
+      // 先让尾流、次碎片与将熄的粒子让位，再取直击，最后才动前批仍亮的主碎片。
+      const tier = g.order < 0 ? 2 : g.order > 0 || g.age >= .72 * g.life ? 0 : 1;
+      g.nextVictim = this.victims[tier];
+      this.victims[tier] = g;
+    }
+    this.settled = 0;
+    for (let tier = 0; tier < this.victims.length; tier++) {
+      const g = this.victims[tier];
+      if (g) {
+        this.victims[tier] = g.nextVictim;
+        g.nextVictim = undefined;
+        return g;
+      }
+    }
+    return undefined;
+  }
+
   /** 击杀只在倒下的位置发一次。外层锐片短促放射，内层亮尘继续随热流、重力和涡流运动。 */
   dissolve(x: number, y: number, z: number, element: string, quality: number, elite: boolean,
            mark?: Signature["shape"], heading?: number, critical?: boolean): void {
     const q = clampQuality(quality);
     if (!q || !Number.isFinite(x + y + z)) return;
-    // 按整批剩余量递减平分，让后到的死点也能亮起。前 32 个地形位不占非地形预算。
-    const room = Math.min(Math.floor(104 * q) - this.freshDeath,
-      Math.floor(192 * q) + Math.min(Math.floor(32 * q), this.freshRock) - this.fresh,
-      Math.ceil(128 + 512 * q) - this.count) - (elite ? 0 : Math.ceil(14 * q));
-    const share = elite ? room : Math.max(1, Math.floor(room * .17));
-    const count = Math.min(room, share, Math.ceil((elite ? 32 : 15) * q / (1 + this.count / 420)));
-    if (count <= 0) return;
+    // 同帧中途降档时，已按高档产生的粒子仍计入该帧预算，新粒子的尺寸和寿命采用当前档。
+    const peak = Math.max(this.peakQuality, q);
+    const remaining = Math.max(0, SITES - this.freshSites);
+    const births = Math.min(Math.floor(104 * peak) - this.freshDeath,
+      Math.max(remaining, Math.floor(104 * q) - this.freshDeath),
+      Math.floor(192 * peak) + Math.min(Math.floor(32 * peak), this.freshRock) - this.fresh);
+    if (births <= 0) return;
+    const free = capacity(peak) - this.count;
+    const reuse = free <= 0 && remaining > 0 ? this.reclaim() : undefined;
+    if (free <= 0 && !reuse) return;
+    // 先为余下落点各保一片。满池只置换主碎片，不能让早到的精英耗尽整批。
+    const later = Math.max(0, remaining - 1);
+    const room = Math.min(births, free);
+    const share = elite ? Math.ceil(room * .36) : Math.floor((room - Math.ceil(14 * q)) * .17);
+    const wanted = Math.ceil((elite ? 32 : 15) * q / (1 + this.count / 420));
+    const count = reuse ? 1 : Math.max(1, Math.min(room - later, share, wanted));
+    this.peakQuality = peak;
+    if (this.freshSites === 0) this.wave++;
+    this.freshSites++;
     this.seed = (Math.imul(++this.deaths, 1597334677) ^ Math.imul(x * 64, 9173) ^ Math.imul(z * 64, 21703)) >>> 0;
     this.freshDeath += count;
     const phase = this.roll() * TURN;
@@ -133,7 +175,7 @@ export class ParticleField {
       const reach = (.048 + this.roll() * .17) * (elite ? 1.63 : 1);
       const speed = (through ? 9.4 + this.roll() * 2.7 : fast ? 4.6 + this.roll() * 4.2 : .58 + this.roll() * 1.77)
         * impulse * (mat === frost ? .77 : electric(mat) ? 1.13 : 1);
-      const g = this.grains[this.count++];
+      const g = reuse ?? this.grains[this.count++];
       this.fresh++;
       this.total++;
       g.x = x + ux * reach;
@@ -145,6 +187,7 @@ export class ParticleField {
       g.vz = uz * speed;
       g.profile = mat;
       g.order = i === 0 ? -1 : 1;
+      g.wave = this.wave;
       g.age = g.bounce = 0;
       g.angle = angle;
       g.spin = (this.roll() < .5 ? 1 : -1) * (4.1 + 7.14 * this.roll());
@@ -232,12 +275,14 @@ export class ParticleField {
                   axis: number, spread: number, minHeight = 0, punch = 0): void {
     const rock = profile === stone;
     // 原上限 224 新生、640 存量中为稍后统一处理的死亡留 64 / 80，仍有 32 个地形位。
-    const reserve = Math.max(0, Math.ceil(64 * q) - this.freshDeath);
-    const room = Math.floor((rock ? 224 : 192) * q) - this.fresh - reserve;
+    // 最低档 0.15 下 64*q 不足 12。保留位只能被已出现的落点消耗，不能被次碎片借走。
+    const reserve = Math.max(0, SITES - this.freshSites, Math.ceil(64 * q) - this.freshDeath);
+    const room = Math.floor(192 * q) + (rock ? Math.floor(32 * q) : 0) - this.fresh - reserve;
     const held = Math.max(0, Math.ceil(80 * q) - this.freshDeath);
-    const available = Math.min(room, Math.ceil(128 + 512 * q) - held - this.count);
+    const available = Math.min(room, capacity(q) - held - this.count);
     const n = Math.min(available, Math.ceil(amount * q / (1 + this.count / 224)));
     const start = this.roll() * TURN;
+    if (n > 0) this.peakQuality = Math.max(this.peakQuality, q);
     for (let i = 0; i < n; i++) {
       const g = this.grains[this.count++];
       this.fresh++;
@@ -291,18 +336,26 @@ export class ParticleField {
     return budget;
   }
 
+  private closeBatch(): void {
+    this.fresh = this.freshRock = this.freshDeath = this.freshSites = 0;
+    this.peakQuality = this.settled = this.faceEnd = 0;
+    this.victims.fill(undefined);
+  }
+
   advance(seconds: number, quality: number, solid?: Solid): void {
     if (!Number.isFinite(seconds) || seconds < 0) return;
     this.quality = clampQuality(quality);
     let budget = 32 + Math.floor(128 * this.quality);
     if (solid) budget = this.expose(solid, budget);
-    this.fresh = this.freshRock = this.freshDeath = this.faceEnd = 0;
+    this.closeBatch();
     // 最长寿命不足一秒；大步跳转时直接清场，不能补出穿屏的长线。
     if (!this.quality || seconds >= 1 || !this.count) {
       if (!this.quality || seconds >= 1) this.meter.reset();
       this.remainder = this.count = 0;
       return;
     }
+    // 近满载时逐步缩短次要装饰的剩余寿命，保持原有运动步长和主碎片亮起的时间。
+    const pressure = Math.max(0, Math.min(1, (this.count / capacity(this.quality) - .8) * 5));
     this.remainder += seconds;
     const steps = Math.floor(this.remainder / STEP + 1e-7);
     this.remainder = Math.max(0, this.remainder - steps * STEP);
@@ -314,6 +367,9 @@ export class ParticleField {
       for (let i = span - 1; i >= 0; i--) {
         const g = this.grains[i];
         g.age += STEP;
+        if (pressure && g.order >= 0 && g.age > .065) {
+          g.life -= STEP * pressure * (g.order > 0 ? 2.5 : 1.5);
+        }
         if (g.order === -1 && g.age > .14) g.order = 1;
         if (g.age >= g.life || (step===0 && g.order===2 && !this.meter.opacity(g.wakeId,g.x,g.y,g.z))) {
           this.grains[i] = this.grains[--this.count];
@@ -385,6 +441,7 @@ export class ParticleField {
       }
       this.cursor = start + quota;
     }
+    this.settled = this.count;
   }
 
   private reflect(grain: Grain): void {
@@ -400,12 +457,15 @@ export class ParticleField {
     const stop = ink.quads + room;
     const clarity = 1 / Math.sqrt(1 + this.count * .006);
     let painted = 0;
-    // 每个新死点先保住一片；余量给直击、碎屑与尾流。充足时反序绘制，让亮芯在上。
+    // 不依赖槽位顺序。即使上一批亮芯仍在，几何吃紧时先画本批所有主碎片。
+    const tight = n < this.count;
     for (let pass = 0; pass < 4 && painted < n; pass++) {
-      const priority = n < this.count ? pass - 1 : 2 - pass;
+      const priority = tight ? pass - 1 : 2 - pass;
       for (let i = this.count - 1; i >= 0 && painted < n; i--) {
         const grain = this.grains[i];
-        if (grain.order !== priority) continue;
+        // 上批尚亮的主片与直击同级，保留原来的四个绘制顺序。
+        const order = tight && grain.order === -1 && grain.wave !== this.wave ? 0 : grain.order;
+        if (order !== priority) continue;
         const before = ink.quads;
         const extra = this.quality > .45 && stop - before > n - painted;
         const fade = grain.order===2 ? this.meter.opacity(grain.wakeId,grain.x,grain.y,grain.z) : 1;
@@ -418,7 +478,8 @@ export class ParticleField {
 
   reset(): void {
     this.meter.reset();
-    this.count = this.faceEnd = this.fresh = this.freshRock = this.freshDeath = this.cursor = 0;
+    this.closeBatch();
+    this.count = this.cursor = this.wave = 0;
     this.total = this.reflected = this.serial = this.deaths = this.remainder = 0;
     this.quality = this.seed = 1;
   }

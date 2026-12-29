@@ -1,3 +1,6 @@
+/** 同一批真实击破可以拥有的独立落点。事件队列、主体碎片与余光使用同一上限。 */
+export const MAX_DEFEAT_SITES = 12;
+
 export interface VfxBudgetConfig {
   /** 同屏「满配」火球上限 */
   fullBundles: number;

@@ -173,6 +173,10 @@ function temper(a: number, b: number, t: number): number {
 export class Grain {
   /** -1 是新击杀首片，随后按直击、击杀和飞行排序，复用时重置。 */
   order = 0;
+  /** 主碎片所属的击破批次，与可能因池压紧而变化的索引无关。 */
+  wave = 0;
+  /** 满载后仅在旧槽之间临时链接，复用固定粒子池。 */
+  nextVictim?: Grain;
   wakeId = 0;
   profile = cinder;
   x = 0;

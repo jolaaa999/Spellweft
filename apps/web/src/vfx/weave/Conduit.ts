@@ -1,5 +1,6 @@
 import type { VfxProjectileState, VfxVec3 } from "../types";
 import { InkBatch, Shape } from "./InkBatch";
+import { MAX_DEFEAT_SITES } from "../limits";
 import { inkFor, signature, TAU, type Signature } from "./SpellInk";
 
 type Pin = readonly [number, number, number];
@@ -22,7 +23,7 @@ export class Conduit {
   private lead?: VfxVec3;
   private leadArt?: Signature;
   private readonly anchor: VfxVec3 = { x:0, y:0, z:0 };
-  private readonly sparks: Afterglow[] = Array.from({length: 12}, () => ({
+  private readonly sparks: Afterglow[] = Array.from({length: MAX_DEFEAT_SITES}, () => ({
     x: 0, y: 0, z: 0, age: 1, size: 0, pen: inkFor("arcane"),
   }));
   private cursor = 0;
