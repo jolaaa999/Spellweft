@@ -6,18 +6,15 @@
     </template>
 
     <div class="menu-layout">
-      <nav ref="menu" class="menu-nav" aria-label="主要功能" @keydown="moveFocus">
-        <div class="menu-nav-head">
-          <span class="eyebrow">The Ruined Hall</span>
-          <div class="hall-title">遗迹大厅</div>
-        </div>
-
+      <nav ref="menu" class="menu-nav" aria-label="主要功能" @keydown="moveFocus($event)">
+        <h2 class="hall-title">遗迹大厅</h2>
         <button
           v-for="item in entries"
           :key="item.id"
           type="button"
           class="menu-entry"
-          :class="{ 'is-locked': item.disabled, 'is-primary': item.id === 'adventure' }"
+          :class="{ 'is-locked': item.disabled, 'is-primary': item.id === primary }"
+          :aria-describedby="item.id === 'continue' && (sessionActive || saveProblem) ? 'hall-save-details' : undefined"
           :data-resume-tick="item.id === 'continue' && !session.active ? resumeTick : undefined"
           :disabled="item.disabled"
           :aria-disabled="item.disabled ? 'true' : undefined"
@@ -34,12 +31,12 @@
       </nav>
 
       <div class="menu-center">
-        <div class="hall-caption" :style="weaverTheme(character)" role="group" aria-label="选择织者">
+        <div class="hall-caption" :style="weaverTheme(character)" role="group" aria-label="选择织者" @keydown="weaverKey">
           <button class="weaver-step prev" type="button" aria-label="上一位织者" @click="cycle(-1)"><HubIcon name="chevron" :size="15" /></button>
           <h1 aria-live="polite" aria-atomic="true"><HubIcon :name="weaverSigil(character)" :size="18" />{{ character.name }} <span>· {{ character.title }}</span></h1>
           <button class="weaver-step" type="button" aria-label="下一位织者" @click="cycle(1)"><HubIcon name="chevron" :size="15" /></button>
         </div>
-        <nav class="quickbar" aria-label="快捷入口">
+        <nav class="quickbar" aria-label="快捷入口" @keydown="moveFocus($event, true)">
           <button
             v-for="shortcut in shortcuts"
             :key="shortcut.label"
@@ -51,35 +48,37 @@
             <HubIcon :name="shortcut.icon" :size="17" />
             <span class="hex-label">{{ shortcut.label }}</span>
           </button>
+          <button type="button" class="hex journal-jump" title="每日委托与目标"
+                  aria-controls="hall-journal" @click="showJournal">
+            <HubIcon name="journal" :size="17" />
+            <span class="hex-label">目标</span>
+          </button>
         </nav>
       </div>
 
-      <aside class="menu-side" aria-label="冒险与成长">
+      <aside id="hall-journal" ref="journal" class="menu-side" aria-label="冒险与成长">
         <section v-if="saveProblem" class="side-card resume-card" role="status">
           <div class="resume-title">
             <HubIcon name="continue" :size="15" />{{ saveStateHint }}
           </div>
-          <div class="resume-stats">
+          <div id="hall-save-details" class="resume-stats">
             <span>{{ restorable.detail }}</span>
           </div>
           <div v-if="restorable.state === 'read-error'" class="resume-actions">
             <GameButton label="重新读取冒险" variant="gold" compact :loading="hub.readingAdventureIndex" @click="retryAdventureIndex" />
           </div>
         </section>
-        <section v-if="canResume" class="side-card resume-card">
-          <div class="resume-title">
-            <HubIcon name="continue" :size="15" />{{ session.active ? characterById(session.characterId).name + "的冒险已挂起" : "有存档可以继续" }}
+        <section v-else-if="sessionActive" class="side-card resume-card suspended-card">
+          <div id="hall-save-details">
+            <div class="resume-title"><HubIcon name="continue" :size="15" />{{ characterById(session.characterId).name }}的冒险已挂起</div>
+            <div class="resume-stats">
+              <span v-if="session.summary">击杀 <b>{{ session.summary.kills }}</b></span>
+              <span v-if="session.summary">停留 <b>{{ summaryTime }}</b></span>
+              <span>药剂 <b>{{ session.potions }}</b></span>
+            </div>
           </div>
-          <div class="resume-stats">
-            <span v-if="session.active">击杀 <b>{{ summaryKills }}</b></span>
-            <span v-if="session.active">停留 <b>{{ summaryTime }}</b></span>
-            <span v-if="session.active">药剂 <b>{{ session.potions }}</b></span>
-            <span v-if="!session.active">{{ saveLabel }}</span>
-          </div>
-          <div class="resume-actions">
-            <GameButton label="继续冒险" variant="primary" compact icon="start" :sound="false" @click="resume" />
-            <GameButton v-if="session.active" label="放弃" variant="ghost" compact @click="requestAbandon" />
-          </div>
+          <GameButton label="放弃" aria-label="放弃挂起的冒险" aria-haspopup="dialog" variant="ghost" compact
+                      class="resume-abandon" :disabled="hub.recordingReward || hub.closing" @click="requestAbandon" />
         </section>
 
         <!-- 失败原因同样走面向玩家的翻译：内部字段名不进 UI（ISSUE-058 P3） -->
@@ -89,53 +88,10 @@
         </p>
 
         <DailyShortcut v-if="profile" :profile="profile" />
-        <GamePanel title="探索足迹" sigil="codex" :framed="false">
-          <button type="button" class="region-card" title="查看区域攻略" @click="go('/journal/exploration')">
-            <span class="region-art" aria-hidden="true" />
-            <span class="region-meta">
-              <span class="region-name">{{ regionName }} <HubIcon name="chevron" :size="16" /></span>
-              <span class="region-line">
-                <span>{{ regionSub }}</span>
-                <span class="region-danger">{{ explorationCount }} 处记录</span>
-              </span>
-            </span>
-          </button>
-        </GamePanel>
-
-        <GamePanel title="织者成长" sigil="talents" :framed="false">
-          <div class="growth-list">
-            <button v-for="row in growth" :key="row.path" type="button" class="growth-row" @click="go(row.path)">
-              <span class="grow-icon"><HubIcon :name="row.icon" :size="17" /></span>
-              <span class="grow-main">
-                <span class="grow-label"><span>{{ row.label }}</span><b>{{ row.level }}</b></span>
-                <span class="progress" :class="{ gold: row.icon === 'spells' }" aria-hidden="true">
-                  <i :style="{ width: Math.min(100, 100 * row.current / Math.max(1, row.total)) + '%' }" />
-                </span>
-              </span>
-              <span class="grow-value">{{ row.points }}</span>
-            </button>
-          </div>
-        </GamePanel>
-
-        <GamePanel title="当前目标" sigil="journal" :framed="false">
-          <div v-if="objectives.length" class="objective-list">
-            <button v-for="quest in objectives" :key="quest.id" type="button" class="objective-row" @click="go(quest.link)">
-              <span class="obj-mark" aria-hidden="true" />
-              <span class="obj-main">
-                <span class="obj-title">
-                  <span>{{ quest.title }}</span>
-                  <span class="obj-progress">{{ quest.progress }}/{{ quest.target }}{{ quest.unit }}</span>
-                </span>
-                <span class="obj-desc">{{ quest.description }}</span>
-              </span>
-            </button>
-          </div>
-          <div v-else class="empty-state">
-            <HubIcon class="empty-icon" name="achievements" :size="26" />
-            <h3>阶段性目标已全部完成</h3>
-            <p>继续冒险会解锁新的记录，新的目标会出现在这里。</p>
-          </div>
-        </GamePanel>
+        <HallJournal v-if="profile" :profile="profile" :objectives="objectives" @go="go" />
+        <button type="button" class="journal-jump journal-return" @click="focusEntry">
+          <HubIcon name="back" :size="15" />返回冒险入口
+        </button>
       </aside>
     </div>
 
@@ -150,7 +106,7 @@ import { computed, onMounted, ref } from "vue";
 import GameButton from "../components/GameButton.vue";
 import DailyShortcut from "../daily/DailyShortcut.vue";
 import { relicShelf } from "../relics/collection";
-import GamePanel from "../components/GamePanel.vue";
+import HallJournal from "../components/hall/HallJournal.vue";
 import RestoreOverlay from "../components/RestoreOverlay.vue";
 import HubIcon from "../components/HubIcon.vue";
 import HubScene from "../components/HubScene.vue";
@@ -158,11 +114,10 @@ import HallBackdrop from "../components/HallBackdrop.vue";
 import { hallArtEnabled } from "../hallLayers";
 import HubShell from "../components/HubShell.vue";
 import { trySpells } from "../state/trySpell";
-import { growthRows, savedTick } from "../components/hallSummary";
+import { hallContinuation, savedTick } from "../components/hallSummary";
 import { challengeGoal } from "../components/ascent/atlas";
 import { weaverSigil, weaverTheme } from "../components/characters/weaverTheme";
 import { CHARACTERS, characterById, SPELL_VIEWS, formatSeconds, questsFor } from "../data/content";
-import { biomeLabel } from "../adapters/progressionAdapter";
 import { playHubSound } from "../state/hubAudio";
 import { characterSkillsPath, nav, navigateTo } from "../state/navigation";
 import {
@@ -187,15 +142,7 @@ function cycle(direction: number) {
   playHubSound("click");
 }
 const skillsPath = computed(() => characterSkillsPath(character.value.id));
-const growth = computed(() => profile.value ? growthRows(profile.value) : []);
 const totalSpells = SPELL_VIEWS.length;
-
-const regionName = computed(() => profile.value?.lastRegion?.label ?? "遗迹大厅");
-const regionSub = computed(() => {
-  const region = profile.value?.lastRegion;
-  return region ? biomeLabel(region.biomeId) + " · 已记录" : "下一站 · 低语森林";
-});
-const explorationCount = computed(() => Object.keys(profile.value?.exploration ?? {}).length);
 const restorable = computed(() => probeRestorableRun());
 const resumeTick = computed(() => savedTick(restorable.value));
 const saveLabel = computed(() => resumeTick.value !== undefined
@@ -216,11 +163,13 @@ const saveStateHint = computed(() =>
   SAVE_STATE_HINT[restorable.value.state] ?? "暂无进行中的冒险",
 );
 
-const sessionActive = computed(() => session.value.active && !session.value.finalized);
-const canResume = computed(() => sessionActive.value || (!session.value.active && restorable.value.available));
+const continuation = computed(() => hallContinuation(session.value, restorable.value));
+const sessionActive = computed(() => continuation.value === "suspended");
+const canResume = computed(() => continuation.value !== "none");
 const saveProblem = computed(() => !canResume.value && !restorable.value.available && restorable.value.state !== "none");
-const summaryKills = computed(() => hub.session.summary?.kills ?? 0);
-const summaryTime = computed(() => formatSeconds(hub.session.summary?.survivedSeconds ?? 0));
+const mustRetry = computed(() => saveProblem.value && restorable.value.state === "read-error");
+const primary = computed(() => mustRetry.value ? null : canResume.value ? "continue" : "adventure");
+const summaryTime = computed(() => session.value.summary ? formatSeconds(session.value.summary.survivedSeconds) : "");
 const challenge = computed(() => profile.value && challengeGoal(profile.value));
 const objectives = computed(() => {
   if (!profile.value) return [];
@@ -238,58 +187,80 @@ const objectives = computed(() => {
   return goals.slice(0, 3);
 });
 
-const entries = computed(() => [
-  { id: "adventure", label: "开始冒险", sub: challenge.value?.link === "/adventure/prepare" ? challenge.value.title : "选择法杖与装配织式", icon: "start", path: "/adventure/prepare", disabled: false },
-  {
-    id: "continue",
-    label: "继续冒险",
-    // 三种真实状态：本标签页有挂起局 / 进程重启但有存档 / 都没有。
-    // 旧实现只看内存里的 session.active，刷新后必然落到「暂无」，把能恢复的存档藏起来
-    // （ISSUE-20261103-019）。
+// 首个按钮、金色书签和键盘默认焦点指向同一行动。索引读失败时只突出重新读取。
+const entries = computed(() => {
+  const start = {
+    id: "adventure", label: "开始冒险", icon: "start", path: "/adventure/prepare", disabled: false,
+    sub: challenge.value?.link === "/adventure/prepare" ? challenge.value.title : "选择法杖与装配织式",
+  };
+  const resumeEntry = {
+    id: "continue", label: "继续冒险", icon: "continue", path: "/game", disabled: !canResume.value,
     sub: sessionActive.value
-      ? "挂起的冒险 · " + summaryTime.value
-      : canResume.value
-        ? saveLabel.value + " · 可继续"
-        : saveStateHint.value,
-    icon: "continue",
-    path: "/game",
-    disabled: !canResume.value,
-  },
-  { id: "trial", label: "试法庭", sub: totalSpells + " 种法术 · 自由编杖试射", icon: "arcane", path: "", disabled: false },
-  { id: "characters", label: "角色与技能", sub: character.value.name + " · " + character.value.title, icon: "character", path: "/characters", disabled: false },
-  { id: "workshop", label: "魔法工坊", sub: "研究 · 遗物 · 法术库 · 仓库", icon: "workshop", path: "/workshop", disabled: false },
-  { id: "grimoire", label: "法术图鉴", sub: totalSpells + " 张织式 · 元素与组合", icon: "grimoire", path: "/grimoire", disabled: false },
-  { id: "journal", label: "冒险日志", sub: challenge.value ? "星蚀荣誉 · 远征历史" : "任务 · 成就 · 历史 · 探索", icon: "journal", path: "/journal", disabled: false },
-]);
+      ? ["挂起的冒险", summaryTime.value].filter(Boolean).join(" · ")
+      : canResume.value ? saveLabel.value : saveStateHint.value,
+  };
+  return [
+    ...(canResume.value ? [resumeEntry, start] : [start, resumeEntry]),
+    { id: "trial", label: "试法庭", sub: totalSpells + " 种法术 · 自由编杖试射", icon: "arcane", path: "", disabled: false },
+    { id: "characters", label: "角色与技能", sub: character.value.name + " · " + character.value.title, icon: "character", path: "/characters", disabled: false },
+    { id: "workshop", label: "魔法工坊", sub: "研究 · 遗物 · 法术库 · 仓库", icon: "workshop", path: "/workshop", disabled: false },
+    { id: "grimoire", label: "法术图鉴", sub: totalSpells + " 张织式 · 元素与组合", icon: "grimoire", path: "/grimoire", disabled: false },
+    { id: "journal", label: "冒险日志", sub: challenge.value ? "星蚀荣誉 · 远征历史" : "任务 · 成就 · 历史 · 探索", icon: "journal", path: "/journal", disabled: false },
+  ];
+});
 
+// 主菜单负责各功能首页，舞台下方只保留能省去一次页面切换的入口。
 const shortcuts = computed(() => [
-  { label: "角色", icon: "character", path: "/characters" },
   { label: "技能", icon: "skills", path: skillsPath.value },
   { label: "天赋", icon: "talents", path: "/talents" },
-  { label: "工坊", icon: "workshop", path: "/workshop" },
-  { label: "图鉴", icon: "grimoire", path: "/grimoire" },
-  { label: "日志", icon: "journal", path: "/journal" },
   { label: "仓库", icon: "storage", path: "/workshop/storage" },
   { label: "研究", icon: "research", path: "/workshop/research" },
 ]);
 
 const menu = ref<HTMLElement>();
+const journal = ref<HTMLElement>();
+
+function focusEntry() {
+  menu.value?.querySelector<HTMLButtonElement>("button:enabled")?.focus();
+  menu.value?.scrollIntoView({ block: "start" });
+}
+
+function showJournal() {
+  journal.value?.querySelector<HTMLButtonElement>("button:enabled:not(.resume-abandon)")?.focus({ preventScroll: true });
+  journal.value?.scrollIntoView({ block: "start" });
+}
+
 onMounted(() => {
-  if (!nav.modal && !hub.restore.active && document.activeElement === document.body) {
-    menu.value?.querySelector("button")?.focus({ preventScroll: true });
+  if (nav.modal || hub.restore.active || document.activeElement !== document.body) return;
+  if (mustRetry.value) {
+    showJournal();
+    return;
   }
+  menu.value?.querySelector<HTMLButtonElement>("button:enabled")?.focus({ preventScroll: true });
 });
 
-function moveFocus(event: KeyboardEvent): void {
-  if (event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
-  const buttons = menu.value?.querySelectorAll<HTMLButtonElement>("button:enabled");
-  if (!buttons?.length || !(event.target instanceof HTMLButtonElement)) return;
-  const index = Array.from(buttons).indexOf(event.target);
+function customKey(event: KeyboardEvent) {
+  return !event.altKey && !event.ctrlKey && !event.metaKey && !event.isComposing;
+}
+
+function weaverKey(event: KeyboardEvent): void {
+  if (!customKey(event) || event.repeat) return;
+  if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+  event.preventDefault();
+  cycle(event.key === "ArrowLeft" ? -1 : 1);
+}
+
+function moveFocus(event: KeyboardEvent, horizontal = false): void {
+  if (!customKey(event) || !(event.currentTarget instanceof HTMLElement)) return;
+  if (!(event.target instanceof HTMLButtonElement)) return;
+  const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>("button:enabled"))
+    .filter(button => button.getClientRects().length);
+  const index = buttons.indexOf(event.target);
   if (index < 0) return;
   let next: number;
   switch (event.key) {
-    case "ArrowDown": next = (index + 1) % buttons.length; break;
-    case "ArrowUp": next = (index + buttons.length - 1) % buttons.length; break;
+    case horizontal ? "ArrowRight" : "ArrowDown": next = (index + 1) % buttons.length; break;
+    case horizontal ? "ArrowLeft" : "ArrowUp": next = (index + buttons.length - 1) % buttons.length; break;
     case "Home": next = 0; break;
     case "End": next = buttons.length - 1; break;
     default: return;
@@ -321,6 +292,7 @@ function activate(item: { id?: string; path: string; disabled?: boolean }): void
 
 // 同一标签页里还活着 → 只解冻；进程已重启 → 新建实例读档
 async function resume(): Promise<void> {
+  if (!canResume.value || nav.modal || hub.restore.active || hub.recordingReward || hub.closing) return;
   playHubSound("confirm");
   restoreNotice.value = "";
   if (sessionActive.value) {

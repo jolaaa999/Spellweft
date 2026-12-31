@@ -1,7 +1,7 @@
 import { availableTalentPoints } from "@spellweft/progression-core";
 import { characterAvailablePoints, totalTalentRanks, TOTAL_TALENT_RANKS } from "../adapters/progressionAdapter";
 import { characterById, SPELL_VIEWS, type HubProfile } from "../data/content";
-import type { RestorableSave, SaveStatus } from "../state/hubStore";
+import type { RestorableSave, SaveStatus, SessionView } from "../state/hubStore";
 import { characterSkillsPath } from "../state/navigation";
 
 /** 大厅进度使用天赋、技能页面相同的点数和目录。升一级消耗的点数不总是 1。 */
@@ -45,4 +45,27 @@ export const saveStateLabel = {
 export function saveTimeLabel(status: SaveStatus) {
   if (status.state !== "saved") return saveStateLabel[status.state];
   return status.at ? new Date(status.at).toLocaleTimeString("zh-CN") : "已保存";
+}
+
+/** 进行中的会话优先。已结算的会话尚未退出时，旧索引不能让它再次可用。 */
+export function hallContinuation(
+  session: Pick<SessionView, "active" | "finalized">,
+  save: Pick<RestorableSave, "available" | "state">,
+): "suspended" | "saved" | "none" {
+  if (session.active) return session.finalized ? "none" : "suspended";
+  return save.available && save.state === "valid" ? "saved" : "none";
+}
+
+// 手札用小幅藏品插画，沿用项目内已打包的独立素材，不为大厅加载战场图集。
+const regionSamples = new Map([
+  ["forest", "ancient-tree"],
+  ["mine", "crystal-cart"],
+  ["fungal", "magic-flower"],
+  ["ice", "crystal-blue"],
+  ["ruins", "ruins-pillar"],
+  ["abyss", "crystal-violet"],
+]);
+
+export function regionSample(biome: string) {
+  return "/assets/art/library/props/forest/" + (regionSamples.get(biome) ?? "mossy-rock") + ".png";
 }
