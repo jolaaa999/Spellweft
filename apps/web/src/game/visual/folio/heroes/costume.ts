@@ -1,48 +1,65 @@
 import type { Tool, V } from "../sculpt";
 import { type Design, bronze, fur, gilt, gold, jewel, metal, mix, star, tau } from "./forms";
 
-function mantle(t: Tool, d: Design) {
+function mantle(t: Tool, d: Design): V {
   const frost = d.kind === "frost";
-  const heights = [0, 0.13, 0.31, 0.53, 0.73, 0.9, 0.944, 0.957, 0.987, 1, 1.017];
+  const heights = [0, .13, .305, .49, .64, .784, .858, .895, .94, 1, 1.018];
   const cloth = (u: number, v: number, offset = 0): V => {
     const s = 2 * u - 1;
     const cut = Math.max(0, 1 - Math.abs(s) * 8) * (frost ? 0.055 : 0.162);
-    const flute = Math.cos(4 * tau * u - 0.62 * v);
-    const edge = 0.049 * Math.abs(s) ** 3 + 0.043 * flute + cut;
+    const flute = Math.cos(4 * tau * u - .62 * v);
+    const edge = .054 * Math.abs(s) ** 3 + (frost ? .037 : .061) * flute + cut;
     const width = (frost ? 0.26 : 0.225) + (frost ? 0.366 : 0.392) * v ** 1.3;
     return [s * width + 0.027 * Math.sin(3.7 * v) * v,
       0.91 - (frost ? 0.634 : 0.686) * v + edge * v ** 3,
-      -0.127 - 0.462 * v ** 1.31 + (0.127 + 0.206 * v) * s * s
-        + (0.011 + 0.042 * v) * flute - offset];
+      -.127 - .478 * v ** 1.31 + (.127 + .206 * v) * s * s
+        + (.011 + .056 * v) * flute - offset];
   };
   t.surface(32, heights.length - 1, (u, v) => cloth(u, heights[Math.round(v * (heights.length - 1))]), (u, v) => {
     const k = Math.round(v * (heights.length - 1));
-    if (k > 6) return [gold, gilt, gold, bronze][k - 7];
-    const pleat = Math.cos(4 * tau * u - 0.62 * heights[k]);
-    return mix(mix(d.fold, d.coat, 0.33 + 0.88 * v), d.velvet, (0.21 - pleat * 0.2) * v);
-  });
+    const height = heights[k];
+    const pleat = .5 - .5 * Math.cos(4 * tau * u - .62 * height);
+    const inset = frost ? 0x73d4ec : 0xd691e7;
+    const reflected = frost ? 0x2e6da4 : 0x9a4263;
+    // 大片明暗跟着真实折面走。下摆是宽色织边、阴折和窄金线。
+    if (k === 10) return bronze;
+    if (k === 9) return mix(0xca7424, gilt, .14 + .86 * pleat);
+    if (k === 8) return mix(d.lining, reflected, .63 * pleat);
+    if (k === 7) return mix(d.fold, inset, .41 + .49 * pleat);
+    if (k === 6) return mix(d.fold, d.trim, frost ? .09 : .52 * pleat);
+    const depth = Math.abs(u-.5) * 2;
+    const dye = mix(d.fold, d.coat, .21 + .64 * height + .17 * depth);
+    return mix(dye, d.velvet, (.12 + .64 * pleat * pleat) * height);
+  }, { sharp: .32 });
   // Sew the decoration directly to the drape, following its folds even at the hem.
   for (const s of [-1, 1]) {
-    t.surface(1, 9, (u, v) => cloth(0.5 + s * (0.038 * v + u * 0.011), v, 0.006), gold, metal);
-    t.surface(1, 9, (u, v) => cloth(0.5 + s * (0.492 - u * 0.022), v, 0.006), gold, metal);
+    // 将金线从暗处的肩口引向外侧的明褶。底端落在织边上，避开中心徽记。
+    t.surface(1, 9, (u, v) => cloth(.5 + s * (.075 + .29 * v + .022 * u),
+      .19 + .69 * v, .017), (u, v) => mix(bronze, frost ? d.fire : gilt, .24 + .5 * u + .3 * v), metal);
+    t.surface(1, 9, (u, v) => cloth(.5 + s * (.494 - u * .022), v, .008),
+      (u, v) => mix(0xab5529, gold, .29 + .61 * v - .14 * u), metal);
   }
   const points = frost ? 6 : 4;
+  const rim = [1, .84, .61, .45, 0];
+  const enamel = [d.fold, frost ? d.fire : gilt, frost ? 0x72cae1 : gold, d.gem, d.fire];
   t.surface(points * 2, 4, (u, v) => {
-    const r = (1 - v) * (Math.round(points * 2 * u) % 2 ? 0.29 : 1);
-    return cloth(0.5 + 0.114 * r * Math.sin(tau * u), 0.462 - 0.148 * r * Math.cos(tau * u), 0.014);
-  }, frost ? d.fire : gilt, metal);
+    const r = rim[Math.round(4 * v)] * (Math.round(points * 2 * u) % 2 ? .42 : 1);
+    return cloth(.5 + .155 * r * Math.sin(tau * u), .64 - .218 * r * Math.cos(tau * u), .024 + .047 * v);
+  }, (_, v) => enamel[Math.round(v * 4)], { sharp: .69, metal: .36, glow: .105 });
   for (const s of [-1, 1]) {
-    const [x, y, z] = cloth(0.5 + s * 0.353, 0.827, 0.017);
-    star(t, [x, y, z], 0.043, 0.056, gilt, points, [-0.53, Math.PI - s * 0.5, 0]);
+    const [x, y, z] = cloth(.5 + s * .348, .81, .032);
+    star(t, [x, y, z], .057, .078, frost ? d.fire : gilt, points, [-.53, Math.PI - s * .5, 0]);
   }
+  return cloth(.25, 1);
 }
 
-function scarfEnds(t: Tool, d: Design) {
+function scarfEnds(t: Tool, d: Design): V {
+  let edge: V = [0,0,0];
   for (const s of [-1, 1]) {
     // Storm's long stripe and short counter-tail separate into two silhouettes.
     const wide = s < 0;
     const stripes = [0, 0.052, 0.106, 0.162, 0.238, 0.49, 0.74, 0.811, 0.882, 0.938, 1];
-    t.surface(stripes.length - 1, 15, (u, v) => {
+    const fabric = (u:number, v:number): V => {
       const cross = stripes[Math.round(u * (stripes.length - 1))] - 0.5;
       const width = (wide ? 0.274 : 0.18) * (0.43 + 0.57 * Math.sin(2.13 * v));
       const twist = 0.25 + 1.2 * Math.sin(4.8 * v + (wide ? 0 : 0.56));
@@ -51,17 +68,25 @@ function scarfEnds(t: Tool, d: Design) {
         + cross * width * Math.cos(twist)),
         0.939 - (wide ? 0.561 : 0.456) * v + 0.083 * Math.sin(7.2 * v) + cross * width * Math.sin(twist) + end,
         -0.102 - (wide ? 0.57 : 0.541) * v + 0.048 * Math.sin(8.8 * v) + cross * width * 0.42];
-    }, (u, v) => {
+    };
+    t.surface(stripes.length - 1, 15, fabric, (u, v) => {
       const k = Math.round(u * (stripes.length - 1));
-      if (k === 0 || k === 10 || k === 2 || k === 8) return d.fold;
-      return mix(0xde7011, 0xffdf41, 0.5 + 0.41 * Math.cos(7.2 * v + u));
-    });
+      if (k === 0 || k === 10) return d.fold;
+      if (k === 1 || k === 9) return gilt;
+      if (k === 2 || k === 8) return 0x87283a;
+      // 两条围巾在转折处露出莓红衬里，折线绣带沿斜裁边形成闪电。
+      const stripe = Math.abs(v - .695 + .26 * Math.abs(u - .5));
+      if (stripe < .062) return 0xffef9c;
+      const light = .5 + .46 * Math.cos(7.2 * v + 2.2 * u);
+      return stripe < .127 ? d.coat : mix(wide ? 0xaf3620 : 0x91345f, d.trim, light);
+    }, { sharp: .4 });
+    if (wide) edge = fabric(1, 1);
   }
+  return edge;
 }
 
-export function cloak(t: Tool, d: Design) {
-  if (d.kind === "storm") scarfEnds(t, d);
-  else mantle(t, d);
+export function cloak(t: Tool, d: Design): V {
+  return d.kind === "storm" ? scarfEnds(t, d) : mantle(t, d);
 }
 
 export function gown(t: Tool, d: Design) {

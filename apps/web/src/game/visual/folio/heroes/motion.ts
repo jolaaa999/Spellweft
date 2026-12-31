@@ -1,9 +1,10 @@
 import type { Animate, Pose, V } from "../sculpt";
 import type { Design } from "./forms";
+import type { FabricMotion } from "./cadence";
 import { ankleY, type Arm, hipY, kneeY, type Leg } from "./limbs";
 
 interface Rig {
-  torso: number; head: number; eyes: number; hat: number; cape: number; skirt: number;
+  torso: number; head: number; eyes: number; hat: number; cape: number; hem: number; skirt: number;
   right: Arm; left: Arm; rear: Leg; lead: Leg;
 }
 
@@ -46,7 +47,7 @@ export function animateHero(d: Design, bones: Rig): Animate {
   const { right, left } = bones;
   const frost = d.kind === "frost", storm = d.kind === "storm";
   const phase = frost ? 1.64 : storm ? 3.37 : 0;
-  return (p, m) => {
+  return (p, m: FabricMotion) => {
     const time = m.time, fall = smooth(m.fall), alive = 1 - fall;
     const win = m.victory * alive, hit = m.hurt * (alive - win);
     const canAct = alive - win - hit, rush = canAct * m.dash;
@@ -118,6 +119,12 @@ export function animateHero(d: Design, bones: Rig): Animate {
       .054 * breath + .162 * step - .281 * lateral * rush - .174 * steer + (storm ? .51 : .353) * tail,
       .075 * step - .23 * bank + .06 * cast - .138 * driveX + .165 * tail,
     ]);
+    // 上身先转，衣摆保留上一刻的走向。减动时收小幅度；结束姿态时完全归零。
+    const drift = (m.hemTwist ?? m.clothTwist ?? 0) * loose;
+    const flutter = (m.hemPitch ?? m.clothPitch ?? 0) * loose;
+    const sweepBack = (storm ? .44 : .34) * drift + .21 * (drift - tail);
+    const lift = (frost ? .17 : .23) * flutter + .085 * (flutter - billow);
+    p.set(bones.hem, [Math.max(-.075, lift), sweepBack, .059 * drift + .016 * flutter]);
     p.set(bones.skirt, [
       0.042 * breath + 0.043 * walk + 0.127 * rush + 0.094 * cast + (storm ? 0.24 : 0.055) * fall,
       hipsTwist + .037 * breath - .097 * steer + .144 * tail,

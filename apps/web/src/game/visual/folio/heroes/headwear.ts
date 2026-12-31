@@ -4,9 +4,9 @@ import { type Design, bronze, gilt, gold, jewel, metal, mix, star, tau } from ".
 function foldedHat(t: Tool, d: Design) {
   // Top, piping, rolled lip and shaded underside share exactly the same seam.
   const brim = [
-    [0.43, -0.005, d.fold], [0.57, 0.013, 0x512794], [0.72, 0.006, d.coat],
-    [0.91, 0.002, 0x9951d7], [0.963, 0.004, d.velvet], [0.967, 0.006, gilt],
-    [0.998, 0.004, gold], [1, -0.012, bronze], [0.977, -0.024, d.fold],
+    [0.43, -0.005, d.fold], [0.57, 0.013, 0x452372], [0.72, 0.006, d.coat],
+    [0.872, 0.002, 0x9951d7], [0.926, 0.004, d.fold], [0.956, 0.009, gilt],
+    [0.995, 0.005, gold], [1, -0.012, bronze], [0.977, -0.024, d.fold],
     [0.82, -0.031, d.lining], [0.45, -0.032, d.fold],
   ];
   const brimPoint = (a: number, v: number, h: number): V => {
@@ -19,11 +19,18 @@ function foldedHat(t: Tool, d: Design) {
   t.surface(40, brim.length - 1, (u, v) => {
     const [radius, h] = brim[Math.round(v * (brim.length - 1))];
     return brimPoint(u * tau, radius, h);
-  }, (_u, v) => brim[Math.round(v * (brim.length - 1))][2]);
+  }, (u, v) => {
+    const k = Math.round(v * (brim.length - 1)), colour = brim[k][2];
+    if (k > 6) return colour;
+    const arc = .5 + .5 * Math.cos(5 * tau * u + .2);
+    if (k > 4) return mix(0xb16a3d, colour, .42 + .58 * arc);
+    return mix(colour, k === 3 ? 0xd493ee : d.trim, arc * (k === 3 ? .51 : .22));
+  });
   t.surface(48, 1, (u, v) => {
-    const radius = 0.92 - 0.033 * (1 - Math.cos(tau * u * 12)) + 0.013 * v;
-    return brimPoint(u * tau, radius, 0.01);
-  }, gold, metal);
+    const petal = .5 + .5 * Math.cos(8 * tau * u);
+    const radius = .812 + .064 * petal + v * (.035 + .012 * petal);
+    return brimPoint(u * tau, radius, .015);
+  }, (u, v) => mix(0xc07259, gilt, .34 + .28 * v + .27 * Math.cos(tau * u * 8)), metal);
 
   // Left and right contour rails bend independently at the hat's fold.
   // Each row is [outer x,y, inner x,y, depth centre, depth radius].
@@ -48,14 +55,20 @@ function foldedHat(t: Tool, d: Design) {
   t.surface(24, rails.length - 1, (u, v) => {
     const [x0, y0, x1, y1, z, r] = rails[Math.round(v * (rails.length - 1))];
     const a = tau * u;
-    const ripple = 1 + 0.048 * Math.sin(a * 5 + 2 * v) * Math.sin(v * Math.PI);
+    const ripple = 1 + .074 * Math.sin(a * 5 + 2 * v) * Math.sin(v * Math.PI);
     const f = 0.5 + Math.sin(a) * 0.5 * ripple;
     return [x0 + (x1 - x0) * f, y0 + (y1 - y0) * f, z + r * Math.cos(a) * ripple];
   }, (u, v) => {
-    const tuck = Math.sin(u * tau) * Math.sin(v * Math.PI);
-    const fold = 0.43 + 0.18 * Math.sin(u * tau * 5 + 2 * v) - tuck;
-    return mix(mix(d.fold, d.coat, 0.61 + fold), d.velvet, 0.59 * fold);
-  });
+    // 分开帽檐投影、迎光大褶与翻折后的暗面，远看仍读得出弯曲的帽尖。
+    const a = tau * u;
+    const tuck = Math.sin(a) * Math.sin(v * Math.PI);
+    const ridge = .5 + .5 * Math.sin(5 * a + 2 * v);
+    const height = Math.min(1, v * 5);
+    const felt = mix(d.fold, d.coat, .16 + .63 * height + .32 * ridge - .59 * tuck);
+    const lit = mix(felt, d.velvet, height * (.13 + .46 * ridge ** 2 - .44 * tuck));
+    const seam = Math.max(0, Math.cos(6 * a - 3 * v)) ** 5;
+    return mix(lit, 0xf2ace7, .31 * height * seam * (1 - Math.max(0, tuck)));
+  }, { sharp: .37 });
 
   const sash = [
     [1.513, 0.401, 0.385, d.fold], [1.524, 0.4, 0.384, gold], [1.535, 0.395, 0.38, gilt],
@@ -67,10 +80,10 @@ function foldedHat(t: Tool, d: Design) {
     return [rx * Math.sin(tau * u) - 0.009, y - 0.021 * Math.sin(tau * u), rz * Math.cos(tau * u) - 0.021];
   }, (_u, v) => sash[Math.round(v * (sash.length - 1))][3], { metal: 0.29 });
   jewel(t, [-0.045, 1.596, 0.356], 0.142, 0.131, d, [-0.33, -0.09, 0.08]);
-  star(t, [-0.023, 1.593, -0.402], 0.086, 0.092, gilt, 4, [-0.38, Math.PI, 0]);
+  star(t, [-.033, 1.74, -.363], .135, .151, gilt, 4, [-.5, Math.PI, -.08]);
   for (const s of [-1, 1]) {
     const a = Math.PI + s * 1.03;
-    star(t, brimPoint(a, 0.784, 0.018), 0.047, 0.072, gold, 4, [-Math.PI / 2, a, 0]);
+    star(t, brimPoint(a, .733, .029), .059, .084, gilt, 4, [-Math.PI / 2, a, 0]);
   }
 }
 
@@ -100,8 +113,14 @@ function crystalHood(t: Tool, d: Design) {
     return hoodPoint(tau * u, z, r);
   }, (u, v) => {
     const k = Math.round(v * (sections.length - 1)), colour = sections[k][2];
-    return k < 8 ? mix(colour, d.velvet, 0.27 + 0.27 * Math.cos(4 * tau * u)) : colour;
-  });
+    if (k >= 8) return colour;
+    // 帽兜两面向中心收尖的冰蓝拼接，让俯视时兜顶和后脑也有明暗层次。
+    const facet = .5 + .5 * Math.cos(4 * tau * u);
+    const ridge = Math.max(0, Math.cos(8 * tau * u + .58 * k));
+    const body = mix(d.fold, colour, .24 + .52 * facet + .22 * Math.sin(k));
+    const lining = mix(body, d.velvet, .16 + .55 * Math.sin(v * Math.PI) * facet);
+    return mix(lining, 0x82e4ef, ridge ** 3 * (.21 + .142 * facet));
+  }, { sharp: .42 });
   t.surface(48, 1, (u, v) => hoodPoint(tau * u,
     0.213 + 0.018 * Math.cos(12 * tau * u) + 0.011 * v, 1.026), gold, metal);
   for (const s of [-1, 1]) {
@@ -119,8 +138,8 @@ function crystalHood(t: Tool, d: Design) {
     }, { sharp: 0.95, glow: 0.15, metal: 0.23 });
   }
   // Contrasting snow-crystal inlay at the high back, visible over the collar.
-  star(t, [0, 1.385, -0.502], 0.153, 0.162, d.fire, 6, [-0.28, Math.PI, 0]);
-  jewel(t, [0, 1.386, -0.531], 0.056, 0.072, d, [-0.28, Math.PI, 0]);
+  star(t, [0, 1.48, -.499], .203, .191, d.fire, 6, [-.345, Math.PI, 0]);
+  jewel(t, [0, 1.48, -.527], .078, .096, d, [-.345, Math.PI, 0]);
 }
 
 function goggles(t: Tool) {
@@ -141,8 +160,10 @@ function goggles(t: Tool) {
     t.lathe([
       [y + 0.04, 0.115, 0.115, x, z], [y + 0.059, 0.099, 0.099, x, z],
       [y + 0.075, 0.067, 0.067, x, z], [y + 0.081, 0.026, 0.026, x, z],
-    ], (u, v) => mix(0xbd4709, 0xffde44, v * 0.65 + Math.cos(u * tau) * 0.41 + 0.23),
-    { metal: 0.45, glow: 0.17, seg: 18, pivot, rotation });
+    ], (u, v) => {
+      const facet = .47 * Math.cos(tau * u + .47) + .32 * v + .31;
+      return mix(0x9c3524, 0xffce42, Math.round(facet * 4) / 4);
+    }, { sharp: .61, metal: .26, glow: .11, seg: 18, pivot, rotation });
     t.oval([x + 0.032, y + 0.077, z - 0.041], [0.037, 0.009, 0.018], 0xfff9cf,
       { pivot, rotation, seg: 8, rows: 4, glow: 0.27 });
     t.oval([s * 0.338, 1.429, 0.167], [0.042, 0.047, 0.037], gold, { ...metal, seg: 8, rows: 4 });

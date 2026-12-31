@@ -10,7 +10,7 @@ function plume(t: Tool, d: Design, hat: number): Animate {
   // 厚度在中脊两侧形成明暗不同的笔面，缺口向后掠。
   const rows = [0, .14, .26, .37, .49, .61, .64, .78, .86, 1];
   function vane(v: number, across: number): V {
-    const bow = Math.sin(v * Math.PI), barb = .096 * bow ** .71;
+    const bow = Math.sin(v * Math.PI), barb = .128 * bow ** .71;
     const slit = v === .61 && across < 0 || v === .37 && across > 0;
     const width = barb * (slit ? .4 : 1) * across;
     return [at[0] - .362 * v - .089 * bow + .56 * width,
@@ -19,9 +19,10 @@ function plume(t: Tool, d: Design, hat: number): Animate {
   }
   t.surface(4, rows.length - 1, (u, v) => vane(rows[Math.round(v * (rows.length - 1))], 2 * u - 1),
     (u, v) => {
-      const base = u < .5 ? 0x7051c2 : 0xcd6dc8;
-      return u === .5 ? gilt : mix(v < .18 ? d.fold : base, 0xffdbaf, .9 * v * v + .15 * u);
-    }, { sharp: .84, metal: .18 });
+      const base = u < .5 ? 0x67358c : 0xc0558b;
+      const quill = mix(v < .18 ? d.fold : base, 0xffad52, .2 + .73 * v);
+      return u === .5 ? gilt : mix(quill, 0xffedd0, Math.max(0, (v - .63) * 2.58));
+    }, { sharp: .73, metal: .07 });
   const end = vane(1, 0);
   t.mark("plume", end);
   t.stem(rows.map((v): Knot => {
@@ -54,7 +55,7 @@ function chime(t: Tool, d: Design, side: number, at: V) {
 
 function streamer(t: Tool, d: Design, side: number, at: V) {
   function edge(v: number, cross: number): V {
-    const r = .041 + .068 * Math.sin(Math.PI * v);
+    const r = .044 + .081 * Math.sin(Math.PI * v);
     const twist = 3.05*v + .73 * side;
     return [at[0] + side * (.104 * v + .094 * Math.sin(v * 4)) + cross * r * Math.cos(twist),
       at[1] - .406*v + .087*Math.sin(v*6.25) + cross*r*Math.sin(twist)
@@ -64,7 +65,7 @@ function streamer(t: Tool, d: Design, side: number, at: V) {
   t.surface(6,11,(u,v)=>edge(v,2*u-1), (u,v) => {
     if (u === 0 || u === 1) return bronze;
     if (v > .84 || Math.abs(u - .5) > .29) return gilt;
-    return mix(d.trim, d.velvet, .52 + .33 * Math.sin(7*v + 4*u));
+    return mix(d.trim, d.velvet, .56 + .41 * Math.sin(7*v + 4*u));
   },{ sharp: .49 });
   const [x,y,z] = edge(.71,0);
   star(t,[x,y,z-.022],.046,.062,gilt,4,[-.4,Math.PI,.15*side]);

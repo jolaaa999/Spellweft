@@ -1,5 +1,11 @@
 import type { Motion } from "../sculpt";
 
+/** 下摆的惯性由每位角色的时间控制，不把上一次演出保存在共享模型中。 */
+export interface FabricMotion extends Motion {
+  hemTwist?: number;
+  hemPitch?: number;
+}
+
 const unit = (n: number) => Math.max(0, Math.min(1, n));
 const bound = (n: number) => Math.max(-1, Math.min(1, n));
 
@@ -33,6 +39,9 @@ export class HeroCadence {
   private readonly roll = new Hinge();
   private readonly sway = new Hinge();
   private readonly flutter = new Hinge();
+  private readonly hemYaw = new Hinge();
+  private readonly hemLift = new Hinge();
+  private readonly drapeRate: number;
   private lastYaw?: number;
   private power = 1;
   private side = 1;
@@ -40,6 +49,8 @@ export class HeroCadence {
   private readonly snap: number;
 
   constructor(id: string) {
+    // 厚绒下落最慢，窄围巾在甩腕后迅速收拢。
+    this.drapeRate = id === "character.frostbell" ? 11.5 : id === "character.stormcaller" ? 17 : 14;
     this.snap = id === "character.stormcaller" ? 64 : id === "character.frostbell" ? 45 : 52;
   }
 
@@ -49,7 +60,7 @@ export class HeroCadence {
     this.queued = true;
   }
 
-  advance(m: Motion, yaw: number, untilNext: number, wantsFire: boolean) {
+  advance(m: FabricMotion, yaw: number, untilNext: number, wantsFire: boolean) {
     const dt = m.dt;
     if (!(dt > 0)) return;
     if (this.queued) {
@@ -76,6 +87,9 @@ export class HeroCadence {
       + .27 * cast - .18 * (m.recoil ?? 0) + .33 * flourish;
     m.clothTwist = bound(this.sway.aim(turn, 16, dt));
     m.clothPitch = bound(this.flutter.aim(lift, 19, dt));
+    // 衣角接收经过肩口滤波后的位移。含反向移动和收杖的速度变化，不叠加循环摇摆。
+    m.hemTwist = bound(this.hemYaw.aim(m.clothTwist, this.drapeRate, dt));
+    m.hemPitch = bound(this.hemLift.aim(m.clothPitch, this.drapeRate + 1.7, dt));
   }
 }
 

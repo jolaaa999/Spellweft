@@ -1,6 +1,6 @@
 import {
   BoundingInfo, Mesh, ShaderMaterial, Vector3, VertexBuffer, type AbstractMesh, type Scene,
-} from "@babylonjs/core";
+} from "../../../render/runtime";
 import { Articulation, MAX_BONES, Sculpt, type Animate, type Motion, type V } from "./sculpt";
 import { actorLightingGLSL, Lanterns, lightUniformNames } from "./lanterns";
 import { craftHero } from "./heroes";
@@ -14,12 +14,19 @@ attribute vec4 color;
 attribute vec3 hinge;
 uniform mat4 world,viewProjection;
 uniform mat4 hinges[${MAX_BONES}];
+uniform vec2 folioDrape;
 uniform vec4 folioAction;
 varying vec3 point,axis,body;
 varying vec4 paint;
 varying vec2 finishCoat;
 void main(){
   mat4 pose=hinges[int(hinge.x+.5)];
+  // 同一张布的肩口、褶线、刺绣与下摆共用一套权重。怪物没有披风关节。
+  if(hinge.x==folioDrape.x) {
+    float reach=1.-smoothstep(.46,.89,position.y);
+    mat4 tail=hinges[int(folioDrape.y+.5)];
+    pose+=(tail-pose)*reach;
+  }
   mat4 model=world*pose;
   vec3 x=model[0].xyz,y=model[1].xyz,z=model[2].xyz;
   // 非等比的眨眼、软体挤压和蓄势动作仍需使用逆转置法线。
@@ -109,6 +116,7 @@ export interface Puppet {
   mesh:Mesh; rig:Articulation; paint:Animate; light:Float32Array;
   hurt:number; dash:number; vanish:number; clearance:number; triangles:number;
   edge: V; inverseHeight: number;
+  drape: readonly [number,number];
 }
 
 interface Master {
@@ -116,6 +124,7 @@ interface Master {
   inverseHeight: number;
   joints:Sculpt["joints"];
   marks:Sculpt["pins"];
+  drape: readonly [number,number];
   paint:Animate;
   pool:Puppet[];
 }
@@ -132,7 +141,7 @@ export class Workshop {
     this.source=Lanterns.for(scene);
     const shader=this.shader=new ShaderMaterial("folio.lacquer",scene,{vertexSource,fragmentSource},{
       attributes:["position","normal","color","hinge"],
-      uniforms:["world","viewProjection","hinges","folioAction","folioAir","folioEye","folioEdge",...lightUniformNames],
+      uniforms:["world","viewProjection","hinges","folioDrape","folioAction","folioAir","folioEye","folioEdge",...lightUniformNames],
       samplers:[],
     },false);
     shader.backFaceCulling=false;
@@ -145,6 +154,7 @@ export class Workshop {
       if(!fx||!eye)return;
       const z=actor.light;
       fx.setMatrices("hinges",actor.rig.data);
+      fx.setFloat2("folioDrape",actor.drape[0],actor.drape[1]);
       fx.setFloat4("folioAir",z[0],z[1],z[2],z[3]);
       fx.setFloat4("folioAction",actor.hurt,actor.dash,actor.vanish,actor.clearance);
       fx.setVector3("folioEye",eye);
@@ -158,7 +168,10 @@ export class Workshop {
   get shapes(){return this.masters.size;}
   private make(id:string):Master{
     const tool=new Sculpt();
-    const painter=id.startsWith("character.")?craftHero(tool,id):craftCreature(tool,id);
+    const hero=id.startsWith("character.");
+    const painter=hero?craftHero(tool,id):craftCreature(tool,id);
+    const drape: readonly [number,number] = hero
+      ? [tool.pins.get("clasp")!.id, tool.pins.get("hem")!.id] : [-1,0];
     const mesh=new Mesh("folio.master."+id,this.scene);
     mesh.isPickable=false;
     mesh.isVisible=false;
@@ -171,7 +184,7 @@ export class Workshop {
     mesh.material=this.shader;
     let tallest=.3;
     for (let y=1;y<tool.xyz.length;y+=3) tallest=Math.max(tallest,tool.xyz[y]);
-    const master={shape:mesh,inverseHeight:1/tallest,joints:tool.joints,marks:tool.pins,paint:painter,pool:[]};
+    const master={shape:mesh,drape,inverseHeight:1/tallest,joints:tool.joints,marks:tool.pins,paint:painter,pool:[]};
     this.masters.set(id,master);
     return master;
   }
@@ -184,7 +197,7 @@ export class Workshop {
       mesh.material=this.shader;
       mesh.hasVertexAlpha=false;
       mesh.setBoundingInfo(new BoundingInfo(new Vector3(-2.3,-.65,-2.3),new Vector3(2.3,3.6,2.3)));
-      actor={mesh,rig:new Articulation(m.joints,m.marks),paint:m.paint,light:new Float32Array([1,1,1,.95]),
+      actor={mesh,drape:m.drape,rig:new Articulation(m.joints,m.marks),paint:m.paint,light:new Float32Array([1,1,1,.95]),
         hurt:0,dash:0,vanish:0,clearance:0,triangles:mesh.getTotalIndices()/3,
         inverseHeight:m.inverseHeight,edge:[1,.71,.21]};
     }
