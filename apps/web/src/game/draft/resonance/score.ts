@@ -132,7 +132,7 @@ interface Session {
   last?: {hint:LinkHint;at:number};
   cached?: { shots:Shots; count:number; score:Score; forecasts: Map<UpgradeDefinition, Forecast> };
 }
-interface Forecast { links?: LinkHint[]; hint?: string }
+interface Forecast { links?: LinkHint[]; hint?: string; future?: LinkHint }
 const running=new WeakMap<CombatState,Session>();
 /** 不把实时缓存、演出队列或反馈提示写入存档。判定完全取自本局原有的计数与实际装备。 */
 export function bindResonance(s: CombatState, c: Clocks, caster?: string, practiceLevel?: number, rests?:WandRest[]) {
@@ -195,9 +195,11 @@ export function forecastLinks(s:CombatState, u:UpgradeDefinition): Forecast {
   const after=compose({weapon,run:s.run,critical:s.critical},clocks,s.time,live.caster,now.score.level);
   const added=after.links.filter(l=>!now.score.links.some(k=>k.id===l.id));
   if (added.length) result.links=added;
-  else {
-    const hint=after.next.find(l=>!now.score.next.some(k=>k.id===l.id && k.missing===l.missing));
-    if (hint) result.hint=hint.name+" · "+hint.missing;
+  // 同一选择可能立即点亮一个联动，同时打开另一条只缺一项的路线。
+  const future=after.next.find(l=>!now.score.next.some(k=>k.id===l.id && k.missing===l.missing));
+  if (future) {
+    result.future=future;
+    if (!added.length) result.hint=future.name+" · "+future.missing;
   }
   return result;
 }
