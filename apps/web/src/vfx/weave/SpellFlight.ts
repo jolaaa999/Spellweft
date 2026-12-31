@@ -3,7 +3,7 @@ import type { VfxProjectileState, VfxTier, VfxWeave } from "../types";
 import type { LinkFrame } from "../../game/draft/resonance/types";
 import { InkBatch, Shape } from "./InkBatch";
 import { plumage } from "./Plumage";
-import { fieldInk, infusions, inkFor, palette, signature, TAU, type Signature } from "./SpellInk";
+import { fieldInk, infusions, inkFor, lightOf, palette, signature, TAU, type Signature } from "./SpellInk";
 
 export { etchOf, fieldInk, infusions, inkFor, palette, TAU } from "./SpellInk";
 
@@ -208,20 +208,26 @@ export class SpellFlight {
   halo(batch: InkBatch, now: number, pressure = 0): void {
     if (this.tier === "minimal") return;
     const { x,y,z,pen:c,radius:r } = this;
-    // 首帧或断点只画局部光晕。轮廓成长幅度大于柔光，避免把场景一起照白。
-    const aura = this.length > 1 ? (.06+.012*(batch.stage ?? 0))/(1+this.overlap) : 0;
-    const pulse = (1+aura)*(batch.reduced ? 1 : 1+.071*Math.sin(this.seed+now*11));
     const heavy = this.shape === Shape.Hammer;
     const speed = Math.min(1,this.lastSpeed/60);
-    const cross = heavy ? 2.14 : 1.91-.33*speed;
-    const tilt = Math.atan2(Math.sin(this.angle)*batch.upZ+this.slope*batch.upY,Math.cos(this.angle));
-    batch.stamp(Shape.Glow,x,y,z,(2.21+.39*speed)*r*pulse,cross*r*pulse,tilt,c.ink,(heavy ? .46 : .365)*(1-.48*pressure));
-    if (pressure < .58 && (this.tier === "full" || heavy)) {
-      // 弹体越高，地面散光越宽、越淡。投影不带瞄准预判，只追随真实位置。
-      const h = Math.min(2,Math.max(0,y));
-      const footprint = (1.68+.32*h)*r;
-      batch.stamp(Shape.Glow,x,.056,z,footprint,footprint,0,c.ink,.33-.093*h,true);
+    // 轻量档或弹幕密集时，把空中的一片辉光用在脚下。主形亮度与它解耦。
+    const full = this.tier === "full" || heavy;
+    if (full && pressure < .58) {
+      const aura = this.length > 1 ? (.06+.012*batch.stage)/(1+this.overlap) : 0;
+      const pulse = (1+aura)*(batch.reduced ? 1 : 1+.071*Math.sin(this.seed+now*11));
+      const cross = heavy ? 2.14 : 1.91-.33*speed;
+      const tilt = Math.atan2(Math.sin(this.angle)*batch.upZ+this.slope*batch.upY,Math.cos(this.angle));
+      const fade = Math.min(1,(.58-pressure)*3.6);
+      batch.stamp(Shape.Glow,x,y,z,(2.21+.39*speed)*r*pulse,cross*r*pulse,tilt,c.ink,(heavy ? .46 : .365)*fade);
     }
+    // 高处是更宽、更冷的半影，低空可见地面细点。只用当前坐标和速度，不外推落点。
+    const h = Math.max(0,y);
+    const lift = Math.min(.999,h*.4);
+    const energy = (heavy ? 1.12 : 1)+.036*batch.stage+(batch.vivid ? .07 : 0);
+    const footprint = (.39+1.23*r+.39*lift)*energy;
+    const strength = (full ? .49 : .36)*energy*(1-.48*pressure)/(1+.39*h*h);
+    batch.stamp(lightOf(c),x,.056,z,footprint*(1.09+.19*speed),footprint*.88,
+      this.angle,c.ink,strength*batch.groundVisibility(x,z),true,lift);
     if (this.motion === "mine") batch.stamp(Shape.Seal,x,.067,z,1.85*r,1.85*r,now*.83,this.accent,.69,true);
   }
 

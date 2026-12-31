@@ -36,6 +36,14 @@ export function signature(spellId: string | undefined, element?: string | null):
   return stroke?.element === element ? stroke : undefined;
 }
 
+/** 投光沿用弹心实际色板，起始金火花、蓝紫雷弧和冰锥也走各自的地表纹理。 */
+export function lightOf(c: ReturnType<typeof inkFor>): Shape {
+  if (c === palette.fire || c === first.spark.pen) return Shape.EmberLight;
+  if (c === palette.ice || c === first.ice.pen) return Shape.FrostLight;
+  if (c === palette.lightning || c === first.arc.pen) return Shape.StormLight;
+  return c === palette.poison || c === palette.mend ? Shape.VenomLight : Shape.AstralLight;
+}
+
 export const infusions = {
   water: { color: 0x39ceff, shape: Shape.Drop },
   oil:   { color: 0xc78aff, shape: Shape.Crescent },

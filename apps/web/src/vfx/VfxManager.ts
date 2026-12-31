@@ -78,6 +78,12 @@ export class VfxManager extends VfxEventStream {
     if (!this.disposed) this.weave.resonate(frame,cues);
   }
 
+  /** 单次回击只在真实发射点盖一枚短印，不合成伤害、施法或连锁事件。 */
+  riposte(position:VfxVec3,element:string,count:number):void {
+    if (!this.disposed && isKnownElement(element) && count>0)
+      this.weave.accent(element,{ x:position.x, y:position.y+.76, z:position.z },count>3 ? 1.32 : 1.04);
+  }
+
   incomingCritical(position:VfxVec3,damage:number):void {
     if(!this.disposed)this.weave.incomingCritical(position,damage);
   }

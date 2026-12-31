@@ -9,6 +9,61 @@ float cellHash(vec2 v) {
   return fract((a.x+a.y)*a.z);
 }
 
+// 光脚跟随真实弹位，粗糙面和零碎反光锚在世界平面。局部轴 x 始终沿入射方向。
+// 行进态的小数是离地程度，余迹态是一次性的冷却进度，两者都不读取渲染时钟。
+vec4 groundLight(vec2 p,vec2 world,float k,vec4 color) {
+  float r2=dot(p,p);
+  if(r2>=1.) return vec4(0.);
+  float hit=step(57.,k);
+  float family=floor(k)-52.-5.*hit;
+  float t=fract(k);
+  float focus=1.-t*(1.-hit);
+  vec2 rock=world*9.;
+  vec2 grid=floor(rock);
+  vec2 uv=abs(fract(rock)-.5);
+  float grain=cellHash(grid);
+  float mineral=cellHash(floor(world*3.));
+  float chip=(1.-smoothstep(.24,.5,max(uv.x,uv.y)))*smoothstep(.62,.96,grain);
+  float x=p.x,y=p.y;
+  float ridge;
+  vec3 hot;
+  if(family<.5) {
+    // 炽点从两条朝后的炭缝透出，冷却时只留下断续余烬。
+    float fork=max(0.,.19-.33*x);
+    ridge=rim(y+.09*x,.24)+.75*rim(abs(y-.07*x)-fork,.12);
+    hot=vec3(1.,.74,.18);
+  } else if(family<1.5) {
+    // 冰片沿主脊分叉，交错的短切面不构成闭环。
+    float vein=abs(y)+.55*x;
+    ridge=rim(y,.105)+.9*rim(vein-.28,.096)+.57*rim(vein-.59,.071);
+    hot=vec3(.43,.96,1.);
+  } else if(family<2.5) {
+    // 闪电的锯齿和支叉只沿地表延伸，一次击中不会重复闪烁。
+    float tooth=abs(fract(1.81*x+.44)-.5)-.23;
+    ridge=rim(y+.71*tooth,.154)+.72*rim(abs(y)-.34*x-.24+.22*tooth,.093);
+    hot=vec3(.48,.94,1.);
+  } else if(family<3.5) {
+    // 毒液顺地面低洼散成斑驳小洲，保留没有受光的缝隙。
+    vec2 pore=p+vec2(.3,-.19);
+    vec2 fleck=p-vec2(.28,-.21);
+    ridge=.8*smoothstep(.27,.87,mineral)+bell(7.*dot(pore,pore))+bell(12.*dot(fleck,fleck));
+    hot=vec3(.76,1.,.15);
+  } else {
+    // 奥术在撞点两侧各折出一束弯曲的紫色余辉。
+    float bend=y-.25*x;
+    ridge=rim(bend-.56*x*x+.15,.19)+.82*rim(bend+.72*x*x-.22,.13);
+    hot=vec3(.98,.55,1.);
+  }
+  float fall=1.-r2;
+  float veins=min(1.,ridge)*(.53+.47*mineral);
+  float wash=fall*fall*(.52+.17*mineral+.088*grain)*(1.-.57*hit);
+  float facets=fall*(.52*veins+.64*chip)*(.4+.6*focus);
+  float strength=wash+facets*(.61+.71*hit);
+  float heat=clamp((.16+.44*veins+.56*chip)*focus*(1.-.83*t*hit),0.,.94);
+  // 预乘混合保留地表纹理。暗地抬色，亮地接近原亮度，重叠时也不做加法累白。
+  return vec4(mix(color.rgb,hot,heat),1.)*min(.48,color.a*strength);
+}
+
 // 在弹心建立随弹平移的屏幕正方格。导数给出投影基底，斜射不把方粒拉成长菱形。
 // xy 为格心在弹体空间的位置，zw 为稳定格号。没有导数的旧设备使用局部格。
 vec4 grainCell(vec2 p,vec2 dx,vec2 dy,float size) {

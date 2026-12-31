@@ -16,6 +16,9 @@ export enum Shape {
   Flare, Fork, Bloom,
   Sunburst, Thunderhead, RimeLance, AirCut, Pinion,
   ImpactFan, BreakFan, Speck, Splinter,
+  // 两组同序，52–56 是行进投光，57–61 是撞击余迹。64 起留给杖端标记。
+  EmberLight, FrostLight, StormLight, VenomLight, AstralLight,
+  EmberTrace, FrostTrace, StormTrace, VenomTrace, AstralTrace,
 }
 const STRIDE = 10;
 const QUADS = 4096;
@@ -28,7 +31,14 @@ attribute vec4 color;
 uniform mat4 worldViewProjection;
 varying vec4 ink;
 varying vec4 tint;
+#ifdef FLIGHT_INK
+varying vec2 floorXZ;
+#endif
 void main(void) {
+#ifdef FLIGHT_INK
+  // 此动态网格直接接收世界坐标。以地面为基准，让同一块碎石在不同投光中保持原位。
+  floorXZ = position.xz;
+#endif
   gl_Position = worldViewProjection * vec4(position,1.);
   // 普通四角 X 是 ±1。实体弹的四角用 ±2 携带标记，在插值之前还原坐标。
   // 复用现有顶点，不增加纹理、顶点流或绘制批次。四角的 w 完全一致。
@@ -56,6 +66,7 @@ float bell(float x) { float f = max(0.,1.-x); return f*f; }
 float rim(float d, float width) { return 1.-smoothstep(0.,width,abs(d)); }
 ${etchedInk}
 #ifdef FLIGHT_INK
+varying vec2 floorXZ;
 ${firstLight}
 ${flux}
 #endif
@@ -86,6 +97,10 @@ void main(void) {
     }
   } else if (ink.w<-.5) {
     gl_FragColor=chipShower(grainCell(p,xStep,yStep,.65),k,tint);
+    return;
+  }
+  if (k>=52.) {
+    gl_FragColor=groundLight(p,floorXZ,k,tint);
     return;
   }
   if (k>=50.) {
@@ -463,6 +478,14 @@ export class InkBatch {
     const dy = (y-actor.y-.92)*this.upY + (z-actor.z)*this.upZ;
     const t = Math.max(0,1-.52*dx*dx-.39*dy*dy);
     return 1-this.cover*t*t*(3-2*t);
+  }
+
+  /** 仅用于装饰投光。近身优先让出主角脚下的走位空间，场边和危险信号不经过这里。 */
+  groundVisibility(x: number, z: number): number {
+    if (!this.actor) return 1;
+    const dx = x-this.actor.x, dz = z-this.actor.z;
+    const t = Math.min(1, .36*(dx*dx+dz*dz));
+    return .18+.82*t*t*(3-2*t);
   }
 
   private vertex(i: number, x: number,y: number,z: number, u: number,v: number,k: Shape, c: number, a: number): void {

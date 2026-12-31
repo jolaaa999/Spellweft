@@ -4,9 +4,11 @@ import type { VfxField, VfxVec3, VfxWeave } from "../types";
 import type { VfxBudgetConfig } from "../limits";
 import { InkBatch, Shape } from "./InkBatch";
 import { drawWeaverSeal } from "./WeaverSeals";
-import { etchOf, fieldInk, infusions, inkFor, palette, signature, TAU, type Signature } from "./SpellInk";
+import { etchOf, fieldInk, infusions, inkFor, lightOf, palette, signature, TAU, type Signature } from "./SpellInk";
 
 const lifetime = { hit: .51, cast: .155, trigger: .37, explosion: .8, chain: .27, beam: .21 };
+// 前 40 毫秒保留受击处短闪，随后复用同一片的额度照亮脚下。
+const CONTACT_FLASH = .04;
 export type PulseKind = keyof typeof lifetime;
 type Ink = ReturnType<typeof inkFor>;
 
@@ -77,6 +79,7 @@ export class SpellPulse {
   private pen = palette.arcane;
   private art?: Signature;
   private start = -1;
+  private trace = false;
   target?: number;
   get pending(): boolean { return this.start<0; }
   private throwScale = 1;
@@ -91,6 +94,7 @@ export class SpellPulse {
        from?: VfxVec3, heading?: number, shape?: Shape, medium?: VfxWeave["medium"], amount = 1, spellId?: string, target?: number): void {
     this.kind = kind;
     this.target = target;
+    this.trace = kind === "hit" && target !== undefined;
     this.x = pos.x; this.y = pos.y; this.z = pos.z;
     this.fx = from?.x ?? pos.x;
     this.fy = from?.y ?? pos.y;
@@ -120,6 +124,24 @@ export class SpellPulse {
     this.leading = true;
   }
 
+  /** 地表短痕在所有场边之前绘制。被新一击替换后不再重现，不另建余迹队列。 */
+  afterlight(b: InkBatch, now: number, pressure: number): void {
+    if (!this.leading) this.trace = false;
+    if (!this.trace || this.pending) return;
+    const t = (now-this.start-CONTACT_FLASH)/.36;
+    if (t <= 0 || t >= 1) return;
+    const heavy = this.shape === Shape.Hammer;
+    const h = Math.max(0,this.y);
+    const energy = (heavy ? 1.15 : 1)+.035*b.stage;
+    const span = (.98+.11*Math.min(2,h))*energy;
+    const fade = Math.min(1,12*t)*(1-t)*(1-.46*t);
+    const level = (b.reduced ? .23 : b.vivid ? .61 : .54)*energy*fade;
+    const alpha = level*(1-.47*pressure)*b.groundVisibility(this.x,this.z)/((1+.26*h*h)*(1+this.overlap));
+    const kind = lightOf(this.pen)+(Shape.EmberTrace-Shape.EmberLight);
+    b.stamp(kind,this.x,.056,this.z,span*1.2,span*(heavy ? .96 : .78),
+      this.heading ?? this.seed,this.pen.ink,alpha,true,b.reduced ? 0 : t);
+  }
+
   /** 只作用于短暂的光和碎屑。越拥挤越靠近原尺寸，所有落地边界单独取模拟半径。 */
   private accentScale(b: InkBatch): number {
     return 1+(.092+.024*(b.stage ?? 0))/(1+.86*this.overlap);
@@ -147,7 +169,8 @@ export class SpellPulse {
     const accentScale = this.accentScale(b);
     const spray = 1+.62*(accentScale-1);
     // 短促点亮，避免连续普攻在受击目标上长期叠白。后段只亮外围碎片。
-    b.stamp(Shape.Glow,x,y,z,(heavy ? 1.24 : .91)*spray,.76*spray,facing,c.ink,.44*flash);
+    if (this.target === undefined || age < CONTACT_FLASH)
+      b.stamp(Shape.Glow,x,y,z,(heavy ? 1.24 : .91)*spray,.76*spray,facing,c.ink,.44*flash);
     const entry = heavy ? facing+Math.PI*.5 : solar ? facing+.33 : facing;
     // 先给方向明确的硬切，再散开。只保护一条短促的亮脊，不提高周围光晕或碎片的饱和度。
     const gain = b.gain;

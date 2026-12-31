@@ -372,6 +372,11 @@ export class SpellLayer {
     }
     this.ink.gain = 1;
     this.ink.cover = 0;
+    for (const pulse of this.pulses) pulse.prepare(now);
+    meterPulses(this.ink,this.pulses);
+    if (this.budget.particleBudget > 0) {
+      for (const pulse of this.pulses) pulse.afterlight(this.ink,now,pressure);
+    }
     for (let i=0; i<this.fieldCount; i++) {
       const f = this.fields[i];
       let overlap = 0;
@@ -392,8 +397,6 @@ export class SpellLayer {
       const tight = pressure > .68 || this.ink.quads > this.ink.capacity*(path.active ? .4 : .26);
       this.activeParticles += path.trail(this.ink,now,tight ? Math.min(.4,deco) : deco,pressure);
     }
-    for (const pulse of this.pulses) pulse.prepare(now);
-    meterPulses(this.ink,this.pulses);
     for (let i=this.pulses.length-1; i>=0; i--) {
       const pulse = this.pulses[i];
       this.ink.gain = (this.ink.reduced ? .69 : 1)*(1-.34*pressure)/(1+.95*pulse.overlap);
