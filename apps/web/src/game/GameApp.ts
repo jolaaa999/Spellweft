@@ -67,6 +67,7 @@ import { VfxManager } from "../vfx/VfxManager";
 import { criticalProfile } from "@spellweft/combat-core";
 import { HitLabels } from "./critical/HitLabels";
 import { ImpactFeedback } from "./feedback/impact";
+import { Riposte, ripostePlan } from "./draft/riposte";
 import { battleRate, type BattleRate } from "./fieldPreferences";
 import { toVfxEvents } from "../vfx/combatCompat";
 import {
@@ -149,7 +150,7 @@ import {
   type HudWandStat,
 } from "../ui/hud";
 import { distinguishSites, objectiveWords } from "../ui/battleHud/siteNames";
-import { TipTracker, type TipId } from "../ui/tips";
+import { coachVisible, TipTracker, type TipId } from "../ui/tips";
 import { AimRig } from "./aim";
 import { createArenaScene } from "./arenaScene";
 import { CombatAudioBinding } from "../audio/combatAudio";
@@ -199,7 +200,7 @@ const AUTOSAVE_INTERVAL_SECONDS = 10;
 /** 受伤红闪每秒衰减速度 */
 const HURT_FLASH_DECAY = 2.4;
 /** 教学提示自动收起的秒数 */
-const TIP_DURATION = 7;
+const TIP_DURATION = 5.5;
 /**
  * 玩家周围预加载的区块半径（区块）。
  * 2 → 5×5 = 25 个区块（160×160 世界单位）。这个半径必须大于「玩家一帧能走多远 +
@@ -499,6 +500,7 @@ export class GameApp {
   private vfx: VfxManager | null = null;
   private readonly critLabels=new HitLabels();
   private readonly impact = new ImpactFeedback();
+  private readonly riposte = new Riposte();
   private rate: BattleRate = .9;
   /** 构造失败原因：DEV 诊断用，正常路径应为 null */
   private vfxError: string | null = null;
@@ -561,6 +563,7 @@ export class GameApp {
   private hurtFlash = 0;
   private toastTimer = 0;
   private tipTimer = 0;
+  private introPending = false;
   private streak = 0;
   private lastClear = -Infinity;
   private traitFrame = -1;
@@ -785,7 +788,7 @@ export class GameApp {
     this.initSaveService();
     this.syncHud(0);
     // 继续冒险先等待真实档案接管，不能在占位局消费新手提示。
-    if (!boot.resumeFromSave) this.showTip("control");
+    this.introPending=!boot.resumeFromSave;
     // 从存档接管：refreshSaveInfo 先填 hud.menuHasSave，continueRun 才肯恢复
     if (this.awaitingResume) {
       // 「继续冒险」的启动模式：构造期先给一个可用的新局（引擎/场景/服务都需要它），
@@ -949,6 +952,7 @@ export class GameApp {
       }
       this.combat.player.position.x = worldX;
       this.combat.player.position.z = worldZ;
+      this.riposte?.clear();
       clearRelicScene(this.combat);
       this.relicView?.reset();
       // 传送是瞬时的：把新位置周围一次性补齐，避免落地后立刻撞上未加载边界
@@ -1525,8 +1529,20 @@ export class GameApp {
   }
 
   /** 教学提示：同一机制只出现一次，静音后不再出现 */
+  private advanceCoach(delta:number): void {
+    if (!this.introPending && this.tipTimer<=0) return;
+    if (!coachVisible(hud) || globalThis.document?.hidden || this.saveGate?.paused) return;
+    if (this.introPending && !hud.tip) {
+      this.introPending=false;
+      this.showTip("control");
+    } else if (this.tipTimer>0) {
+      this.tipTimer-=delta;
+      if (this.tipTimer<=0) hud.tip=null;
+    }
+  }
+
   private showTip(id: TipId): void {
-    if (hud.tip) return;
+    if (hud.tip || (this.introPending && id!=="control")) return;
     const journey = expedition(this.combat);
     const tip = this.tips.take(id, !!journey && seals(journey) > 0);
     if (!tip) return;
@@ -1783,6 +1799,7 @@ export class GameApp {
     this.refreshObjectives();
     this.explore.restore(restored.exploration ?? null, restored.combat.enemies);
     this.combat = restored.combat;
+    this.introPending=false;
     this.initialRelic = restored.kit?.relic && { ...restored.kit.relic };
     resumeEclipse(expedition(this.combat)?.eclipse);
     resumeVigil(expedition(this.combat)?.vigil);
@@ -2034,6 +2051,7 @@ export class GameApp {
     });
     this.refreshObjectives();
     this.combat = this.createRun();
+    this.introPending=true;
     this.beginEntry();
     // 世界种子变了，runId 也要跟着换，否则新一局会覆盖上一张地图的存档位
     this.rebindSaveTarget();
@@ -2793,9 +2811,24 @@ export class GameApp {
     };
   }
 
+  private checkRiposte(s:CombatState, start:number):void {
+    if (!this.riposte.advance(s,start)) return;
+    const cue=this.riposte.cue;
+    if (cue) this.vfx?.riposte(s.player.position,cue.element,cue.count);
+    this.audio.playSfx("combat.near-miss");
+    this.response?.kick(.21);
+  }
+
   private journeyStep(input:Parameters<typeof stepAdventure>[1]):void {
     const s=this.combat;
-    if(!expedition(s)){stepAdventure(s,input,FIXED_DT);recordStep(s);return}
+    if (!expedition(s)) {
+      const start=s.events.length;
+      if (input.dash) this.riposte.prepare(s);
+      stepAdventure(s,input,FIXED_DT);
+      this.checkRiposte(s,start);
+      recordStep(s);
+      return;
+    }
     const before=s.events.length;
     beforeJourneyStep(s,FIXED_DT,this.journeyPort());
     // 机关可以在本步结束本局或触发升级。进入选择界面后不得继续推进。
@@ -2804,8 +2837,10 @@ export class GameApp {
       recordStep(s);
       return;
     }
+    if (input.dash) this.riposte.prepare(s);
     stepAdventure(s,input,FIXED_DT,undefined,before);
     afterRelicStep(s, before);
+    this.checkRiposte(s,before);
     for(let i=before;i<s.events.length;i++){
       const event=s.events[i];
       if(event.type==="enemy-died")recordHunt(s,event,this.journeyPort());
@@ -3242,6 +3277,8 @@ export class GameApp {
     const dash=state.player.dashCooldown;
     const dashReady=dash<=0;
     hud.dash={ready:dashReady,active:state.player.dashTimer>0,
+      signal:this.riposte?.signal,axis:this.riposte?.axis,reply:this.riposte?.cue,
+      plan:run.phase==="paused" ? ripostePlan(state) : undefined,
       wait:dashReady?"":(Math.ceil(dash*10)/10).toFixed(1),
       charge:Math.round(100*Math.max(0,1-dash/PLAYER_DEFAULTS.dashCooldown))};
     const w=state.weapon.state;
@@ -3316,6 +3353,7 @@ export class GameApp {
         description: enduranceDescription(expedition(state)?.ascent?.tier ?? 0, upgrade.id, upgrade.description),
         forecast: gift?.forecast ?? upgradeForecast(state.weapon, upgrade),
         ...forecastLinks(state,upgrade),
+        ...(upgrade.effect.kind === "grant-spell" && { spellSlot: state.weapon.build.slots.indexOf(null) }),
         ...(gift && { trait: gift.face }),
       };
     });
@@ -3378,10 +3416,7 @@ export class GameApp {
       this.toastTimer -= delta;
       if (this.toastTimer <= 0) hud.toast = "";
     }
-    if (this.tipTimer > 0) {
-      this.tipTimer -= delta;
-      if (this.tipTimer <= 0) hud.tip = null;
-    }
+    this.advanceCoach(delta);
   }
 
 
@@ -3413,6 +3448,7 @@ export class GameApp {
   }
 
   private beginEntry(transit=false): void {
+    this.riposte?.clear();
     this.finale?.enter(this.combat);
     this.impact?.reset();
     hud.impact = undefined;
@@ -3685,6 +3721,7 @@ export class GameApp {
       } else if (phase === "done") {
         hud.entering = false;
         hud.transfer = undefined;
+        this.advanceCoach(0);
         this.openingAt = undefined;
       }
     }

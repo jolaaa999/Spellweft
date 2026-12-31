@@ -140,14 +140,8 @@
     <WandStrip />
 
     <div class="lower">
-      <div v-if="hud.tip && !hud.altarPrompt && !hud.wandOffer && !hud.journey?.prompt" class="tip">
-        <div class="tip-head">
-          <span class="tip-title">{{ hud.tip.title }}</span>
-          <button type="button" class="tip-close" @click="dismissTip">关闭</button>
-          <button type="button" class="tip-mute" @click="muteTips">跳过教学</button>
-        </div>
-        <div class="tip-text">{{ hud.tip.text }}</div>
-      </div>
+      <CoachMark v-if="hud.tip && coachVisible(hud)"
+                 :key="hud.tip.title" :tip="hud.tip" @dismiss="dismissTip" @mute="muteTips" />
       <div v-if="hud.interactPrompt && !hud.altarPrompt && !hud.wandOffer && !hud.journey?.choosing" class="interact-prompt" :class="{ hazard:hud.journey?.hazard!=null }">
         <HudMark icon="star" />{{ hud.interactPrompt }}
       </div>
@@ -208,6 +202,8 @@ import RunRhythm from "./battleHud/RunRhythm.vue";
 import RegionGrid from "./battleHud/RegionGrid.vue";
 import MapOverlay from "./battleHud/MapOverlay.vue";
 import DashMeter from "./battleHud/DashMeter.vue";
+import CoachMark from "./battleHud/CoachMark.vue";
+import { coachVisible } from "./tips";
 import ExpeditionCompass from "./battleHud/ExpeditionCompass.vue";
 import NearbyMap from "./battleHud/NearbyMap.vue";
 import SkillOrb from "./battleHud/SkillOrb.vue";
@@ -659,25 +655,6 @@ function muteTips(): void {
   pointer-events: auto;
 }
 .volume { width: 8em; accent-color: var(--mint); }
-.tip {
-  width: 100%;
-  pointer-events: auto;
-  padding: .63em 1em .76em;
-  background: var(--slate);
-  border: 1px solid #cbb47782;
-  border-radius: 4px 13px;
-  color: #dfede6;
-}
-.tip-head { display: flex; align-items: center; gap: .7em; }
-.tip-title { flex: 1; font-weight: 700; color: var(--brass); }
-.tip-close, .tip-mute {
-  background: #193638;
-  border: 1px solid #a8cbbe69;
-  padding: .2em .67em;
-  border-radius: 3px;
-  min-height: 26px;
-}
-.tip-text { margin-top: .38em; line-height: 1.65; }
 .interact-prompt { color: var(--brass); font-weight: 700; font-size: 1.08em; }
 .interact-prompt .rune { margin-right: .45em; }
 .crosshair {
@@ -742,7 +719,6 @@ function muteTips(): void {
   .region-map-title .rune { display: none; }
   .hud-right-col, .hud-objectives { width: min(42vw, 174px); }
   .timer-text { font-size: 1.38em; }
-  .tip { width: min(88vw, 350px); }
 }
 @media (max-width: 560px) {
   .hud { --mid-width: min(47vw, 200px); }

@@ -1,4 +1,5 @@
 import type { SpellKind } from "@spellweft/spell-core";
+import type { DodgeAxis, DodgeWindow, RiposteCue, RipostePlan } from "../game/draft/riposte";
 import type { LinkHint, ResonanceView } from "../game/draft/resonance/types";
 import { reactive } from "vue";
 import type { RunPhase } from "@spellweft/combat-core";
@@ -45,6 +46,9 @@ export interface HudRunTrait {
 export interface HudOfferView {
   links?: LinkHint[];
   hint?: string;
+  future?: LinkHint;
+  /** 仅新法术。0 基实际槽位，满杖时为 -1，放入背包。 */
+  spellSlot?: number;
   trait?: HudTraitView;
   /** 强化前后的真实数值对照，仅在具有可比较项时提供。 */
   forecast?: string;
@@ -367,7 +371,7 @@ export interface HudState {
   cursorY: number;
   cursorVisible: boolean;
   castSlots?: readonly number[];
-  dash?: { ready:boolean; active:boolean; wait:string; charge:number };
+  dash?: { ready:boolean; active:boolean; wait:string; charge:number; signal?:DodgeWindow; axis?:DodgeAxis; reply?:RiposteCue; plan?:RipostePlan };
   reticle?: { ready:boolean; gauge:number; flash:boolean; impact:boolean; gold:boolean };
   presetLabel: string;
   wandName: string;

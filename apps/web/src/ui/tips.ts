@@ -1,3 +1,11 @@
+import type { HudState } from "./hud";
+
+/** 教学呈现和倒计时共用可见性，场景编译、地图与交互窗口都不占阅读时间。 */
+export function coachVisible(state: Pick<HudState,"phase"|"menu"|"entering"|"map"|"altarPrompt"|"wandOffer"|"journey">): boolean {
+  return state.phase==="playing" && state.menu==="none" && !state.entering && !state.map.open &&
+    !state.altarPrompt && !state.wandOffer && !state.journey?.prompt;
+}
+
 /**
  * 首轮教学提示。
  *
@@ -27,17 +35,17 @@ export interface TipDefinition {
 export const TIPS: TipDefinition[] = [
   {
     id: "control",
-    title: "两种攻击模式",
-    text: "按 F 在「自动锁敌」和「手动瞄准」之间切换。自动模式按住左键可以临时用鼠标瞄准；手动模式按住左键才施法。",
+    title: "起步与瞄准",
+    text: "WASD 走位。自动锁敌时按住左键可指定方向，按 F 切换手动施法。",
   },
-  { id: "move", title: "移动", text: "WASD 移动。Shift 或空格冲刺，冲刺能穿过弹丸，也是唯一的保命手段。" },
-  { id: "dash", title: "冲刺", text: "冲刺有冷却（HUD 右下角提示）。被贴身时先冲刺拉开，再靠自动攻击清场。" },
+  { id: "move", title: "掠影反击", text: "移动时按 Shift 或空格冲刺。横闪避开来弹，或在落招前冲出范围，法杖会自动回击。冲刺不免伤。" },
+  { id: "dash", title: "把握时机", text: "留意两项技能间的箭头。亮起时横向闪过来弹，或冲出将要落下的攻击圈，触发一次反击。" },
   {
     id: "auto-attack",
     title: "自动攻击",
-    text: "自动模式下法杖会锁定最近的敌人并施法，你只需要负责走位；想自己瞄准就按 F 切手动。",
+    text: "法杖会自动锁定附近的敌人。按 F 切换手动，按住左键施法。",
   },
-  { id: "xp", title: "经验", text: "击杀掉落的经验球会被自动吸过来，攒满升级条就会进入三选一。" },
+  { id: "xp", title: "经验", text: "靠近击败敌人后散落的绿晶，收集经验。升级时战斗会暂停。" },
   { id: "levelup", title: "升级", text: "按 1 / 2 / 3 或点击卡片选择奖励。升级期间战斗暂停，可以慢慢选。" },
   { id: "pause-edit", title: "编辑法杖", text: "按 Tab 打开背包，选中槽位再点法术就能装填。拖动可交换顺序，按 Esc 继续战斗。" },
   { id: "reorder", title: "顺序就是构筑", text: "法术按槽位顺序执行。修正器只作用于它之后抽到的投射物——换顺序就会换结果。" },
@@ -113,6 +121,8 @@ export class TipTracker {
   /** 换设备时本地教学记录可能为空。拿到猎印的冒险只保留主动操作的教学，不写入已读。 */
   take(id: TipId, hasSeal = false): TipDefinition | null {
     if (hasSeal && id !== "pause-edit" && id !== "reorder" && id !== "wand-switch") return null;
+    // 第一次指引已说明自动瞄准，不在玩家刚走起来时重复盖一条同义说明。
+    if (id==="auto-attack" && this.seen.has("control")) return null;
     if (!this.shouldShow(id)) return null;
     const definition = TIPS.find((tip) => tip.id === id) ?? null;
     this.markSeen(id);

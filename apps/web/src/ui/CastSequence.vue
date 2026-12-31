@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { manaLabel } from "../game/spellReadout";
 import CriticalSummary from "./battleHud/CriticalSummary.vue";
+import RiposteNote from "./battleHud/RiposteNote.vue";
 import PreviewTree from "./PreviewTree.vue";
 import { hud } from "./hud";
 import VoyageNote from "./battleHud/VoyageNote.vue";
@@ -22,6 +23,7 @@ defineProps<{ inventoryMode: boolean }>();
     <FieldNotes v-if="hud.battle && hub.profile" :record="hud.battle.record" />
     <RelicCharge v-if="hud.relic" :item="hud.relic" expanded />
     <CriticalSummary v-if="hud.critical" :stats="hud.critical" rates />
+    <RiposteNote v-if="hud.dash && !inventoryMode" />
     <div class="section-title"><h3>施法顺序</h3><small>按当前装配展开</small></div>
     <div v-if="hud.preview" class="preview">
       <div class="preview-summary">
