@@ -36,6 +36,20 @@ describe("实战与试法庭的边界",()=>{
       expect(hud.stats?.kills).toBe(2);
       expect(hud.stats?.kills).toBe(hud.kills);
       expect(hud.stats?.kills).toBe(app.getRunSummary().kills);
+      const snapshot=hud.stats, applied=hud.traits;
+      for (let frame=0; frame<5; ++frame) app.syncHud(1/60);
+      expect(hud.stats).toBe(snapshot);
+      expect(hud.traits).toBe(applied);
+      s.run.kills++;
+      app.syncHud(0);
+      expect(hud.stats).not.toBe(snapshot);
+      expect(hud.stats?.kills).toBe(3);
+      const next=createCombatState({weapon:makeWeapon(["spell.icicle"]),arenaHalfSize:20,spawn:null,
+        run:{seed:64,progressionEnabled:true}});
+      app.combat=next;
+      app.syncHud(0);
+      expect(hud.stats).toBeNull();
+      expect(hud.traits).not.toBe(applied);
     } finally {Object.assign(hud,createHudState());}
   });
 
