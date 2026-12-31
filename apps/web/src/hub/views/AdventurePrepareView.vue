@@ -142,6 +142,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { prepareRenderer } from "../../render/prepare";
 import WorkshopArt from "../components/WorkshopArt.vue";
 import { countItem } from "@spellweft/progression-core";
 import { SPELLS } from "@spellweft/game-data";
@@ -242,9 +243,17 @@ function leave(action: () => void): void {
 }
 
 let releaseGuard: (() => void) | undefined;
-onMounted(() => { releaseGuard = registerDepartureGuard(leave); });
+let stopPreparing: (() => void) | undefined;
+onMounted(() => {
+  releaseGuard = registerDepartureGuard(leave);
+  stopPreparing = prepareRenderer();
+});
 let left = false;
-onBeforeUnmount(() => { left = true; releaseGuard?.(); });
+onBeforeUnmount(() => {
+  left = true;
+  stopPreparing?.();
+  releaseGuard?.();
+});
 
 function chooseWand(id: string): void {
   if (id === instance.value?.instanceId) return;

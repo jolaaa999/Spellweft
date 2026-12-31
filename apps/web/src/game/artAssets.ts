@@ -1,4 +1,4 @@
-import { Texture, type Scene } from "@babylonjs/core";
+import { Texture, type Scene } from "../render/runtime";
 
 /**
  * 美术资源库：把 public/assets/art 下的 atlas 与 manifest 读进 Babylon。
@@ -65,27 +65,25 @@ export interface UvRect {
 type WrapMode = "clamp" | "wrap" | "mirror";
 
 function loadTexture(scene: Scene, url: string, wrap: WrapMode = "clamp"): Promise<Texture | null> {
-  return new Promise((resolve) => {
+  return new Promise<Texture | null>((resolve) => {
+    let texture: Texture | undefined;
     let settled = false;
-    const texture = new Texture(
-      url,
-      scene,
-      // noMipmap=false：地形是俯视斜看，没有 mipmap 会闪烁出摩尔纹
-      false,
-      // invertY=true：保持 Babylon 默认，UV 计算里已经按「像素行 0 → v=1」换算过
-      true,
+    const complete = (ok: boolean) => {
+      if (settled) return;
+      settled = true;
+      // 缓存回调也可能同步到达。等构造函数完成，再取纹理或释放失败的条目。
+      queueMicrotask(() => {
+        if (!ok) texture?.dispose();
+        resolve(ok && texture ? texture : null);
+      });
+    };
+    texture = new Texture(
+      url, scene,
+      false, // 保留 mipmap，斜看地形时不闪烁
+      true,  // UV 按 Babylon 默认的 invertY 处理
       Texture.TRILINEAR_SAMPLINGMODE,
-      () => {
-        if (settled) return;
-        settled = true;
-        resolve(texture);
-      },
-      () => {
-        // 贴图缺失不是致命错误：交给调用方走纯色降级
-        if (settled) return;
-        settled = true;
-        resolve(null);
-      },
+      () => complete(true),
+      () => complete(false),
     );
     // 地形 atlas 必须 CLAMP：UV 被限制在单格内，平铺会串到隔壁图块
     // 地面必须 WRAP：一张贴图要重复 16 次铺满整个区块，CLAMP 会把它拉成一片纯色
@@ -98,7 +96,7 @@ function loadTexture(scene: Scene, url: string, wrap: WrapMode = "clamp"): Promi
     texture.wrapU = mode;
     texture.wrapV = mode;
     texture.anisotropicFilteringLevel = 4;
-  });
+  }).catch(() => null);
 }
 
 export class ArtLibrary {
@@ -123,27 +121,27 @@ export class ArtLibrary {
     } catch {
       return null;
     }
-    if (!manifest?.atlases) return null;
+    if (!manifest?.atlases || !manifest.ui) return null;
 
     const library = new ArtLibrary(manifest);
     // 只有地形 atlas 需要我们自己持有 Texture（按 UV 采样）；其余都是 SpriteManager 的贴图，
     // 交给 SpriteManager 按 URL 自己加载，避免同一张大图在显存里存两份。
     const terrainInfo = manifest.atlases.terrain;
-    if (!terrainInfo) return null;
-    const terrainTexture = await loadTexture(scene, ART_BASE + terrainInfo.file + library.cacheBust);
-    // 地形贴图是关键路径：没有它就不做贴图地形
-    if (!terrainTexture) return null;
-    library.atlasTextures.set("terrain", terrainTexture);
-
+    if (!terrainInfo?.file) return null;
+    // 图集与平铺底图互不依赖。一起提交，等所有加载完成后统一处理成功或回退。
     const groundKeys = Object.keys(manifest.ui).filter((key) => key.startsWith("groundfile:"));
-    await Promise.all(
-      groundKeys.map(async (key) => {
-        // 地面贴图在切片阶段已经做成 2×2 镜像拼合（四边严格连续），
-        // 运行时用普通 WRAP 平铺即可，不需要 MIRROR 模式。
+    const [terrainTexture] = await Promise.all([
+      loadTexture(scene, ART_BASE + terrainInfo.file + library.cacheBust),
+      ...groundKeys.map(async (key) => {
         const texture = await loadTexture(scene, ART_BASE + manifest.ui[key] + library.cacheBust, "wrap");
         if (texture) library.groundTextures.set(key.slice("groundfile:".length), texture);
       }),
-    );
+    ]);
+    if (!terrainTexture) {
+      library.dispose();
+      return null;
+    }
+    library.atlasTextures.set("terrain",terrainTexture);
 
     return library;
   }

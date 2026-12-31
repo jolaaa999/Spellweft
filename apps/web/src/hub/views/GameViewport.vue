@@ -3,7 +3,7 @@
     <div ref="surfaceRef" class="game-surface"></div>
     <!-- ISSUE-20261105-106：读档恢复遮罩期间不得透出 HUD（实测 597ms 就能看见血条/法杖），
      否则「恢复中」的画面完整感被破坏；遮罩由 RestoreOverlay 负责，这里只把 HUD 延后到恢复结束。 -->
-    <WorldCurtain v-if="!hub.restore.active && (!mounted || hud.entering)" :transfer="hud.transfer" />
+    <WorldCurtain v-if="!hub.restore.active && (!mounted || hud.entering)" :transfer="hud.transfer" :stage="mounted ? hud.arrivalStage : undefined" />
     <Hud v-else-if="!hub.restore.active && !showFinale" @master-volume="updateSettings({ masterVolume: $event })" />
     <!-- 待选牌只有在遮罩退场，且本页真正可交互后才能领取键盘焦点。 -->
     <LevelUpOverlay v-if="active && mounted && !hub.restore.active && !hud.entering && !nav.modal && nav.path==='/game'" />
