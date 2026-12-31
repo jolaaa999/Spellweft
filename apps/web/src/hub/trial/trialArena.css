@@ -224,3 +224,34 @@ button:focus-visible { outline: 2px solid var(--moon); outline-offset: 2px; }
   .court-link, .trial-critical, .counters { font-size: 11px; }
   .meters { width: 116px; }
 }
+
+/* 反击练习把视线引向攻击源，顶部三枚印记对应对手的真实出招。 */
+.drill-score {
+  position:absolute;top:0;left:50%;transform:translateX(-50%);
+  z-index:2;width:min(94%,30em);padding:.4em 1.1em .91em;
+  color:#efe9d5;font-size:clamp(12px,1.55cqw,15px);pointer-events:none;
+  background:linear-gradient(180deg,#061924fa 12%,#0b212ddd 74%,transparent);
+  text-align:center;font-variant-numeric:tabular-nums;
+}
+.drill-seals { display:flex;align-items:center;justify-content:center;gap:.92em;line-height:1.3; }
+.drill-seals span { display:flex;align-items:center;gap:.32em;color:#a9c6c8;white-space:nowrap; }
+.drill-seals b { color:#ffe0a1;font-weight:600;white-space:nowrap; }
+.drill-seals svg { width:1.54em;fill:#0c2933;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round; }
+.drill-seals .marked { color:#95f6d6; }
+.drill-seals .active { color:#ffd484; }
+.drill-score p { margin:.21em 0 0;line-height:1.52; text-shadow:0 1px 3px #051320; }
+.drill-score[data-evade] p { font-weight:700;color:#ffdf80; }
+.drill-score[data-returned] p { color:#9cf9ce; }
+.live-tools button.evade-ready { background:#ffdb83;border-color:#ffe9b1;color:#26302f; }
+.live-tools button.evade-ready:enabled:hover { background:#ffecb0;border-color:#fff5d5;color:#182622; }
+.live-tools button.evade-ready:enabled:active { background:#eaba66;color:#122322; }
+.live-tools button.evade-ready kbd { color:#fff3cf;background:#193031;border-color:#3a463c; }
+.live-tools .evade-done { color:#bcffe7;opacity:1;border-color:#6fd1c1; }
+@container arena (max-width:820px) {
+  .drill-seals { gap:.72em }
+  .drilling .court-link,.drilling .trial-critical,.drilling .surface-note{display:none}
+}
+@container arena (max-width:440px){
+  .drill-score { padding-inline:0;width:100% }
+  .drill-seals { gap:.5em }
+}

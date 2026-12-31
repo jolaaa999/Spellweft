@@ -11,6 +11,7 @@ export const ARRANGEMENTS = [
   { id: "orbit", name: "包围", hint: "靠近的靶子适合环射、旋绕与击退。" },
   { id: "wall", name: "岩壁", hint: "岩层会挡住投射物。用反弹、挖掘或爆破打开缺口。" },
   { id: "tide", name: "群潮", hint: "移动的幻影会围攻你。试试击败触发、冲刺和主动技能。" },
+  { id: "evade", name: "反击", hint: "提示亮起，按住 W 或 S 再按 Shift，也可以点击冲刺。闪过直箭、落圈和扇射，收齐三枚印记。" },
 ] as const;
 export type Arrangement = typeof ARRANGEMENTS[number]["id"];
 

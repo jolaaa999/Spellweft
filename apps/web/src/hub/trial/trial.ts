@@ -4,6 +4,8 @@ import { beforeStepElitePhase,eliteDefinition,eliteTell } from "../../game/exped
 import type { ExpeditionBiome } from "../../game/expedition/types";
 import { practicePlan } from "../../game/draft/practice";
 import { castAdventureSkill, stepAdventure } from "../../game/draft/adventure";
+import { Riposte, ripostePlan } from "../../game/draft/riposte";
+import { RiposteDrill, type DrillReadout } from "./riposteDrill";
 import { drink, type Clocks } from "../../game/draft/effects";
 import { bindCriticalGifts } from "../../game/draft/criticalGifts";
 import { bindResonance, resonanceView } from "../../game/draft/resonance/score";
@@ -58,6 +60,8 @@ export function trialSetup(session: TrialSession) {
 export type TrialAction = "E"|"Q"|"dash";
 export interface TrialHunt { biome:ExpeditionBiome; rank:1|2|3 }
 export interface TrialReadout {
+  drill?: DrillReadout;
+  riposte?: { count?: number; signal?: "leave" | "side" };
   opponent?:{ guard?:GuardReadout; name:string; phase:number; hp:number; maxHp:number; signal:string; critical:boolean; cleared:boolean; seconds:number };
   critical?: { chance:number; outgoing:number; incoming:number; peak:number };
   defeated: boolean;
@@ -124,6 +128,10 @@ export class SpellTrial {
   readonly terrain: TerrainService;
   private readonly targets: Target[];
   private rival?:EnemyState;
+  private readonly riposte=new Riposte();
+  private readonly drill?: RiposteDrill;
+  private lastReply=false;
+  get response() { return this.lastReply ? this.riposte.cue : undefined; }
   private clearedAt?:number;
   private damage = 0;
   private casts = 0;
@@ -142,6 +150,7 @@ export class SpellTrial {
   constructor(readonly mode: Arrangement, wand: WandDefinition, slots: readonly (string | null)[],
     proposed: readonly string[] = [], characterId?:string, readonly studyLevel=13, critical=!!characterId,
     readonly hunt?:TrialHunt) {
+    if (mode==="evade" && !hunt) this.drill=new RiposteDrill();
     const hero=treeForWeaver(characterId);
     this.caster=hero.characterId;
     const basic=computeSkillRuntime(hero,createCharacterProgress(hero));
@@ -156,19 +165,19 @@ export class SpellTrial {
         catalog: plan?.catalog ?? SPELLS, wand: { ...wand, alwaysCast: wand.alwaysCast?.slice() },
         build: { wandId: wand.id, slots: slots.slice() }, state: createWandState(wand),
       },
-      playerPosition: vec3(hunt ? -3.75 : mode === "orbit" || mode === "tide" ? 0 : -6.4, 0, 0),
+      playerPosition: vec3(hunt || this.drill ? -3.75 : mode === "orbit" || mode === "tide" ? 0 : -6.4, 0, 0),
       critical, arenaHalfSize: 16, terrain, run: { seed: 4721, progressionEnabled: false, durationSeconds: 0 },
       spawn: null,
     });
     // 预留少量受损生命，让回复与吸血能被观察到。
-    if (mode!=="tide") this.state.player.hp = this.state.player.maxHp * 0.65;
+    if (mode!=="tide" && !this.drill) this.state.player.hp = this.state.player.maxHp * 0.65;
     if (this.gifts) {
       bindResonance(this.state,this.gifts,this.caster,studyLevel);
       bindCriticalGifts(this.state,this.gifts);
       for (const id of this.gifts.keys()) if (id.startsWith("gift.potion.")) drink(this.state,id);
     }
     // 与冒险使用同一组怪物与 AI。这里只生成一个对手，没有远征账本、进度或结算。
-    this.targets = hunt ? [] : placeTargets(mode);
+    this.targets = hunt || this.drill ? [] : placeTargets(mode);
     if(hunt) {
       startWards(this.state,[hunt.biome]);
       const foe=eliteDefinition(hunt.biome,hunt.rank);
@@ -177,6 +186,7 @@ export class SpellTrial {
   }
 
   private replenish() {
+    if (this.drill) { this.drill.refill(this.state); return; }
     for (const target of this.targets) {
       if (target.actor || this.state.time < target.ready) continue;
       if (this.mode==="tide") {
@@ -198,6 +208,7 @@ export class SpellTrial {
 
   step(aim: Vec3, held: boolean, moveX = 0, moveZ = 0, action?:TrialAction, target?:Vec3) {
     this.lastSkill=undefined;
+    this.lastReply=false;
     const s = this.state;
     if (!s.player.alive||this.clearedAt!==undefined)return [];
     if(this.rival){beforeStepElitePhase(s);advanceWards(s,STEP);}
@@ -207,10 +218,15 @@ export class SpellTrial {
       const spec=this.skills[action];
       if (spec && castAdventureSkill(s,spec,{direction:aim,point:target},this.gifts).ok) this.lastSkill=action;
     }
-    if (action==="dash" && !moveX && !moveZ) {
+    if (this.drill) {
+      const lateral=this.drill.lateral(s,action==="dash",!!(moveX||moveZ),STEP);
+      if (lateral) moveZ=lateral;
+    } else if (action==="dash" && !moveX && !moveZ) {
       const d=vec3Normalize(aim);
       moveX=d.x; moveZ=d.z;
     }
+    const first=s.events.length;
+    if (action==="dash" && (this.drill || this.mode==="tide")) this.riposte.prepare(s);
     stepAdventure(s, {
       moveX, moveZ, dash: action==="dash", cast: {
         wantsToFire: held, aimDirection: vec3Normalize(aim), targetId: null, aimSource: "manual", mode: "manual",
@@ -218,6 +234,10 @@ export class SpellTrial {
     }, STEP, this.gifts);
     s.player.position.x = Math.max(-8.6, Math.min(8.6, s.player.position.x));
     s.player.position.z = Math.max(-5, Math.min(5, s.player.position.z));
+    if (this.drill || this.mode==="tide") {
+      this.lastReply=this.riposte.advance(s,first);
+      this.drill?.advance(s,first,this.lastReply);
+    }
     // 上限按剩余生命计算。包括燃烧、元素反应，不把过量伤害计入总数。
     this.damage += Math.max(0, healthBefore - s.enemies.reduce((sum, e) => sum + Math.max(0, e.hp), 0));
     if(this.rival) {
@@ -263,6 +283,8 @@ export class SpellTrial {
   read(): TrialReadout {
     const v=this.rival;
     return {
+      ...(this.drill && {drill:this.drill.read(this.riposte,!!ripostePlan(this.state))}),
+      ...((this.drill || this.mode==="tide") && {riposte:{count:this.riposte.cue?.count,signal:this.riposte.signal}}),
       ...(v&&{opponent:{name:v.name,guard:v.alive&&this.state.player.alive?guardReadout(this.state,v.id):undefined,phase:v.ai.phase,hp:Math.max(0,Math.ceil(v.hp)),maxHp:v.maxHp,
         signal:v.windupTimer>0 ? eliteTell(v.ai.attackSpecId??"")??"" : "",
         critical:!!v.critical,cleared:this.clearedAt!==undefined,seconds:this.clearedAt??this.state.time}}),

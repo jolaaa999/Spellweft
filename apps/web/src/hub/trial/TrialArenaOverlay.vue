@@ -17,6 +17,11 @@ defineProps<{
   fault: boolean;
 }>();
 const emit = defineEmits<{ action: [value: TrialAction]; revive: []; retry: []; hunts: []; resume: [] }>();
+const lessons=[
+  {id:"line",name:"直箭",path:"M7 19 20 9M13 8l8 .2-2 8M10 15l-3-1M13 17l-1 4"},
+  {id:"area",name:"落圈",path:"M7 14a7 7 0 1 0 14 0 7 7 0 1 0-14 0M11 14h6M14 11v6"},
+  {id:"fan",name:"扇射",path:"M10 20 6 11M14 18V7M18 20l4-9"},
+] as const;
 const moves = [
   {id:"dash",key:"Shift",label:"冲刺"}, {id:"E",key:"E",label:"技能"}, {id:"Q",key:"Q",label:"绝技"},
 ] as const;
@@ -45,7 +50,24 @@ const moves = [
       <i v-for="n in stats.resonance.goal" :key="n" :class="{ on: n<=stats.resonance.beat }"></i>
     </div>
   </div>
-  <div v-if="stats" class="counters">
+  <div v-if="stats?.drill" class="drill-score" :data-evade="stats.drill.signal"
+       :data-returned="stats.drill.returned||undefined" :data-count="stats.drill.count">
+    <div class="drill-seals">
+      <span v-for="form in lessons" :key="form.id"
+            :class="{marked:stats.drill.marked.includes(form.id),active:stats.drill.active===form.id}"
+            :aria-current="stats.drill.active===form.id?'step':undefined">
+        <svg viewBox="0 0 28 28" aria-hidden="true">
+          <path d="M14 1 26 8v12l-12 7L2 20V8Z" />
+          <path v-if="stats.drill.marked.includes(form.id)" d="m7.5 14 4.5 4.5L21 9" stroke-width="2.7"/>
+          <path v-else :d="form.path" fill="none"/>
+        </svg>
+        {{ form.name }}
+      </span>
+      <b>集印 {{ stats.drill.marked.length }}/{{ stats.drill.total }}</b>
+    </div>
+    <p role="status">{{ stats.drill.message }}<template v-if="stats.drill.signal"> · Shift</template></p>
+  </div>
+  <div v-else-if="stats" class="counters">
     <span>实伤 <b data-readout="damage">{{ Math.round(stats.damage) }}</b></span>
     <span>出手 <b data-readout="casts">{{ stats.casts }}</b></span>
     <span>触发 <b data-readout="triggers">{{ stats.triggers }}</b></span>
@@ -68,13 +90,16 @@ const moves = [
   <i v-for="line in text" :key="line.key" class="number" :class="{ gilded:line.critical, incoming:line.incoming }" aria-hidden="true"
      :style="{ color: line.colour, left: line.x + 'px', top: line.y + 'px', opacity: Math.min(1, (0.65 - line.age)*4) }">{{ line.critical ? (line.incoming ? "⚠ −" : "✦ ") : "" }}{{ trialDamageText(line) }}</i>
   <div v-if="stats && ready && !paused && !fault && !stats.defeated && !stats.opponent?.cleared" class="live-tools">
-    <p class="action-hint">{{ mode==="tide" ? "自动对敌　按住左键改向" : "WASD 移动　左键或空格连射" }}</p>
+    <p class="action-hint">{{ stats.drill ? "提示亮起时按 W 或 S，再按 Shift" : mode==="tide" ? "自动对敌　按住左键改向" : "WASD 移动　左键或空格连射" }}</p>
     <button v-for="item in moves" :key="item.id" type="button" :data-trial-action="item.id"
+            :class="{'evade-ready':item.id==='dash' && stats.riposte?.signal, 'evade-done':item.id==='dash' && stats.riposte?.count}"
             :aria-keyshortcuts="item.key" :disabled="stats.cooldowns[item.id]>0"
             :title="item.label" :aria-label="item.label + (stats.cooldowns[item.id] > 0 ? ' 冷却 ' + coolingText(stats.cooldowns[item.id]) : '')"
             @click="emit('action', item.id)">
       <kbd>{{ item.key }}</kbd>
-      <span>{{ stats.cooldowns[item.id]>0 ? coolingText(stats.cooldowns[item.id]) : item.label }}</span>
+      <span v-if="item.id==='dash' && stats.riposte?.signal">{{ stats.riposte.signal==='side'?'横闪':'离圈' }}</span>
+      <span v-else-if="item.id==='dash' && stats.riposte?.count">反击×{{ stats.riposte.count }}</span>
+      <span v-else>{{ stats.cooldowns[item.id]>0 ? coolingText(stats.cooldowns[item.id]) : item.label }}</span>
     </button>
   </div>
   <div v-if="fault" role="alert" class="message">场景未能加载，请检查 WebGL 是否可用。<button @click="emit('retry')">重试</button></div>
@@ -84,7 +109,8 @@ const moves = [
     <button @click="emit('revive')">再战</button><button @click="emit('hunts')">更换对手</button>
   </div>
   <div v-else-if="stats?.defeated" class="message fallen" role="status">
-    <template v-if="stats.opponent">
+    <template v-if="stats.drill"><b>本轮反击 {{ stats.drill.count }} 次</b> 已收集 {{ stats.drill.marked.length }} 枚印记</template>
+    <template v-else-if="stats.opponent">
       <b>对练落败</b>
       <span>{{ stats.opponent.name }} 剩余生命 {{ stats.opponent.hp }} / {{ stats.opponent.maxHp }}</span>
     </template>

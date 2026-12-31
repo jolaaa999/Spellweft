@@ -88,7 +88,7 @@
             <button @click="restart">重置场地</button>
           </div>
         </div>
-        <div class="arena" :class="{dueling:!!hunt}">
+        <div class="arena" :class="{dueling:!!hunt,drilling:mode==='evade'}">
           <canvas ref="surface" tabindex="0" aria-label="试射场，移动鼠标瞄准，按住左键或空格射击，WASD 移动"
                   @pointerdown.prevent="point($event, true)" @pointermove="point($event, false)"
                   @pointerup="renderer?.release()" @pointercancel="renderer?.release()" @lostpointercapture="renderer?.release()" />
@@ -181,7 +181,12 @@ const assisted = ref(start.assisted);
 const query = ref("");
 const element = ref("");
 const kind = ref("");
-const auto = ref(true);
+const autoNormal = ref(true);
+const autoDrill = ref(false);
+const auto = computed({
+  get:()=>mode.value==="evade" ? autoDrill.value : autoNormal.value,
+  set:(value:boolean)=>{if(mode.value==="evade")autoDrill.value=value;else autoNormal.value=value;},
+});
 const showcase=ref(false);
 const slow = ref(false);
 const paused = ref(false);
@@ -216,6 +221,7 @@ const preview = computed(() => previewLoadout(wand.value, slots.value, study.val
 const issue = computed(() => departureIssue(preview.value));
 const activePattern = computed(() => TRIAL_PATTERNS.find(p => p.name === recipe.value && p.mode === mode.value));
 const hint = computed(() => {
+  if(mode.value==="evade")return ARRANGEMENTS.find(a=>a.id==="evade")!.hint;
   if(hunt.value)return eliteTip(hunt.value.biome)+"　点选其他靶阵可退出对练。";
   if (branches.value.length) {
     if (!enabled.value) return "原版对照中。点「恢复进化」切回试演效果。";
@@ -394,7 +400,18 @@ function continueFiring() {
   if (paused.value) togglePause();
   focusArena();
 }
-function setMode(next: Arrangement) { hunt.value=undefined;mode.value=next;restart(); }
+function setMode(next: Arrangement) {
+  hunt.value=undefined;
+  mode.value=next;
+  if (next==="evade") {
+    autoDrill.value=false;
+    paused.value=false;
+    renderer?.suspendInput();
+    renderer?.unlockAudio();
+    focusArena();
+  }
+  restart();
+}
 function openHunts() {
   if(!ready.value||editing.value||issue.value)return;
   picking.value=true;

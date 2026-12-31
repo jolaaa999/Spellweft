@@ -257,7 +257,9 @@ export class TrialScene {
     this.foot?.consume(events,player);
     this.foot?.update(this.trial.state,STEP,this.quality,"ruins");
     this.actors?.handleEvents(events);
-    this.audio?.step(player.x, player.z, events);
+    const cue=this.trial.response;
+    if (cue) this.vfx.riposte(this.trial.state.player.position,cue.element,cue.count);
+    this.audio?.step(player.x, player.z, events, !!cue);
     if (this.trial.grid.drainEvents().length || events.some(e => e.type === "terrain-hit")) {
       this.wall.sync(this.trial.mode, this.trial.terrain, WALL_X, WALL_MIN_Z, WALL_MAX_Z);
     }

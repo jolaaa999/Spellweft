@@ -23,10 +23,11 @@ export class TrialAudio {
     if (!this.disposed) void this.service.unlock();
   }
 
-  step(x: number, z: number, events: readonly CombatEvent[]) {
+  step(x: number, z: number, events: readonly CombatEvent[], reply=false) {
     if (this.paused || this.disposed) return;
     this.binding.setListener(x, z);
     this.binding.handleEvents(events);
+    if (reply) this.service.playSfx("combat.near-miss");
   }
 
   wards(frame: WardFrame, advanced: boolean) {
