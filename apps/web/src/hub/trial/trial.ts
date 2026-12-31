@@ -42,7 +42,9 @@ export function demoSlots(id: string): string[] {
 }
 
 export function trialSetup(session: TrialSession) {
-  const wand = session.wand ?? PRACTICE_WAND;
+  const wand = session.wand
+    ? { ...session.wand, alwaysCast: session.wand.alwaysCast?.slice() }
+    : PRACTICE_WAND;
   const supplied = session.slots ?? TRIAL_PATTERNS[0].slots;
   const demo = !session.wand && supplied.length === 1 && supplied[0] ? demoSlots(supplied[0]) : null;
   const cards = demo ?? supplied;
@@ -51,6 +53,12 @@ export function trialSetup(session: TrialSession) {
   const weave = spell && "weave" in spell ? spell.weave : undefined;
   const mode: Arrangement = weave?.dig || (weave?.bounces && !weave.medium) ? "wall"
     : weave?.motion === "orbit" || (spell?.kind === "multicast" && spell.formation?.kind === "ring") ? "orbit" : "rank";
+  // 回看冒险时让连杀、收割和受击加持有机会触发。依赖地形的织式仍有反弹墙。
+  if (session.origin) {
+    const encounter: Arrangement = session.origin.traits.includes("gift.wand.rebound") || mode === "wall"
+      ? "wall" : mode === "orbit" ? "orbit" : "tide";
+    return { wand, slots, mode: encounter, assisted: false, preset: "" };
+  }
   const preset = wand.id === PRACTICE_WAND.id && !demo
     ? TRIAL_PATTERNS.find(p => slots.every((id, i) => id === (p.slots[i] ?? null)))
     : undefined;

@@ -1,7 +1,7 @@
 import { exposeInspection } from "./inspection";
 import { FamiliarView } from "./familiarView";
 import type { AdventureKit } from "./save/types";
-import { Engine, type Scene } from "@babylonjs/core";
+import { Engine, type Scene } from "../render/runtime";
 import {
   applyUpgrade,
   clearSlot as clearWandSlot,
@@ -175,6 +175,7 @@ import { BossView } from "./bossView";
 import { EnemyTelegraphView } from "./enemyTelegraphView";
 import { ContactShadows, type ShadowTarget } from "./contactShadows";
 import { Airborne } from "./airborne";
+import { LivingVerge } from "./biomes/livingVerge";
 import { SurfaceView } from "./visual/surfaces/SurfaceView";
 import { ForestMaterials } from "./forestMaterials";
 import { CharacterAnimLibrary } from "./visual/assets/characterAnimAssets";
@@ -457,6 +458,7 @@ export class GameApp {
   private readonly contactShadows: ContactShadows;
   private readonly surfaceView: SurfaceView;
   private readonly air: Airborne;
+  private readonly verge: LivingVerge;
   private readonly climate: RealmClimate;
   private navigation?: import("./expedition/readout").JourneyReadout;
   private surfaceQuality: number;
@@ -727,6 +729,7 @@ export class GameApp {
     // 预警与 Boss 形象都不依赖美术资源：构造期建好，素材缺失也能玩、也能看清威胁
     this.surfaceView = new SurfaceView(this.scene);
     this.air = new Airborne(this.scene);
+    this.verge = new LivingVerge(this.scene,this.stillPassage);
     this.surfaceQuality = SPELL_QUALITY[boot.quality ?? "high"];
     this.telegraphs = new EnemyTelegraphView(this.scene);
     this.expeditionScenery=new ExpeditionScenery(this.scene);
@@ -770,9 +773,6 @@ export class GameApp {
     void this.audio.initialize();
     this.audio.enterRun();
 
-    // 美术资源异步加载：不阻塞开局，加载完再整体切换到贴图/精灵
-    void this.loadArt();
-
     hud.volume = this.audio.getMasterVolume();
     hud.tipsMuted = this.tips.isMuted();
     this.locationProgress = this.world.createLocationProgress();
@@ -789,13 +789,9 @@ export class GameApp {
     this.syncHud(0);
     // 继续冒险先等待真实档案接管，不能在占位局消费新手提示。
     this.introPending=!boot.resumeFromSave;
-    // 从存档接管：refreshSaveInfo 先填 hud.menuHasSave，continueRun 才肯恢复
-    if (this.awaitingResume) {
-      // 「继续冒险」的启动模式：构造期先给一个可用的新局（引擎/场景/服务都需要它），
-      // 紧接着立刻用存档把它整体替换掉。替换失败绝不能留在新局里 ——
-      // 那样玩家会以为回到了原来那局，实际是重开（ISSUE-20261102-002 的静默降级）。
-      void this.resumeAtStartup();
-    }
+    // 贴图可与存档并行读取。等真实世界接管后再创建 SpriteManager，
+    // 否则占位世界的精灵管线可能在着色器仍被轮询时销毁。
+    void this.loadArt(this.awaitingResume ? this.resumeAtStartup() : undefined);
     // 这里**不能**再进主菜单。
     // 主菜单语义是「模拟必须停住，先让玩家选继续/新开」，那是 hub 0.3 引入自 GameApp 内部
     // 存档菜单时的入口；现在入口已经上移到遗迹大厅（startAdventure → /game → attachGame），
@@ -953,6 +949,7 @@ export class GameApp {
       this.combat.player.position.x = worldX;
       this.combat.player.position.z = worldZ;
       this.riposte?.clear();
+      this.verge?.reset();
       clearRelicScene(this.combat);
       this.relicView?.reset();
       // 传送是瞬时的：把新位置周围一次性补齐，避免落地后立刻撞上未加载边界
@@ -1101,7 +1098,7 @@ export class GameApp {
    *
    * 失败就保持几何体渲染——美术属于表现层，加载不到不能让游戏玩不了。
    */
-  private async loadArt(): Promise<void> {
+  private async loadArt(adoption?: Promise<void>): Promise<void> {
     // 幂等：已经开始/已经完成就不再发起，否则换局会重复加载同一批纹理
     if (this.disposed || this.artLoading || this.art) return;
     this.artLoading = true;
@@ -1115,8 +1112,11 @@ export class GameApp {
         ArtLibrary.load(this.scene).catch(unavailable),
         ForestMaterials.load(this.scene).catch(unavailable),
         this.characters instanceof FolioActors ? null : CharacterAnimLibrary.load().catch(unavailable),
+        adoption?.catch(error => {
+          if (!this.disposed && this.awaitingResume) this.failResume(messageOf(error));
+        }),
       ]);
-      if (this.disposed) {
+      if (this.disposed || this.awaitingResume) {
         materials?.dispose();
         library?.dispose();
         return;
@@ -1786,7 +1786,8 @@ export class GameApp {
     this.characters?.reset();
     // 恢复出来的区块没有脏标记：必须主动入队，否则地形是「看得见空气、撞得到墙」
     this.terrainView.rebuildAll();
-    this.terrainView.sync(restored.combat.player.position);
+    // 冷续局的首批网格由第一帧按实际材质构建，避免先做一遍纯色占位网格。
+    if (!this.awaitingResume) this.terrainView.sync(restored.combat.player.position);
     this.locationProgress = restored.locationProgress;
     // 恢复后世界换成了 scratch 里那份，账本必须重新绑到新目录与进度上，
     // 再把存档里的探索快照灌进去（顺序反了就会丢：新账本会盖掉旧数据）
@@ -3254,6 +3255,54 @@ export class GameApp {
     hud.activeMeshes = stats.activeMeshesMax;
   }
 
+  private resultSource?: CombatState["run"]["stats"];
+
+  /** 已停步的战果界面复用最后一份装备和加持快照。回执和保存状态仍由界面实时校验。 */
+  private syncLoadout(state: CombatState): void {
+    const run=state.run;
+    const final=(run.phase==="victory" || run.phase==="gameover") ? run.stats : undefined;
+    if (final && final===this.resultSource && hud.stats?.kills===run.kills &&
+        hud.stats.survivedSeconds===run.elapsed) return;
+    hud.wandName = state.weapon.wand.name;
+    Object.assign(hud,equipmentDisplay(state));
+    hud.wandStash = this.describeWandStash();
+    hud.wandOffer = this.describeWandOffer();
+    const traitFrame = Math.floor(state.time * 4);
+    const cue=latestCue(state);
+    if (this.resultSource || run.phase !== "playing" || this.traitFrame !== traitFrame) {
+      this.traitFrame = traitFrame;
+      hud.relic = readRelic(state);
+      hud.traits = traitsFor(state);
+      hud.resonance = resonanceView(state);
+    } else if (cue!==this.displayedCue || (hud.resonance?.goal && hud.resonance.beat!==fired(state)%hud.resonance.goal)) {
+      // 高频杖在一次面板采样间可连出两发，节拍随本帧实际出弹同步。
+      hud.resonance = resonanceView(state);
+    }
+    this.displayedCue=cue;
+    if (run.offer || hud.offer.length) hud.offer = (run.offer ?? []).map((upgrade) => {
+      const gift = gifts.get(upgrade.id);
+      return {
+        id: upgrade.id, name: upgrade.name,
+        description: enduranceDescription(expedition(state)?.ascent?.tier ?? 0, upgrade.id, upgrade.description),
+        forecast: gift?.forecast ?? upgradeForecast(state.weapon, upgrade),
+        ...forecastLinks(state,upgrade),
+        ...(upgrade.effect.kind === "grant-spell" && { spellSlot: state.weapon.build.slots.indexOf(null) }),
+        ...(gift && { trait: gift.face }),
+      };
+    });
+    hud.stats = run.stats
+      ? {
+          // 获胜判定可能发生在当步弹幕中途，与结算适配器统一使用步末击杀数。
+          kills: run.kills,
+          level: run.stats.level,
+          survivedSeconds: run.elapsed,
+          finalWand: slotViews(run.stats.finalWand,state.weapon.wand.capacity),
+          wand: { ...state.weapon.wand, alwaysCast: state.weapon.wand.alwaysCast?.slice() },
+        }
+      : null;
+    this.resultSource=final;
+  }
+
   private syncHud(delta: number): void {
     const state = this.combat;
     const run = state.run;
@@ -3326,37 +3375,11 @@ export class GameApp {
       const record = battleRecord(state);
       if (record) hud.battle = { tick: state.tick, record };
     }
-    hud.wandName = state.weapon.wand.name;
-    Object.assign(hud,equipmentDisplay(state));
-    hud.wandStash = this.describeWandStash();
-    hud.wandOffer = this.describeWandOffer();
+    this.syncLoadout(state);
     const chain = liveCombo(state);
     const span = Math.max(0, 1 - (state.time - (chain?.lastKill ?? this.lastClear)) / STREAK_SECONDS);
     hud.streak = span > 0 ? (chain?.streak ?? this.streak) : 0;
     hud.streakLife = span;
-    const traitFrame = Math.floor(state.time * 4);
-    const cue=latestCue(state);
-    if (run.phase !== "playing" || this.traitFrame !== traitFrame) {
-      this.traitFrame = traitFrame;
-      hud.relic = readRelic(state);
-      hud.traits = traitsFor(state);
-      hud.resonance = resonanceView(state);
-    } else if (cue!==this.displayedCue || (hud.resonance?.goal && hud.resonance.beat!==fired(state)%hud.resonance.goal)) {
-      // 高频杖在一次面板采样间可连出两发，节拍随本帧实际出弹同步。
-      hud.resonance = resonanceView(state);
-    }
-    this.displayedCue=cue;
-    hud.offer = (run.offer ?? []).map((upgrade) => {
-      const gift = gifts.get(upgrade.id);
-      return {
-        id: upgrade.id, name: upgrade.name,
-        description: enduranceDescription(expedition(state)?.ascent?.tier ?? 0, upgrade.id, upgrade.description),
-        forecast: gift?.forecast ?? upgradeForecast(state.weapon, upgrade),
-        ...forecastLinks(state,upgrade),
-        ...(upgrade.effect.kind === "grant-spell" && { spellSlot: state.weapon.build.slots.indexOf(null) }),
-        ...(gift && { trait: gift.face }),
-      };
-    });
     // Boss 血条：直接读场上唯一的 Boss 实体（没有就清空，不留上一帧的残影）
     const boss = state.enemies.find((enemy) => enemy.isBoss && enemy.alive);
     hud.keeper = boss ? null : keeperStatus(state);
@@ -3369,16 +3392,6 @@ export class GameApp {
           phase: boss.ai.phase,
           bearing: this.cameraRig.isBossInFrame(boss.position) ? undefined :
             bearingTo(state.player.position.x, state.player.position.z, boss.position.x, boss.position.z),
-        }
-      : null;
-
-    hud.stats = run.stats
-      ? {
-          // 获胜判定可能发生在当步弹幕中途，与结算适配器统一使用步末击杀数。
-          kills: run.kills,
-          level: run.stats.level,
-          survivedSeconds: run.elapsed,
-          finalWand: slotViews(run.stats.finalWand,state.weapon.wand.capacity),
         }
       : null;
 
@@ -3475,11 +3488,15 @@ export class GameApp {
     this.cameraRig?.resetFraming();
     if (this.delayedInputs) this.delayedInputs.length = 0;
     this.air?.arrival?.();
+    this.resultSource=undefined;
+    this.traitFrame=-1;
+    this.verge?.reset();
     this.navigation = undefined;
     this.climate?.reset();
     this.openingAt = undefined;
     this.firstFrameAt = performance.now();
     this.readyFrames = 0;
+    hud.arrivalStage="terrain";
     hud.entering = true;
   }
 
@@ -3599,7 +3616,9 @@ export class GameApp {
       }
     }
     // 5) 渲染：先地形（逻辑已就绪），再未知板，最后地点标记
-    this.terrainView.sync(playerPosition);
+    const camera = this.scene.activeCamera;
+    const aspect = camera ? this.engine.getAspectRatio(camera) : undefined;
+    this.terrainView.sync(playerPosition, aspect, !!this.combat.boss.spawned || !!this.finale?.active);
     this.terrainView.syncUnknown(playerPosition.x, playerPosition.z, STREAM_RADIUS_CHUNKS + 1);
     this.markers.sync({
       progress: this.locationProgress,
@@ -3676,6 +3695,10 @@ export class GameApp {
       this.vigilArt?.update(vigil, this.combat.time, this.surfaceQuality);
       this.audioBinding?.wards?.(guards, effectDt > 0 && !hold && !this.saveGate.capturesState);
       this.climate?.update(this.world, playerPosition, effectDt);
+      if (this.verge) {
+        this.verge.reducedMotion=this.stillPassage;
+        this.verge.update(this.combat,this.world,effectDt,this.surfaceQuality);
+      }
       const obscured = terminal || hud.entering || hud.map.open || !!expeditionState?.eclipse?.pulse || !!vigil?.omens.length || !!this.explore?.trackedId ||
         this.combat.enemies.some(e => e.alive && e.windupTimer > 0 &&
           (e.position.x-playerPosition.x)**2+(e.position.z-playerPosition.z)**2 < 72);
@@ -3711,6 +3734,7 @@ export class GameApp {
       const now = performance.now();
       const waiting = now - this.firstFrameAt;
       const magicReady=this.prepareMagic(waiting>=15000);
+      if (!this.artLoading && !this.awaitingResume) hud.arrivalStage="spells";
       this.readyFrames = magicReady && !this.artLoading && this.scene.isReady() ? this.readyFrames + 1 : 0;
       const phase = curtainStep({ transit: !!hud.transfer, pending: !!this.crossing, waiting,
         magicReady, readyFrames: this.readyFrames, reduced: this.stillPassage,
@@ -3720,6 +3744,7 @@ export class GameApp {
         this.openingAt = now;
       } else if (phase === "done") {
         hud.entering = false;
+        hud.arrivalStage=undefined;
         hud.transfer = undefined;
         this.advanceCoach(0);
         this.openingAt = undefined;
@@ -4170,6 +4195,7 @@ export class GameApp {
   private teardown(): void {
     this.critLabels?.reset();
     if (this.vfx) { this.vfx.dispose(); this.vfx = null; }
+    this.verge?.dispose();
     this.air.dispose();
     this.surfaceView.dispose();
     this.expeditionScenery?.dispose();

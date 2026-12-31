@@ -2,7 +2,7 @@
   <dialog ref="dialog" class="spell-court" aria-labelledby="court-title" @cancel.prevent="closeTrial">
     <header>
       <span class="mark"><HubIcon name="arcane" :size="28" /></span>
-      <div class="heading"><small>星庭遗迹</small><h1 id="court-title">试法庭</h1></div>
+      <div class="heading"><small>{{ origin ? "本局试演" : "星庭遗迹" }}</small><h1 id="court-title">试法庭</h1></div>
       <div class="chorus-picker">
         <select class="spell-find" title="一键装配共鸣流派，只在试法庭生效" aria-label="共鸣流派"
                 :value="bundle" @change="chooseEnsemble">
@@ -15,16 +15,17 @@
         </select>
         <select class="spell-find" v-model.number="studyLevel" aria-label="共鸣试演等级"
                 title="只模拟局内共鸣阶段，不改变角色养成" @change="setStudyLevel">
+          <option v-if="origin && ![3,5,9,13].includes(origin.level)" :value="origin.level">{{ origin.level }} 级 · 本局</option>
           <option :value="3">3 级 · 初鸣</option>
           <option :value="5">5 级 · 和鸣</option>
           <option :value="9">9 级 · 盛放</option>
           <option :value="13">13 级 · 终曲</option>
         </select>
       </div>
-      <p>{{ portable ? "离线试演 · 静音" : "离场保留原装配" }}</p>
+      <p>{{ portable ? "离线试演 · 静音" : origin ? "离场后清空试演" : "离场保留原装配" }}</p>
       <div class="study-actions">
         <button v-if="branches.length" class="compare" :aria-pressed="enabled" @click="compare">
-          {{ enabled ? "对照原版" : "恢复进化" }}
+          {{ origin ? (enabled ? "关闭加持" : "启用加持") : (enabled ? "对照原版" : "恢复进化") }}
         </button>
         <button class="study-open" :disabled="!ready || !!issue" aria-haspopup="dialog" @click="openStudy">
           <HubIcon name="star" :size="16" />进化试演{{ branches.length ? " · " + branches.length : "" }}
@@ -97,6 +98,18 @@
                              @action="doAction" @revive="revive" @retry="loadScene" @hunts="openHunts" @resume="continueFiring" />
         </div>
         <section class="composer">
+          <div v-if="origin" class="trial-origin" :data-origin-level="origin.level">
+            <strong role="status">{{ atOrigin ? "本局装配" : !enabled && branches.length ? "加持已关闭" : "自由改编" }}</strong>
+            <span v-if="always.length" class="always">
+              常驻
+              <button v-for="item in always" :key="item.index" type="button"
+                      :title="item.spell.name + ' · ' + item.spell.summary" :aria-label="'查看常驻织式 ' + item.spell.name"
+                      @focus="inspect(item.spell.id)" @pointerenter="inspect(item.spell.id)" @click="inspect(item.spell.id)">
+                <img :src="icon(item.spell.id)" alt="" /><span>{{ item.spell.name }}</span>
+              </button>
+            </span>
+            <small>次数重置 · 不记战绩</small>
+          </div>
           <div class="rack-title">
             <WandIcon :id="wand.id" />
             <h2>{{ wand.name }}</h2>
@@ -105,7 +118,8 @@
               <option v-for="p in TRIAL_PATTERNS" :key="p.name" :value="p.name">{{ p.name }}</option>
             </select>
             <div class="rack-tools">
-              <button v-if="session.wand || session.slots" @click="restoreStart">原装配</button>
+              <button v-if="session.wand || session.slots" :data-origin-restore="origin ? true : undefined"
+                      @click="restoreStart">{{ origin ? "还原本局" : "原装配" }}</button>
               <button @click="shift(-1)" :disabled="cursor <= 0" aria-label="左移法术">‹</button>
               <button @click="shift(1)" :disabled="cursor >= slots.length - 1" aria-label="右移法术">›</button>
               <button @click="clearSlot" :disabled="!slots[cursor]">取下</button>
@@ -154,7 +168,7 @@ import { eliteBiomes,eliteTip } from "../../game/expedition/elites";
 import { spellIconUrl } from "../../game/spellIcons";
 import TrialArenaOverlay from "./TrialArenaOverlay.vue";
 import { ELEMENTS, manaLabel, matchesSpell, SPELL_KIND_NAMES, SPELL_VIEWS, spellView } from "../data/content";
-import { closeTrial, type TrialSession } from "../state/trySpell";
+import { closeTrial, type TrialOrigin, type TrialSession } from "../state/trySpell";
 import WandIcon from "../../ui/WandIcon.vue";
 import HubIcon from "../components/HubIcon.vue";
 import { departureIssue, previewLoadout } from "../components/wand/loadout";
@@ -168,10 +182,11 @@ import { bundles,trialHeroes } from "./ensembles";
 
 const props = defineProps<{ session: TrialSession; characterId?: string; quality: "low" | "medium" | "high"; flair?: SpellFlair; initialBundle?: string; loadAudio?: () => Promise<GameAudioService> }>();
 const portable=import.meta.env.MODE==="court";
+const origin = props.session.origin;
 const start = trialSetup(props.session);
-const initialHero=trialHeroes.find(h=>h.id===props.characterId)?.id ?? trialHeroes[0].id;
+const initialHero=trialHeroes.find(h=>h.id===(origin?.characterId ?? props.characterId))?.id ?? trialHeroes[0].id;
 const caster=ref(initialHero);
-const studyLevel=ref(13);
+const studyLevel=ref(origin?.level ?? 13);
 const bundle=ref("");
 const wand = shallowRef(start.wand);
 const slots = shallowRef(start.slots);
@@ -190,8 +205,15 @@ const auto = computed({
 const showcase=ref(false);
 const slow = ref(false);
 const paused = ref(false);
-const branches = shallowRef<string[]>([]);
+const branches = shallowRef<string[]>(origin?.traits.slice() ?? []);
 const enabled = ref(true);
+const atOrigin = computed(() => !!origin && studyLevel.value === origin.level && caster.value === initialHero &&
+  enabled.value && wand.value === start.wand && start.slots.every((id, i) => slots.value[i] === id) &&
+  branches.value.length === origin.traits.length && origin.traits.every((id, i) => branches.value[i] === id));
+const always = computed(() => (wand.value.alwaysCast ?? []).flatMap((id, index) => {
+  const spell = id ? spellView(id) : undefined;
+  return spell ? [{ index, spell }] : [];
+}));
 const editing = ref(false);
 const picking=ref(false);
 const hunt=shallowRef<TrialHunt>();
@@ -224,7 +246,7 @@ const hint = computed(() => {
   if(mode.value==="evade")return ARRANGEMENTS.find(a=>a.id==="evade")!.hint;
   if(hunt.value)return eliteTip(hunt.value.biome)+"　点选其他靶阵可退出对练。";
   if (branches.value.length) {
-    if (!enabled.value) return "原版对照中。点「恢复进化」切回试演效果。";
+    if (!enabled.value) return origin ? "点「启用加持」对照相同装配下的差异。" : "原版对照中。点「恢复进化」切回试演效果。";
     if (bundle.value && studyLevel.value<9) return "此阶段可观察早期加持。选 9 级试演盛放，13 级追加职业招式。";
     return bundles.find(b=>b.name===bundle.value)?.hint ??
       ("试演中 · " + branches.value.map(id=>gifts.get(id)?.definition.name).join("、"));
@@ -294,11 +316,11 @@ function clearSlot() {
   replace(next, cursor.value);
 }
 
-function activate(config: ReturnType<typeof trialSetup>, set?: (typeof bundles)[number]) {
+function activate(config: ReturnType<typeof trialSetup>, set?: (typeof bundles)[number], original?: TrialOrigin) {
   bundle.value=set?.name ?? "";
   if (set) studyLevel.value=13;
   caster.value=set?.characterId ?? caster.value;
-  branches.value=set ? practicePlan(config.wand,config.slots,set.perks,caster.value,studyLevel.value,true).selected : [];
+  branches.value=set ? practicePlan(config.wand,config.slots,set.perks,caster.value,studyLevel.value,true).selected : original?.traits.slice() ?? [];
   enabled.value = true;
   wand.value = config.wand;
   slots.value = config.slots;
@@ -311,7 +333,13 @@ function activate(config: ReturnType<typeof trialSetup>, set?: (typeof bundles)[
   paused.value = false;
   restart();
 }
-function restoreStart() { hunt.value=undefined; caster.value=initialHero; studyLevel.value=13; activate(start); }
+function restoreStart() {
+  hunt.value=undefined;
+  caster.value=initialHero;
+  studyLevel.value=origin?.level ?? 13;
+  activate(start, undefined, origin);
+  if (origin) focusArena();
+}
 function setStudyLevel(event:Event) {
   studyLevel.value=Number((event.target as HTMLSelectElement).value);
   restart();
@@ -447,6 +475,11 @@ function restart() {
   renderer?.reset(setupTrial());
 }
 function keyboard(e: KeyboardEvent) {
+  // 从战果长按确认转场时，不能让连续 Enter 又点中临时聚焦的退出键。
+  if (origin && e.type === "keydown" && e.repeat && e.key === "Enter" && e.target === exitButton.value) {
+    e.preventDefault();
+    return;
+  }
   if(picking.value){
     if(e.key==="Escape"&&e.type==="keydown"){
       e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)closeHunts();
@@ -531,7 +564,7 @@ onMounted(() => {
     if(selected){hunt.value={biome:selected,rank:1};mode.value="tide";}
   }
   const preset=bundles.find(b=>b.name===props.initialBundle);
-  if (preset) activate(trialSetup({wand:PRACTICE_WAND,slots:preset.slots}),preset);
+  if (!origin && preset) activate(trialSetup({wand:PRACTICE_WAND,slots:preset.slots}),preset);
   window.addEventListener("keydown", keyboard, true);
   window.addEventListener("keyup", keyboard, true);
   void loadScene();

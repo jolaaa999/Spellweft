@@ -5,8 +5,9 @@ import {
   VertexData,
   type Scene,
   type Texture,
-} from "@babylonjs/core";
+} from "../render/runtime";
 import type { WorldRuntime } from "@spellweft/world-runtime";
+import { TerrainSight } from "./terrainSight";
 import type { ArtLibrary, UvRect } from "./artAssets";
 import {
   createForestMaterials,
@@ -293,6 +294,8 @@ export class WorldTerrainView {
   private readonly microQueued = new Set<string>();
   private readonly queue: { chunkX: number; chunkZ: number }[] = [];
   private readonly queued = new Set<string>();
+  private readonly sight = new TerrainSight();
+  private readonly distant = new Map<string, { chunkX: number; chunkZ: number }>();
   private regions: readonly RegionLike[];
   private hooks: TerrainViewHooks = {};
   private art: ArtLibrary | null = null;
@@ -391,6 +394,7 @@ export class WorldTerrainView {
     this.unknownMeshes.clear();
     this.queue.length = 0;
     this.queued.clear();
+    this.distant.clear();
     for (const chunk of this.runtime.knownChunks()) {
       // 已逐出的区块没有逐格数据，画不出东西；它的网格由逐出流程负责释放
       if (!this.runtime.isResident(chunk.chunkX, chunk.chunkZ)) continue;
@@ -417,6 +421,7 @@ export class WorldTerrainView {
     const queuedAt = this.queue.findIndex((item) => item.chunkX === chunkX && item.chunkZ === chunkZ);
     if (queuedAt >= 0) this.queue.splice(queuedAt, 1);
     this.queued.delete(key);
+    this.distant.delete(key);
     this.forChunkBlocks(chunkX, chunkZ, (mx, mz) => {
       const blockKey = mx + "," + mz;
       const entry = this.microMeshes.get(blockKey);
@@ -508,7 +513,7 @@ export class WorldTerrainView {
    * 每帧调用：消费地形脏区块 + 处理重建队列。
    * 返回本帧重建的区块数（性能面板要用）。
    */
-  sync(focus?: { x: number; z: number }): number {
+  sync(focus?: { x: number; z: number }, aspect?: number, duel = false): number {
     const grid = this.runtime.grid;
     for (const address of grid.drainDirtyChunks()) {
       this.markChunk(address.x, address.z);
@@ -521,9 +526,33 @@ export class WorldTerrainView {
       this.refreshOutside(address.mx, address.mz, true);
     }
 
-    // 首屏或换肤后，脏队列可能把远景排在玩家脚下之前。只在整批网格为空时重排，
-    // 以区块中心到玩家所在格的距离为准。后续地形破坏仍按入队顺序，每帧预算不变。
-    if (focus && this.chunkMeshes.size === 0 && this.queue.length > MAX_REBUILDS_PER_FRAME) {
+    if (focus && aspect !== undefined && aspect > 0 && Number.isFinite(aspect)) {
+      const span = this.runtime.world.chunkSizeTiles;
+      const { cellX, cellZ } = this.runtime.worldToCell(focus.x, focus.z);
+      const moved = this.sight.update(cellX, cellZ, aspect, duel);
+      if (moved) {
+        for (const [key, target] of this.distant) {
+          if (!this.sight.includes(target.chunkX, target.chunkZ, span)) continue;
+          this.distant.delete(key);
+          this.queue.push(target);
+        }
+      }
+      // queued 统一去重，逐出会从两处撤掉。已生成的地形始终走原有脏队列。
+      for (let i = this.queue.length - 1; i >= 0; --i) {
+        const target = this.queue[i];
+        if (this.sight.includes(target.chunkX, target.chunkZ, span)) continue;
+        const key = target.chunkX + "," + target.chunkZ;
+        if (this.chunkMeshes.has(key)) continue;
+        this.distant.set(key, target);
+        this.queue.splice(i, 1);
+      }
+    } else if (this.distant.size) {
+      // 无相机的工具和显式全量同步仍然可以排空驻留区块。
+      for (const target of this.distant.values()) this.queue.push(target);
+      this.distant.clear();
+    }
+    // 首屏、换肤、大步跨区或宽屏切换都先顾及最近几块。原有每帧预算不变。
+    if (focus && this.queue.length > MAX_REBUILDS_PER_FRAME && (this.chunkMeshes.size === 0 || aspect !== undefined)) {
       const { cellX, cellZ } = this.runtime.worldToCell(focus.x, focus.z);
       const span = this.runtime.world.chunkSizeTiles;
       const distanceSq = ({ chunkX, chunkZ }: { chunkX: number; chunkZ: number }) =>
@@ -1798,6 +1827,7 @@ export class WorldTerrainView {
     this.unknownMeshes.clear();
     this.queue.length = 0;
     this.queued.clear();
+    this.distant.clear();
     this.forestSkin?.dispose();
     this.forestSkin = null;
     this.biomeSkin.dispose();
@@ -1827,6 +1857,8 @@ export class WorldTerrainView {
     rebuilds: number;
     microRebuilds: number;
     pending: number;
+    /** 只在数据层驻留、尚在镜头安全范围外的待建块。 */
+    distant: number;
     microPending: number;
     /** 图集是否真的绑到了地形材质（setArt 生效） */
     atlasBound: boolean;
@@ -1871,6 +1903,7 @@ export class WorldTerrainView {
       rebuilds: this.rebuilds,
       microRebuilds: this.microRebuilds,
       pending: this.queue.length,
+      distant: this.distant.size,
       microPending: this.microQueue.length,
       atlasBound: this.art !== null && this.terrainMaterial.diffuseTexture !== null,
       forestSkin: this.forestSkin !== null,

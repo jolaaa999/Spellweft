@@ -58,14 +58,14 @@
         <CriticalSummary v-if="hud.critical" :stats="hud.critical" />
 
         <ResultLedger :slots="stats.finalWand" :wand-name="hud.wandName" :wand-id="activeWand?.id"
-                      :archetype="activeWand?.archetype" :settlement="hub.lastSettlement" :victory="isVictory" />
+                      :archetype="activeWand?.archetype" :settlement="hub.lastSettlement" :victory="isVictory" :choice="choice" />
       </div>
 
       <div v-if="hub.closeError" role="alert" class="settle-error">
         {{ hub.closeError }}
       </div>
       <div v-else-if="hub.closing" class="settle-progress" role="status">正在保存本局成果…</div>
-      <div class="footer">
+      <div class="footer" :class="{ 'with-practice': choice?.study }">
         <button
           ref="primaryBtn"
           type="button"
@@ -73,6 +73,13 @@
           :disabled="busy"
           @click="restart"
         >{{ hub.closeError ? "重试保存本局" : isVictory ? "再次踏入遗迹" : "重新挑战" }}</button>
+        <button
+          v-if="choice?.study" ref="practiceBtn" type="button"
+          class="btn practice" data-result-practice aria-haspopup="dialog"
+          :disabled="!canPractice" aria-describedby="study-note" @click="practice"
+        >
+          <HubIcon name="arcane" :size="19" />带入试法庭
+        </button>
         <button
           ref="secondaryBtn"
           aria-keyshortcuts="Escape" title="返回遗迹大厅（Esc）"
@@ -87,7 +94,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
+import HubIcon from "../hub/components/HubIcon.vue";
+import { studyFromResult } from "../hub/trial/resultStudy";
+import { trialSession, trySpells } from "../hub/state/trySpell";
 import ResultLedger from "./ResultLedger.vue";
 import RunSeal from "./results/RunSeal.vue";
 import { CHARACTERS } from "../hub/data/content";
@@ -119,12 +129,27 @@ const stats = computed(() => hud.stats ?? { kills: hud.kills, level: hud.level, 
 
 const leaving = ref(false);
 const busy = computed(() => leaving.value || hub.closing || (!hub.closeError && !hub.session.finalized));
+// 只认已完成保存并封存的本局战果，旧档缺少最终杖快照时保留原来的两个去向。
+const choice = computed(() => {
+  if (!hud.stats?.wand || !hub.session.active || !hub.session.finalized || hub.session.suspended ||
+      hub.closing || hub.closeError || hub.lastSettlement?.outcome !== hud.phase) return;
+  // 和 commitAdventure 同一个结算键。读档时磁盘槽名与原冒险 ID 可能不同。
+  const runId = hub.session.summary?.adventureRunId ?? hub.session.runId;
+  const receipt = hub.profile?.meta.resources.receipts[runId];
+  if (!runId || receipt?.runId !== runId || receipt.outcome !== (isVictory.value ? "extracted" : "death")) return;
+  return studyFromResult(hud.stats, hub.session.characterId, hud.traits);
+});
+const canPractice = computed(() => !!choice.value?.study && !busy.value && !!hub.profile &&
+  hub.gameVisible && hub.phase === "game" && nav.path === "/game" && !nav.modal && !trialSession.value &&
+  !hub.restore.active && !hud.entering && !hud.finale && (hud.phase === "victory" || hud.phase === "gameover"));
+
 const primaryBtn = ref<HTMLButtonElement | null>(null);
+const practiceBtn = ref<HTMLButtonElement | null>(null);
 const secondaryBtn = ref<HTMLButtonElement | null>(null);
 const overlayEl = ref<HTMLElement | null>(null);
 const resultBody = ref<HTMLElement>();
 
-// 矮窗口的正文独立滚动，两个页脚按钮仍是唯一的 Tab 停靠点。
+// 矮窗口的正文独立滚动，Tab 只停靠当前可用的页脚操作。
 function scrollResult(event: KeyboardEvent): void {
   const body = resultBody.value;
   if (!body || event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
@@ -146,7 +171,7 @@ const isOpen = computed(() => hud.phase === "victory" || hud.phase === "gameover
 
 /** 面板内可聚焦控件的视觉顺序（主操作在左）。禁用态要跳过，否则焦点会卡在按不动的按钮上。 */
 function dialogButtons(): HTMLButtonElement[] {
-  return [primaryBtn.value, secondaryBtn.value].filter(
+  return [primaryBtn.value, practiceBtn.value, secondaryBtn.value].filter(
     (button): button is HTMLButtonElement => !!button && !button.disabled,
   );
 }
@@ -255,6 +280,24 @@ function restart(): void {
   // 新局是异步建起来的；若守卫把请求拦下（比如 session 已不是结算态），
   // 这里兜底解锁，避免按钮永久停在禁用态。
   leaveTimer = window.setTimeout(resetLeaving, 1500);
+}
+
+async function practice(): Promise<void> {
+  const snapshot = choice.value?.study;
+  if (!snapshot || !canPractice.value || document.querySelector?.("dialog[open]")) return;
+  const session = hub.session, runId = session.runId, owner = hub.profile;
+  leaving.value = true;
+  returnToHub();
+  if (hub.gameVisible || hub.session.active) {
+    resetLeaving();
+    return;
+  }
+  // 等游戏画布、Tab 守卫和路由清理全部释放，再打开独立试演。
+  await nextTick();
+  if (hub.session !== session || hub.session.runId !== runId || hub.profile !== owner ||
+      hub.gameVisible || hub.session.active || hub.phase !== "menu" || nav.path !== "/menu" ||
+      hub.restore.active || nav.modal || trialSession.value) return;
+  trySpells(snapshot.slots, snapshot.wand, snapshot.origin);
 }
 
 function backToHall(): void {

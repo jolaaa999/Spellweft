@@ -164,6 +164,17 @@ h2 {
   padding-top:.95em;
 }
 .footer::before,.footer::after { width:14%; opacity:.62; }
+.with-practice::before,.with-practice::after { flex:1; max-width:9%; }
+.btn.practice {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:.47em;
+  color:#c2f9df;
+  border-color:#72c8adab;
+  background:linear-gradient(112deg,#205156bd,#113b40cd);
+}
+.btn.practice:enabled:hover { color:#f1fff1; border-color:var(--sw-jade); background:#22575b; }
 .btn {
   min-height:44px;
   padding:.6em 1.85em;
@@ -220,6 +231,12 @@ h2 {
   .trail-totals { gap:.3em .85em; }
   .footer { gap:.7em; }
   .btn { padding-inline:.72em; }
+  .footer.with-practice { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.5em; }
+  .with-practice .btn { padding-inline:.18em; font-size:clamp(12px,3.2vw,1.02em); }
+}
+@media (max-width:445px) {
+  .btn.practice .hub-icon { display:none; }
+  .with-practice .btn:focus-visible { outline-offset:1px; }
 }
 @media (max-width:370px) {
   .btn { padding-inline:.36em; font-size: max(12px,.91em); }

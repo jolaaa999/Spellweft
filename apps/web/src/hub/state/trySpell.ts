@@ -3,7 +3,15 @@ import { SPELLS } from "@spellweft/game-data";
 import type { WandDefinition } from "@spellweft/spell-core";
 import { navigateTo } from "./navigation";
 
+/** 只在当前试法庭持有的普通值，不引用战斗状态、档案或结算回执。 */
+export interface TrialOrigin {
+  characterId: string;
+  level: number;
+  traits: string[];
+}
+
 export interface TrialSession {
+  origin?: TrialOrigin;
   /** 用普通副本，拖动和试射都不会修改出发页的未保存装配。 */
   slots?: (string | null)[];
   wand?: WandDefinition;
@@ -11,8 +19,9 @@ export interface TrialSession {
 
 export const trialSession = shallowRef<TrialSession | null>(null);
 
-export function trySpells(ids?: readonly (string | null)[], wand?: WandDefinition) {
+export function trySpells(ids?: readonly (string | null)[], wand?: WandDefinition, origin?: TrialOrigin) {
   trialSession.value = {
+    ...(origin && {origin:{...origin, traits:origin.traits.slice()}}),
     slots: ids?.slice(),
     wand: wand ? { ...wand, alwaysCast: wand.alwaysCast?.slice() } : undefined,
   };

@@ -1,4 +1,4 @@
-import type { SpellKind } from "@spellweft/spell-core";
+import type { SpellKind, WandDefinition } from "@spellweft/spell-core";
 import type { DodgeAxis, DodgeWindow, RiposteCue, RipostePlan } from "../game/draft/riposte";
 import type { LinkHint, ResonanceView } from "../game/draft/resonance/types";
 import { reactive } from "vue";
@@ -62,6 +62,8 @@ export interface HudStatsView {
   level: number;
   survivedSeconds: number;
   finalWand: HudSlotView[];
+  /** 赛后试配只读副本，试法庭绝不持有正式武器对象。 */
+  wand?: WandDefinition;
 }
 
 /** 顺序预览：由 spell-core 的真实解释器展开，UI 只负责显示 */
@@ -336,6 +338,7 @@ export interface HudState {
   resonance?: ResonanceView;
   pauseTarget?: "inventory";
   entering: boolean;
+  arrivalStage?: "terrain" | "spells";
   /** 只影响战果页的呈现。结算监听的一直是原始 phase。 */
   finale?: "victory" | "gameover";
   transfer?: import("../game/passage/route").Crossing;
