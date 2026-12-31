@@ -1,4 +1,4 @@
-import { Mesh, RawTexture, Texture, VertexBuffer, VertexData, type Scene, type StandardMaterial, type TransformNode } from "@babylonjs/core";
+import { Mesh, RawTexture, Texture, VertexBuffer, VertexData, type Scene, type StandardMaterial, type TransformNode } from "../../render/runtime";
 
 export type Point = readonly [x: number, y: number, z: number];
 /** 阴面、固有色、亮面。最后三色仅用于第二阶段熔开的符文。 */

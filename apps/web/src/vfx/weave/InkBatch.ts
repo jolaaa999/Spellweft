@@ -1,4 +1,4 @@
-import { Buffer, Constants, Mesh, ShaderMaterial, type Scene } from "@babylonjs/core";
+import { Buffer, Constants, Mesh, ShaderMaterial, type Scene } from "../../render/runtime";
 import type { VfxVec3 } from "../types";
 import { etchedInk } from "./EtchedInk";
 import { firstLight } from "./FirstLight";

@@ -2,7 +2,7 @@ import {
   MaterialPluginBase,
   type AbstractEngine, type AbstractMesh, type BaseTexture, type MaterialDefines, type Mesh,
   type Scene, type StandardMaterial, type SubMesh, type UniformBuffer,
-} from "@babylonjs/core";
+} from "../../render/runtime";
 import type { Layer } from "./paint";
 
 /** 每个相邻群系一组原始 UV、权重和笔触相位。典型的两域接壤只需一组。 */

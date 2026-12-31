@@ -1,7 +1,7 @@
 import {
   DynamicTexture, MaterialPluginBase, Texture,
   type Scene, type StandardMaterial, type UniformBuffer,
-} from "@babylonjs/core";
+} from "../../render/runtime";
 import { hash2 } from "../noise";
 
 const SIZE = 1024;

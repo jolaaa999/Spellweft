@@ -9,7 +9,7 @@ import {
   StandardMaterial,
   Vector3,
   type Engine,
-} from "@babylonjs/core";
+} from "../render/runtime";
 import { createHorizon } from "./horizon";
 
 export interface ObstacleSpec {

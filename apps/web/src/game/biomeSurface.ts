@@ -1,4 +1,4 @@
-import { Color3 } from "@babylonjs/core";
+import { Color3 } from "../render/runtime";
 import { fbm2, valueNoise } from "./noise";
 
 export type RGB = readonly [number, number, number];

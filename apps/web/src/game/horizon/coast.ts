@@ -1,4 +1,4 @@
-import { Mesh, SubMesh, VertexData, type ShaderMaterial } from "@babylonjs/core";
+import { Mesh, SubMesh, VertexData, type ShaderMaterial } from "../../render/runtime";
 import { hash2 } from "../noise";
 
 export const DIRECTIONS = [

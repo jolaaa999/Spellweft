@@ -1,4 +1,4 @@
-import { Mesh, VertexBuffer, VertexData, type StandardMaterial } from "@babylonjs/core";
+import { Mesh, VertexBuffer, VertexData, type StandardMaterial } from "../../render/runtime";
 import type { RuntimeLocation, WorldRuntime } from "@spellweft/world-runtime";
 import { crownAt, RIDGE_HEIGHT } from "../ridgeModel";
 import { Relief, type Condition, type Sink } from "./metalwork";

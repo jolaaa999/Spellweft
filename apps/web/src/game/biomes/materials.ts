@@ -1,4 +1,4 @@
-import { Color3, DynamicTexture, StandardMaterial, Texture, type Scene } from "@babylonjs/core";
+import { Color3, DynamicTexture, StandardMaterial, Texture, type Scene } from "../../render/runtime";
 import type { Region, Surface } from "../biomeSurface";
 import { attachWallFade } from "../forestSprays";
 import { lightReceiver } from "../visual/folio/lanterns";

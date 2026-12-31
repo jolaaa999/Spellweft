@@ -5,7 +5,7 @@ import {
   StandardMaterial,
   Vector3,
   type Scene,
-} from "@babylonjs/core";
+} from "../render/runtime";
 import type { CombatState, EnemyState, ProjectileState, XpOrbState } from "@spellweft/combat-core";
 import type { ElementId } from "@spellweft/spell-core";
 

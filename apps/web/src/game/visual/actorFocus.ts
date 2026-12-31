@@ -1,4 +1,4 @@
-import { Camera, type Vector3 } from "@babylonjs/core";
+import { Camera, type Vector3 } from "../../render/runtime";
 import type { CombatState, EnemyState } from "@spellweft/combat-core";
 import { isKeeper } from "../keeper";
 

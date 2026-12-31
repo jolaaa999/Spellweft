@@ -1,4 +1,4 @@
-import { Sprite, SpriteManager, Texture, type Mesh, type Observer, type Scene, type StandardMaterial } from "@babylonjs/core";
+import { Sprite, SpriteManager, Texture, type Mesh, type Observer, type Scene, type StandardMaterial } from "../render/runtime";
 import type { WorldRuntime } from "@spellweft/world-runtime";
 import type { ArtLibrary } from "./artAssets";
 import type { ForestMaterials } from "./forestMaterials";

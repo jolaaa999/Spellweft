@@ -1,4 +1,4 @@
-import { SpriteManager, Texture, type Scene, type Sprite } from "@babylonjs/core";
+import { SpriteManager, Texture, type Scene, type Sprite } from "../../../render/runtime";
 import { ENEMY_HEIGHTS, packedSheet, type WoodlandSheet } from "../assets/woodlandActors";
 
 /** 动作与四向回退共享同一套原画边界和缩放采样。调用方只为实际出场人物建页。 */

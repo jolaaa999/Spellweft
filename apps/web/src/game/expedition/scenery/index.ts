@@ -1,4 +1,4 @@
-import { Color3, StandardMaterial, type Mesh, type Scene } from "@babylonjs/core";
+import { Color3, StandardMaterial, type Mesh, type Scene } from "../../../render/runtime";
 import { createTelegraphInk } from "../../battleArt/telegraphInk";
 import type { BattleInk } from "../../battleArt/ink";
 import { usePaintedLight } from "../../visual/unlit";

@@ -1,6 +1,6 @@
 import {
   Camera, Color4, Engine, FreeCamera, Scene, Vector3,
-} from "@babylonjs/core";
+} from "../../render/runtime";
 import { type CombatEvent, vec3 } from "@spellweft/combat-core";
 import { CharacterVisuals } from "../../game/visual/characters/characterVisuals";
 import { FolioActors } from "../../game/visual/folio/actors";

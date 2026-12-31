@@ -1,4 +1,4 @@
-import { Camera, TargetCamera, type Mesh, type Scene } from "@babylonjs/core";
+import { Camera, TargetCamera, type Mesh, type Scene } from "../../render/runtime";
 import { Bank, coast, DIRECTIONS } from "./coast";
 import { islands } from "./islands";
 import { createMist } from "./mist";

@@ -1,4 +1,4 @@
-import { MeshBuilder, type Mesh, type Scene } from "@babylonjs/core";
+import { MeshBuilder, type Mesh, type Scene } from "../render/runtime";
 import type { CombatEvent, EnemyState } from "@spellweft/combat-core";
 import { annulus, createTelegraphInk, Mark } from "./battleArt/telegraphInk";
 import type { BattleInk } from "./battleArt/ink";

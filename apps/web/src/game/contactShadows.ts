@@ -1,4 +1,4 @@
-import { Constants, Mesh, ShaderMaterial, VertexBuffer, type Scene } from "@babylonjs/core";
+import { Constants, Mesh, ShaderMaterial, VertexBuffer, type Scene } from "../render/runtime";
 
 export interface ShadowTarget {
   x:number; z:number;

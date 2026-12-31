@@ -1,4 +1,4 @@
-import { Camera, Color4, Engine, FreeCamera, Scene, Vector3, VertexBuffer } from "@babylonjs/core";
+import { Camera, Color4, Engine, FreeCamera, Scene, Vector3, VertexBuffer } from "../../../render/runtime";
 import { Workshop, type Puppet } from "../../../game/visual/folio/workshop";
 import type { Motion } from "../../../game/visual/folio/sculpt";
 import { eliteBiome, eliteInfo } from "../../../game/expedition/elites";

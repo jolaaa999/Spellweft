@@ -1,4 +1,4 @@
-import { Color4, Sprite, SpriteManager, type Scene } from "@babylonjs/core";
+import { Color4, Sprite, SpriteManager, type Scene } from "../render/runtime";
 import { actorAtlas, actorPageReady, EnemyPageResidency } from "./visual/characters/actorAtlas";
 import { playerAtlasUrl } from "./visual/assets/characterAnimAssets";
 import { enemySheet, ENEMY_HEIGHTS, hoverLift, playerSheet, poseSize, type EnemySheet, type PlayerSheet } from "./visual/assets/woodlandActors";

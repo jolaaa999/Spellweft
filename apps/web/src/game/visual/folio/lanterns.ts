@@ -1,4 +1,4 @@
-import { MaterialPluginBase, type Effect, type Scene, type StandardMaterial, type UniformBuffer } from "@babylonjs/core";
+import { MaterialPluginBase, type Effect, type Scene, type StandardMaterial, type UniformBuffer } from "../../../render/runtime";
 import type { CombatEvent, CombatState } from "@spellweft/combat-core";
 import type { V } from "./sculpt";
 

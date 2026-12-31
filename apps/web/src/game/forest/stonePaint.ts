@@ -1,4 +1,4 @@
-import { DynamicTexture, Texture, type Scene } from "@babylonjs/core";
+import { DynamicTexture, Texture, type Scene } from "../../render/runtime";
 import { hash2 } from "../noise";
 import { woodlandBrush } from "./brushwork";
 

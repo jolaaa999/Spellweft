@@ -1,5 +1,5 @@
 import { usePaintedLight } from "./visual/unlit";
-import { Color3, Material, Mesh, MeshBuilder, StandardMaterial, VertexData, type Scene } from "@babylonjs/core";
+import { Color3, Material, Mesh, MeshBuilder, StandardMaterial, VertexData, type Scene } from "../render/runtime";
 
 /** 活动特效上限：超出就丢最旧的，宁可少一个闪光也不要拖垮帧率 */
 const MAX_BURSTS = 48;

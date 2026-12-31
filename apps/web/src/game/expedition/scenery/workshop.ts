@@ -1,4 +1,4 @@
-import { Mesh, VertexData, type StandardMaterial } from "@babylonjs/core";
+import { Mesh, VertexData, type StandardMaterial } from "../../../render/runtime";
 import type { ForestBatch, Point } from "../../forestGrowth";
 import { Relief, TAU } from "../../landmarks/metalwork";
 

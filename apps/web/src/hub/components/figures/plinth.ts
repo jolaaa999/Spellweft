@@ -1,4 +1,4 @@
-import { Color3, Constants, Mesh, MeshBuilder, ShaderMaterial, type Scene } from "@babylonjs/core";
+import { Color3, Constants, Mesh, MeshBuilder, ShaderMaterial, type Scene } from "../../../render/runtime";
 import type { V } from "../../../game/visual/folio/sculpt";
 
 // Local-space carving keeps the grooves on the turning brass dial at any resolution.

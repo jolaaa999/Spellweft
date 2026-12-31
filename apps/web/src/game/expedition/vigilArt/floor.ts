@@ -1,4 +1,4 @@
-import { Buffer, Mesh, type Scene } from "@babylonjs/core";
+import { Buffer, Mesh, type Scene } from "../../../render/runtime";
 import { BattleInk } from "../../battleArt/ink";
 import { MAX_VIGIL_OMENS, type Omen, type VigilFrame } from "../vigil/types";
 import { fragmentSource, vertexSource } from "./runes";

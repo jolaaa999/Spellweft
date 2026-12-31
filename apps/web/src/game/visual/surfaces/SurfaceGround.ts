@@ -1,4 +1,4 @@
-import { Buffer, Constants, Mesh, ShaderMaterial, type Scene } from "@babylonjs/core";
+import { Buffer, Constants, Mesh, ShaderMaterial, type Scene } from "../../../render/runtime";
 import { MAX_SURFACE_CELLS, SURFACE_SIZE, surfaceCenter, type SurfaceCell, type SurfaceKind } from "@spellweft/combat-core";
 
 // 每个格心给相邻四片网格提供浓度。着色器在相连的格心间插值，水岸线不会露出棋盘格。

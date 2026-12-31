@@ -1,5 +1,5 @@
 import { usePaintedLight } from "./visual/unlit";
-import { Color3, Mesh, StandardMaterial, VertexData, type Scene } from "@babylonjs/core";
+import { Color3, Mesh, StandardMaterial, VertexData, type Scene } from "../render/runtime";
 import { addBiomeOrnament } from "./biomeOrnaments";
 import { bankLeaves, outcrop } from "./biomes/outcrops";
 import { propThemeFor } from "./propBiomes";

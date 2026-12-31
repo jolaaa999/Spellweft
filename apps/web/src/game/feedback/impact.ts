@@ -1,4 +1,4 @@
-import { Matrix, Vector3, Viewport, type Camera } from "@babylonjs/core";
+import { Matrix, Vector3, Viewport, type Camera } from "../../render/runtime";
 import type { CombatEvent, CombatState } from "@spellweft/combat-core";
 import { playerAnchor } from "../cameraRig";
 import { isKeeper } from "../keeper";

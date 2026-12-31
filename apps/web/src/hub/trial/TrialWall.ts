@@ -1,5 +1,5 @@
 import { usePaintedLight } from "../../game/visual/unlit";
-import { Color3, DynamicTexture, Mesh, type Scene, StandardMaterial, Texture, VertexData } from "@babylonjs/core";
+import { Color3, DynamicTexture, Mesh, type Scene, StandardMaterial, Texture, VertexData } from "../../render/runtime";
 import type { TerrainService } from "@spellweft/combat-core";
 import { hash2 } from "../../game/noise";
 

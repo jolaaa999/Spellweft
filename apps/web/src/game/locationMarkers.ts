@@ -1,7 +1,7 @@
 import { usePaintedLight } from "./visual/unlit";
 import { softenSeal } from "./passage/weathering";
 import { lightReceiver } from "./visual/folio/lanterns";
-import { Color3, MeshBuilder, StandardMaterial, Texture, VertexBuffer, type Mesh, type Scene } from "@babylonjs/core";
+import { Color3, MeshBuilder, StandardMaterial, Texture, VertexBuffer, type Mesh, type Scene } from "../render/runtime";
 import { findInteractable, type LocationProgress, type RuntimeLocation, type WorldRuntime } from "@spellweft/world-runtime";
 import type { Condition } from "./landmarks/metalwork";
 import { buildRelief, groundContacts, mounts, reliefVisibility, type Mount } from "./landmarks/mounts";

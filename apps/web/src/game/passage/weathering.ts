@@ -1,4 +1,4 @@
-import { MaterialPluginBase, type StandardMaterial } from "@babylonjs/core";
+import { MaterialPluginBase, type StandardMaterial } from "../../render/runtime";
 
 /** 仅处理旧地点地印的彩绘边缘；中心的指北符和同批接触阴影始终清晰。 */
 class SealBorder extends MaterialPluginBase {

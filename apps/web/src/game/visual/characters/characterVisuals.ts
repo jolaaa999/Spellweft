@@ -1,4 +1,4 @@
-import { Color4, Sprite, SpriteManager, Texture, type Scene } from "@babylonjs/core";
+import { Color4, Sprite, SpriteManager, Texture, type Scene } from "../../../render/runtime";
 import { keeperClearance, PLAYER_CLEARANCE, projectActor } from "../actorFocus";
 import type { CombatEvent, CombatState, EnemyState } from "@spellweft/combat-core";
 import { CharacterAnimator, type AnimClip, type CharacterAnimState } from "../animation/characterAnimator";

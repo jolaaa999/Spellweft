@@ -1,5 +1,5 @@
 import { usePaintedLight } from "./visual/unlit";
-import { Color3, Constants, StandardMaterial, TransformNode, type Mesh, type Scene } from "@babylonjs/core";
+import { Color3, Constants, StandardMaterial, TransformNode, type Mesh, type Scene } from "../render/runtime";
 import { COATS, pinion, plume, portrait, torso, type FamiliarId } from "./familiarArt/models";
 import { Sculpt } from "./familiarArt/sculpt";
 

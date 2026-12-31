@@ -1,4 +1,4 @@
-import { VertexBuffer, type Color3, type Mesh, type StandardMaterial, type TransformNode, type Vector3 } from "@babylonjs/core";
+import { VertexBuffer, type Color3, type Mesh, type StandardMaterial, type TransformNode, type Vector3 } from "../../render/runtime";
 import type { Part } from "./foundry";
 import type { Regalia } from "./regalia";
 

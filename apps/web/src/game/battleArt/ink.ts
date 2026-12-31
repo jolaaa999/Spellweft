@@ -1,4 +1,4 @@
-import { Constants, ShaderMaterial, Vector4, type AbstractMesh, type Mesh, type Scene } from "@babylonjs/core";
+import { Constants, ShaderMaterial, Vector4, type AbstractMesh, type Mesh, type Scene } from "../../render/runtime";
 
 /**
  * 每种绘制只编译一次。数值属于网格，不能写到共享材质的帧缓存：

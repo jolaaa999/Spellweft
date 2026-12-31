@@ -1,4 +1,4 @@
-import { FreeCamera, Vector3, type Camera, type Scene } from "@babylonjs/core";
+import { FreeCamera, Vector3, type Camera, type Scene } from "../render/runtime";
 import { DuelFrame } from "./duelFrame";
 
 // 树与岩壁仍围绕人物让位。镜头构图的偏心量绝不能移动遮挡判定的锚点。

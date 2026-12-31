@@ -1,4 +1,4 @@
-import { Mesh, VertexData, type StandardMaterial, type TransformNode } from "@babylonjs/core";
+import { Mesh, VertexData, type StandardMaterial, type TransformNode } from "../../render/runtime";
 
 const TAU = 2 * Math.PI;
 type Ring = readonly [x: number, y: number, z: number, radius: number, color?: number];

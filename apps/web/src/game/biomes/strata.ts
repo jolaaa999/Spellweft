@@ -1,4 +1,4 @@
-import { Texture, type DynamicTexture, type Scene } from "@babylonjs/core";
+import { Texture, type DynamicTexture, type Scene } from "../../render/runtime";
 import type { Region } from "../biomeSurface";
 import type { Layer } from "./paint";
 

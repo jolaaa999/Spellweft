@@ -1,4 +1,4 @@
-import { BoundingInfo, Vector3, VertexBuffer } from "@babylonjs/core";
+import { BoundingInfo, Vector3, VertexBuffer } from "../../render/runtime";
 import type { ExpeditionBiome } from "../expedition/types";
 import { eliteInfo } from "../expedition/elites";
 import { basalt, brass, edge, gilt, type Foundry, type Part, type Point } from "./foundry";

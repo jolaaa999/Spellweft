@@ -1,4 +1,4 @@
-import { MeshBuilder, type Mesh, type Scene, type StandardMaterial } from "@babylonjs/core";
+import { MeshBuilder, type Mesh, type Scene, type StandardMaterial } from "../../../render/runtime";
 import type { BattleInk } from "../../battleArt/ink";
 import { annulus, Mark } from "../../battleArt/telegraphInk";
 import type { SiteView } from "../types";

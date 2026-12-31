@@ -1,4 +1,4 @@
-import { DynamicTexture, MaterialPluginBase, TargetCamera, Texture, Vector3, type Scene, type StandardMaterial, type UniformBuffer } from "@babylonjs/core";
+import { DynamicTexture, MaterialPluginBase, TargetCamera, Texture, Vector3, type Scene, type StandardMaterial, type UniformBuffer } from "../render/runtime";
 import { playerAnchor } from "./cameraRig";
 import { WALL_CLEARANCE, projectActor } from "./visual/actorFocus";
 import { hash2 } from "./noise";

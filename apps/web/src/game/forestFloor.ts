@@ -1,4 +1,4 @@
-import { Color3, DynamicTexture, Texture, type Scene } from "@babylonjs/core";
+import { Color3, DynamicTexture, Texture, type Scene } from "../render/runtime";
 import { ridgeSite } from "./scenicSites";
 import { relicAt } from "./forest/sentinels";
 import { hasOldTree } from "./forestGrowth";

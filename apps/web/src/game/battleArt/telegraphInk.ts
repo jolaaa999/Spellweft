@@ -1,4 +1,4 @@
-import { Mesh, VertexData, type Scene } from "@babylonjs/core";
+import { Mesh, VertexData, type Scene } from "../../render/runtime";
 import { BattleInk } from "./ink";
 
 export const enum Mark {

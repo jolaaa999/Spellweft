@@ -1,4 +1,4 @@
-import { MaterialPluginBase, type StandardMaterial } from "@babylonjs/core";
+import { MaterialPluginBase, type StandardMaterial } from "../../render/runtime";
 
 /**
  * 手绘顶点色不走场景灯。无灯光变体的默认片元路径仍生成阴影平均式，

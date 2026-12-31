@@ -8,7 +8,7 @@ import {
   StandardMaterial,
   Vector3,
   type Scene,
-} from "@babylonjs/core";
+} from "../render/runtime";
 
 /**
  * 鼠标瞄准的世界坐标换算。

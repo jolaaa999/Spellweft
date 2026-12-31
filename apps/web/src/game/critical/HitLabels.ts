@@ -1,4 +1,4 @@
-import { Matrix, Vector3, Viewport, type Camera } from "@babylonjs/core";
+import { Matrix, Vector3, Viewport, type Camera } from "../../render/runtime";
 import type { CombatEvent } from "@spellweft/combat-core";
 import type { HudCriticalLabel } from "../../ui/hud";
 import { playerAnchor } from "../cameraRig";

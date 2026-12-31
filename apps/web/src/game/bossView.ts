@@ -1,5 +1,5 @@
 import { usePaintedLight } from "./visual/unlit";
-import { Color3, StandardMaterial, TransformNode, type Mesh, type Scene } from "@babylonjs/core";
+import { Color3, StandardMaterial, TransformNode, type Mesh, type Scene } from "../render/runtime";
 import type { CombatState, EnemyState } from "@spellweft/combat-core";
 import { hammeredSurface, type Part } from "./guardianArt/foundry";
 import { forgeArmour } from "./guardianArt/armour";

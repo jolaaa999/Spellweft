@@ -5,7 +5,7 @@ import {
   type StandardMaterial,
   StandardMaterial as StandardMaterialClass,
   Constants,
-} from "@babylonjs/core";
+} from "../render/runtime";
 import type { UvRect } from "./artAssets";
 import { paintMeadow, paintOldRoad } from "./forestFloor";
 import { LeafLight, makeBoughMask } from "./forest/sunlight";
